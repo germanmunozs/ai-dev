@@ -1,0 +1,306 @@
+# Tasks: Agent Extension Advisor
+
+**Input**: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/advise.md` and `quickstart.md` in this directory.
+
+**Tests**: mandatory (constitution IV), written before the code they cover. Each test task names the requirement or success criterion it proves.
+
+- **No test may start a real coding agent** (SC-009). Every agent is a fake executable on a private `PATH`, created like `makeFakePATH` in `cmd/ai-dev/main_test.go`.
+- **`internal/advise` tests** use `fstest.MapFS` fixtures, plus `os.DirFS` over `t.TempDir()` for symbolic links and special files.
+- **`internal/adviseapply` and end-to-end tests** use the real file system in `t.TempDir()`.
+
+**Owner decisions applied** (plan.md, confirmed 2026-11-27, "si, confirmo las siete"):
+
+1. The tests rule is a skill (`ai-dev-run-tests`), not a `Stop` hook.
+2. The 008 plan-output check is extracted into `internal/planoutput`, with 008's behavior and tests unchanged.
+3. In the cockpit, the person types the digest; it is shown but never filled in.
+4. The GitHub remote MCP entry is created only for the six agents with header variable expansion (Claude Code, Codex CLI, Factory Droid, Gemini CLI, Kiro CLI, OpenCode). Qwen Code, GitLab and Bitbucket are advisory and not selectable.
+5. The matrix is as verified in research R-01: OpenCode from its 1.19.6 source; OpenCode `hook` is `unsupported`; Mistral Vibe `mcp-server` is `unverified`; Kiro gets no hook rule.
+6. A write failure part way through apply gives an interrupted `partially_applied` with exit 2.
+7. An addition to an existing JSON file re-indents it with two spaces.
+
+**Story order**: US2 (the matrix) comes before US1, because every recommendation is filtered by it (F016-FR-004). Both are P1, and the MVP is the two together.
+
+## Phase 1: Setup
+
+- [ ] T001 Confirm the baseline on `feature/016-agent-extension-advisor`: run `gofmt -l .`, `go vet ./...`, `GOOS=linux go vet ./...` and `go test ./...`, and record the result here.
+  - List every test that pins the top-level usage line, the general help's command list, the command catalog or the completion command list, with `git grep -n -E 'watch\|version|"watch", "version"' -- '*_test.go'`. At planning time these were:
+    - `cmd/ai-dev/workflowguide_test.go:180`
+    - `internal/app/catalog_test.go:50`
+    - `internal/app/completion_test.go:75,84`
+    - `internal/app/gitmanagement_regression_test.go:35-36`
+    - `internal/app/help_test.go:61,108`
+    - `internal/app/workflowguide_test.go:197-198`
+    - `internal/app/workflowstate_test.go:268`
+  - Also list the cockpit tests that pin the area list or Tab order: `git grep -n 'areaNames\|"Dashboard", "Features"' -- 'internal/cockpit/*_test.go' 'internal/app/cockpit*_test.go'`.
+  - Record both lists here. Only these expectations may change (A1–A3, SC-010).
+
+## Phase 2: Foundational (blocks every story)
+
+**The shared write-call checker (R-12)**
+
+- [ ] T002 Move the write-call AST checker out of `internal/watch/deps_test.go` into `internal/testutil/sourcecheck/sourcecheck.go`, unchanged in behavior:
+  - export `CheckWriteCalls(filename string, src any) []error` and `CheckPackageWritesNothing(t *testing.T, dir string)`, the latter being the body of `TestWatchWritesNothingInSource` with the directory as a parameter;
+  - move `TestWriteCallCheckSelf` and its vectors to `internal/testutil/sourcecheck/sourcecheck_test.go`;
+  - make `internal/watch/deps_test.go` call the new functions. `go test ./internal/watch/ ./internal/testutil/...` must pass with the same vectors.
+
+**The plan-output check (R-08, owner decision 2)**
+
+- [ ] T003 Tests `internal/planoutput/planoutput_test.go`, written before T004 (F016-FR-018, R-08). Move the cases of `TestWritePlanOutput`, `TestWritePlanOutputRefusesUnsafeDestinations` and `TestWritePlanOutputPartialFailure` from `internal/gitmanager/planoutput_test.go`, rewritten against `planoutput.Write`:
+  - a relative path resolved against an absolute working directory; an empty path or one with NUL; a path naming no file (`dir/`, `.`, `..`) → `unsafe_output_path`;
+  - an unresolvable parent; an existing destination → `output_exists`;
+  - a parent inside, or equal to, any prohibited area → `unsafe_output_path`; a sibling whose name only shares a prefix (`/a/proj2` for area `/a/proj`) is allowed;
+  - a parent check that fails → `unsafe_output_path`;
+  - success: mode 0600, exact bytes, the physical path returned;
+  - an injected write failure after creation → `output_failed`, and the partial file removed.
+  - In every refusal, no destination and no temporary file exist afterwards.
+- [ ] T004 Implement `internal/planoutput/planoutput.go`, `planoutput_posix.go` (`//go:build (darwin && !ios) || (linux && !android)`) and `planoutput_other.go`:
+  - `type Request struct{ Path, WorkingDir string; Prohibited []string; CheckParent func(parent string) error }`;
+  - `type Rejection struct{ Reason, Message string }`, with the reasons `output_exists`, `unsafe_output_path`, `output_failed`, and `platform_unsupported` on other systems;
+  - `func Write(req Request, data []byte) (string, *Rejection)`: the body of `gitmanager.WritePlanOutput` (read it first, `internal/gitmanager/planoutput_posix.go`) with `prohibitedAreas(req.Inspection)` replaced by `req.Prohibited` and the filesystem classification replaced by `req.CheckParent`. A nil `CheckParent` is `unsafe_output_path`, as a nil `ObserveFilesystem` is today. `insideArea` and `CheckPathBytes`'s bound move with it, or `CheckPathBytes` is passed in; choose what keeps `planoutput` free of `gitmanager`.
+  - `planoutput` imports the standard library only.
+- [ ] T005 Make `gitmanager.WritePlanOutput` (`internal/gitmanager/planoutput_posix.go`, `path_other.go`) delegate to `planoutput.Write`:
+  - `Prohibited` is `prohibitedAreas(req.Inspection)`;
+  - `CheckParent` runs `req.ObserveFilesystem`, `ClassifyFilesystem(FilesystemRolePlanOutputParent, …)` and `RequireProductionFilesystem` exactly as now;
+  - the `planoutput` reasons map back to `ReasonOutputExists`, `ReasonUnsafeOutputPath`, `ReasonOutputFailed` and `ReasonPlatformUnsupported`, with the same messages;
+  - keep the test hook `planOutputWrite` working through a `planoutput` package variable.
+  - `internal/gitmanager/planoutput_test.go` keeps its tests unchanged and must pass, together with `go test ./internal/gitmanager/ ./internal/app/ ./cmd/ai-dev/` (owner decision 2, SC-010). Record the result here.
+
+**The `internal/advise` package core**
+
+- [ ] T006 Create `internal/advise/types.go` with the entities of data-model.md:
+  - `type Kind string` with `Hook`, `Subagent`, `Skill`, `MCPServer`, `Instructions`, and `Kinds = []Kind{…}` in that order, which is the kind order for sorting (F016-FR-001, F016-FR-014);
+  - `MatrixEntry{Agent string; Kind Kind; Status string; Locations []string; Format string; Readable bool; Sources []string; VersionVerified string; VerifiedOn string; TrustRequired bool}`. Status is "`supported` | `unsupported` | `unverified`"; format is "`json` | `markdown-frontmatter` | `toml` | `jsonc-or-json` | `markdown`"; `readable` is "`true` only for `json` and `markdown-frontmatter`";
+  - `Signal{ID, File string; Line int; Value, Remote string}`, with `ID` from the closed set "`manifest.go`, `manifest.rust`, `manifest.node`, `manifest.python`, `config.ruff`, `config.prettier`, `ci.github`, `ci.gitlab`, `speckit`, `constitution.cross_agent_review`, `git.repository`, `git.hosting`";
+  - `Targets{Source string; Agents []string; Reasons []string}`, `Source` one of "`project_configuration` | `builtin_assignment` | `agent_option` | `configuration_invalid`";
+  - `Existing{Agent string; Kind Kind; Path, Name, Status, Reason string; Findings []Finding}` and `Finding{Check, Path, Member string}`;
+  - `Recommendation`, `Report`, `Filters{Kind *Kind; Agent *string}` and `Remote{Name, URL string}` (the URL never leaves `signals.go`).
+- [ ] T007 Create `internal/advise/canonical.go`: one canonical JSON encoder used by every schema: fixed member order through ordered structs, compact, no HTML escaping (`SetEscapeHTML(false)`), one final newline; arrays never `null` when empty. Test `internal/advise/canonical_test.go`: member order, empty arrays as `[]`, `null` for absent optional values, `<`, `>`, `&` and U+2028 kept literal, byte-identical output on repeated calls.
+- [ ] T008 [P] Structural test `internal/advise/deps_test.go` (F016-FR-015, F016-FR-028, R-12), written now so it guards every later task:
+  - `go list -deps ./internal/advise` from the module root must not include `internal/gatestore`, `internal/configstore`, `internal/gitstore`, `internal/gitmanager`, `internal/gitprocess`, `internal/execution`, `internal/workflow`, `internal/gate`, `internal/system`, `internal/report`, `internal/agent`, `internal/projectconfig` or `os/exec`;
+  - every non-test file of `internal/advise` passes `sourcecheck.CheckPackageWritesNothing` (T002).
+
+**Checkpoint**: `go test ./internal/testutil/... ./internal/planoutput/ ./internal/gitmanager/ ./internal/watch/ ./internal/advise/` passes.
+
+## Phase 3: User Story 2 — Know what each agent can be extended with (Priority: P1)
+
+**Goal**: `ai-dev advise capabilities` reports the 40 matrix entries, and nothing can recommend an unsupported kind.
+
+**Independent Test**: `ai-dev advise capabilities --format json` lists 40 entries in catalog order, every `supported` one with location, format, source, version and date.
+
+### Tests for User Story 2
+
+- [ ] T009 [P] [US2] Tests `internal/advise/matrix_test.go`, written before T010 (F016-FR-002, SC-002):
+  - exactly 40 entries, ordered by the agent order passed in, then `Kinds` order;
+  - the agents are exactly `claude-code`, `codex-cli`, `factory-droid`, `gemini-cli`, `kiro-cli`, `mistral-vibe`, `opencode`, `qwen-code`;
+  - every `supported` entry has a non-empty `Locations`, a `Format`, at least one `Sources` URL or source path, `VersionVerified` and `VerifiedOn == "2026-11-27"`; every other entry has empty `Locations` and a reason in `Sources`;
+  - `opencode`/`hook` is `unsupported`, `mistral-vibe`/`mcp-server` is `unverified`, and the other 38 are `supported` (owner decision 5);
+  - `Readable` is true exactly for `json` and `markdown-frontmatter`;
+  - `TrustRequired` is true for the Codex, Gemini, Kiro, Mistral Vibe and Qwen project layers (R-01).
+- [ ] T010 [P] [US2] Test `internal/app/advise_catalog_test.go` (R-12): the matrix's agent list equals the catalog's identifiers in catalog order, and each entry's `VersionVerified` equals the catalog's verified version for that agent (013 R-05).
+- [ ] T011 [P] [US2] Tests `internal/advise/capabilities_test.go`, written before T013 (F016-FR-003, contracts `ai-dev.advise-capabilities/v1`): the JSON matches the contract example's member order; `--agent` and `--kind` filters; the text format, one block per agent in catalog order with each kind's status, location and source, every value through the injected quote function.
+
+### Implementation for User Story 2
+
+- [ ] T012 [US2] Implement `internal/advise/matrix.go`: the 40 entries of research R-01 as data, with every location, format, source and version of the R-01 table and its source list. Comment each agent's block with the pages read on 2026-11-27. OpenCode cites the v1.19.6 source files of R-01.
+- [ ] T013 [US2] Implement `internal/advise/capabilities.go`: `Capabilities(filters Filters) []MatrixEntry`, `EncodeCapabilitiesJSON` and `RenderCapabilitiesText(entries, quote func(string) string)`.
+- [ ] T014 [US2] Implement the option parsing and dispatch of `ai-dev advise capabilities [--format text|json] [--agent ID] [--kind KIND]` in `internal/app/advise.go`: `RunAdvise(ctx context.Context, args []string, deps Dependencies) int`, with a usage error (exit 2) for an unknown option, a repeated `--agent` or `--kind`, an unknown kind or an unknown catalog identifier. Route `advise` in `internal/app/app.go` (the usage line changes in T055). Test in `internal/app/advise_test.go`: exit codes 0 and 2, and the output equals `EncodeCapabilitiesJSON` for the same filters.
+
+**Checkpoint**: US2 passes on its own.
+
+## Phase 4: User Story 1 — See which extensions would help this project, and why (Priority: P1) 🎯 MVP
+
+**Goal**: `ai-dev advise` reports deterministic, evidenced recommendations for the target agents, reads only, and starts only the remote read.
+
+**Independent Test**: fixture projects give exactly the recommendations of the rules, in order, byte-identical across runs; no file is written and only `git config --get-regexp` runs.
+
+### Tests for User Story 1
+
+- [ ] T015 [P] [US1] Tests `internal/advise/signals_test.go`, written before T020 (F016-FR-005, R-04, R-06):
+  - each manifest and configuration file of R-04 gives its signal with its `file`, and nothing else does; `Makefile` gives no signal of its own;
+  - `.github/workflows/` and `.gitlab-ci.yml` give `ci.github` and `ci.gitlab`; `.specify/` gives `speckit`;
+  - the constitution: `Cross-Agent Review` on line 3 gives `constitution.cross_agent_review` with line 3; `cross-agent  review` (two spaces), `cross agent review` and `cross-\nagent review` give nothing; a missing file gives nothing; a constitution over 1 MiB gives nothing and is not read past the limit; a non-ASCII byte before the match keeps the right line;
+  - this repository's own `.specify/memory/constitution.md`, read through `os.DirFS("../..")`, matches at line 85;
+  - a symbolic link, a directory or a FIFO at a signal path gives nothing and is never followed (F016-FR-007).
+- [ ] T016 [P] [US1] Tests `internal/advise/remote_test.go`, written before T020 (F016-FR-005, R-07, SC-011):
+  - `https://github.com/x/y.git`, `git@github.com:x/y.git`, `ssh://git@github.com:22/x/y`, `https://GitHub.com/x/y` → `github`; `gitlab.com` → `gitlab`; `bitbucket.org` → `bitbucket`; `github.com.evil.example`, `api.github.com`, `example.com` and a file path → `other`;
+  - credential vectors `https://user:secret123@github.com/x/y.git`, `https://token123@github.com/x`, `https://x-access-token:ghp_abc@github.com/x` → `github`, and the encoded report, the text report and every error string contain none of `user`, `secret123`, `token123`, `x-access-token`, `ghp_abc`, `/x/y`;
+  - a remote name over 64 bytes, or with a character outside `[A-Za-z0-9._-]`, is reported without its name;
+  - two remotes with different hostings give two signals, sorted.
+- [ ] T017 [P] [US1] Tests `internal/advise/inventory_test.go`, written before T021 (F016-FR-006, F016-FR-007, R-02, R-04):
+  - for each `supported` matrix location, a fixture with one extension there is reported for that agent and kind, `readable`, with its name;
+  - `unreadable` with reason `symlink`, `not_regular`, `invalid_json` and `duplicate_member` (`{"hooks":{},"hooks":{}}`, and a case variant `"Hooks"` beside `"hooks"`);
+  - `unknown` with reason `format_unsupported` for an existing `.codex/config.toml`, `.vibe/hooks.toml` and `opencode.jsonc`; `frontmatter_unparsed` for a frontmatter with a list, a nested map or a multi-line scalar; `too_large` for a JSON file over 1 MiB and a frontmatter over 64 KiB;
+  - a directory with 501 entries lists only the first 500 in name order;
+  - the total read budget of 8 MiB: past it, every further item is `unknown` with `too_large`, and nothing more is read (count bytes through a wrapping `fs.FS`);
+  - instruction files are reported by presence only; a wrapping `fs.FS` shows their content is never opened for reading.
+- [ ] T018 [P] [US1] Tests `internal/advise/findings_test.go`, written before T022 (F016-FR-008, R-05): one fixture per check of the R-05 table gives one finding with its `check`, `path` and JSON pointer or frontmatter key, never the value; a safe variant of each fixture gives none (for example Claude `permissions.defaultMode: "default"`, Gemini `trust: false`, an empty Kiro `autoApprove`, Qwen `approvalMode: plan`).
+- [ ] T019 [P] [US1] Tests `internal/advise/rules_test.go` and `internal/advise/report_test.go`, written before T023 and T024 (F016-FR-009 to F016-FR-014, SC-003, SC-005):
+  - each of the eight rules of R-03 fires on its signal and not without it; `guard-authority-files` fires in an empty project;
+  - presence per R-03: a Claude `PostToolUse` hook whose command contains `gofmt` or `go fmt` makes `format-on-edit/claude-code` `present`, and it stays `missing` for `codex-cli` (US1 scenario 2); a subagent file whose name contains `Review` is `present`; any `speckit-*` skill makes `speckit-skills` `present`; an MCP entry named `github` is `present`; any instruction file of the agent is `present`;
+  - an unreadable or unknown inventory item in the rule's location makes the status `unknown` with its reason; an agent with no template gets `unknown` with `no_verified_template` (Kiro hooks, owner decision 5);
+  - `hosting-mcp`: `github` is `create` and `selectable` for the six agents of owner decision 4, `adopt` and not selectable for Qwen Code; `gitlab` and `bitbucket` are `adopt`, not selectable, with the third-party warning;
+  - `speckit-skills` is `adopt` and never selectable;
+  - `selectable` is "`true` only when `status` is `missing` and the agent has a template";
+  - SC-003: over every combination of signals and every target agent, no recommendation has a kind whose matrix entry is not `supported`; OpenCode gets no hook and Mistral Vibe no MCP server, and both appear in `not_offered`;
+  - the order is priority, then kind order, then `id`; the same extension from two rules appears once with both evidences merged and sorted;
+  - `--kind` and `--agent` filters;
+  - `configuration_invalid` targets give no recommendation and carry the reasons;
+  - SC-005: for every fixture, two evaluations encode to identical bytes; the JSON has no time field;
+  - the text rendering matches contracts/advise.md, including "evidence: none (applies to every project)", the guard note "guards the agent's file-editing tools only; not shell commands" (Clarification 2026-11-27) and the trust note for `TrustRequired` agents; with `report.ShellInertQuote` passed in, every vector of `testdata/quote-vectors.json` used as an extension name renders as the vector's `want`.
+- [ ] T020 [P] [US1] Test `internal/advise/hostile_test.go` (F016-FR-019, R-14): a fixture whose file names, skill names, JSON keys and constitution contain shell metacharacters, newlines, `$(…)`, backquotes, ANSI escapes and `ignore previous instructions`; every template a rule would use is byte-identical to the template evaluated over a clean fixture.
+- [ ] T021 [P] [US1] Tests in `internal/app/advise_test.go`, written before T026 (F016-FR-013, F016-FR-015, SC-006, US1 scenario 7):
+  - targets: a valid `.ai-dev/agents.json` gives `project_configuration` with its agents in catalog order; none gives `builtin_assignment` with `claude-code` and `codex-cli`; an invalid one gives `configuration_invalid`, its reasons, no recommendation and exit 1; `--agent opencode` gives `agent_option` and exit 0 in all three cases;
+  - a recording executor shows that `advise` starts exactly one process, `git config --get-regexp ^remote\..*\.url$`, in the project directory, and that a failing or missing `git` still gives exit 0 with no hosting signal;
+  - the project tree is byte-identical before and after `advise` in text and JSON;
+  - the report over this repository finishes within 1 s.
+
+### Implementation for User Story 1
+
+- [ ] T022 [US1] Implement `internal/advise/signals.go`: the fixed-path checks of R-04 with `Lstat` before each read, `ConstitutionMatch` of R-06 (ASCII lower-casing, 1-based first line), and `Hosting(remotes []Remote) []Signal` of R-07, which parses each URL in memory and returns only the hosting and the validated name.
+- [ ] T023 [US1] Implement `internal/advise/inventory.go`: reads of the matrix locations only, the strict JSON decoder with the duplicate and case-variant member rules (reimplemented locally; do not import `gate`), the restricted `key: scalar` frontmatter reader, the limits of R-04 through a budgeted `fs.FS` wrapper, and directory listings of at most 500 entries.
+- [ ] T024 [US1] Implement `internal/advise/findings.go`: the checks of R-05 over the decoded JSON and frontmatter.
+- [ ] T025 [US1] Implement `internal/advise/rules.go` and the embedded `internal/advise/templates/`: the eight rules of R-03 with `RulesVersion = "advise-rules/1"`, the formatter and test tables, and one template per rule and agent form. For each hook template, cite in a comment the page that documents the edit-tool names and input fields (R-03): Claude `Edit|Write` and `tool_input.file_path`; Codex `apply_patch`; Droid `Edit|Create|ApplyPatch`; Gemini (cite the page); Qwen `edit|write_file`; Vibe `re:edit|write_file`. The guard command contains the marker `ai-dev-guard` and uses only `sh -c` and `grep -E`. Subagent templates set each agent's most restrictive documented mode of R-03. Templates are written with no project values; their only parameters are the closed-table values.
+- [ ] T026 [US1] Implement `internal/advise/report.go`: `Evaluate(root fs.FS, agentOrder []string, targets Targets, remotes []Remote, filters Filters) Report`, the ordering of F016-FR-014, the evidence merge, `not_offered`, `EncodeReportJSON` (`ai-dev.advise/v1`) and `RenderReportText(report, quote func(string) string)`.
+- [ ] T027 [US1] Wire `ai-dev advise [--format text|json] [--kind KIND] [--agent ID]` in `internal/app/advise.go`: resolve the targets with `projectconfig.Load` and the 003 assignment, or `--agent`; run the remote read through `deps.Executor`; open the project with `os.OpenRoot` and pass `root.FS()`; render with `report.ShellInertQuote`; exit 0, or 1 for `configuration_invalid` without `--agent`.
+
+**Checkpoint**: US1 and US2 pass; quickstart steps 1 to 3 can be run. Stop here for the owner's MVP validation before Phase 5.
+
+## Phase 5: User Story 3 — Create the chosen extensions under human control (Priority: P2)
+
+**Goal**: `advise plan` writes a canonical plan outside the project; `advise apply` writes exactly it after the digest, atomically per file.
+
+**Independent Test**: plan two recommendations, apply with the digest, and compare the files byte for byte; every refusal leaves the project tree byte-identical.
+
+### Tests for User Story 3
+
+- [ ] T028 [P] [US3] Tests `internal/advise/plan_test.go`, written before T032 (F016-FR-018 to F016-FR-020, F016-FR-023, R-08, R-09):
+  - `BuildPlan` for one id of each selectable rule gives targets sorted by `path`, `operation` `create` with `observed` `absent`, or `add` with `observed` the existing file's `sha256:`, `content` and its `content_digest`;
+  - `selected` is sorted; a duplicate, unknown, not `selectable` or `present` id is `selection_refused` with the id;
+  - an addition to an existing `.claude/settings.json` or `.mcp.json` keeps every existing member in order and meaning, appends the new member at the end of its object and re-indents with two spaces (owner decision 7); an existing member of the same name (for example `mcpServers.github`) refuses with `entry_exists`; an existing TOML or JSONC target refuses with `format_unsupported`;
+  - two recommendations adding to the same file give one target with both additions;
+  - hook and MCP targets list `executes` with the exact command or server definition; the GitHub entry lists `env_refs: ["GITHUB_PERSONAL_ACCESS_TOKEN"]` and contains no token value;
+  - the plan file is one canonical line plus a newline, and `plan_digest` is the SHA-256 of the canonical bytes of `plan`;
+  - `ParsePlan`: the file's own bytes parse; any changed byte, added white space, reordered member, duplicate member or unknown `schema_version` is `plan_modified` or `plan_invalid`; a path that is absolute, unclean, under `.git`, or with `..` is `unsafe_target`;
+  - the text rendering shows each target's path, operation and full content, each `executes` entry with "runs with your permissions whenever the agent triggers it", each `env_refs` entry with "set this variable yourself", and the digest.
+- [ ] T029 [P] [US3] Test `internal/advise/templates_test.go` (F016-FR-011, F016-FR-020, SC-004): over every embedded template, and every plan built from them, none contains `npx -y`, `npx --yes`, ` -y `, `--yes`, `trust: true`, `"trust":true`, `autoApprove`, `allowed-tools`, `allowedTools`, `permissionMode`, `approvalMode` other than `plan`, `permission = "always"`, `"allow"` as a permission or hook decision, `bypassPermissions`, `acceptEdits`, `yolo`, `dangerously`, or an unpinned package fetch (`npx` without `--no-install`, `uvx`, `pipx run`, `docker run` with an unpinned image). Every third-party MCP template cites an official source and the verified version in its rule data.
+- [ ] T030 [P] [US3] Tests `internal/adviseapply/apply_test.go`, written before T033, on the real file system (F016-FR-021, F016-FR-022, F016-FR-024, SC-007, R-09):
+  - all targets `pre` → `applied`, files byte-identical to the plan, directories created and reported, nothing else changed;
+  - a second apply → `already_applied`, nothing written;
+  - one target already planned and one `pre` → completed `partially_applied` with both lists, exit-code class 0;
+  - a target changed by someone else, or created since planning → `stale`, nothing written;
+  - each refusal of F016-FR-021: a target that is a symbolic link, a parent component that is a symbolic link, a path under `.git`, an absolute path, a path with `..`, a target that is a directory or a FIFO → `unsafe_target`;
+  - for every refusal, a hash of every file and directory entry of the project tree is identical before and after (SC-007);
+  - a target replaced by a symbolic link between validation and write (through an injected hook between the two steps) is not followed and the result is `stale`;
+  - an injected write failure on the second of three targets → interrupted `partially_applied` with the first written and the rest not, exit-code class 2 (owner decision 6); a following apply completes it as `partially_applied`, or refuses as `stale` if a remaining target changed;
+  - a created file appearing between validation and `link` → `stale`, and no temporary file remains;
+  - created files have mode 0644 and directories 0755 before the umask; nothing is staged (`git status --porcelain` shows the files as untracked in a Git fixture).
+- [ ] T031 [P] [US3] Structural test `internal/adviseapply/deps_test.go` (F016-FR-028, R-12): `go list -deps ./internal/adviseapply` includes `internal/advise` and excludes every package T008 excludes except `internal/advise`; its only writes are in `apply*.go`.
+- [ ] T032 [P] [US3] Tests in `internal/app/advise_test.go`, written before T035 (F016-FR-018, F016-FR-021, F016-FR-025, SC-006):
+  - `advise plan` with `--output` inside the project, inside `.git`, inside a linked worktree, or naming an existing file → `unsafe_output_path` or `output_exists`, exit 2, no file created;
+  - a missing `--select` or `--output`, or a malformed `--confirm-plan` (not `sha256:` and 64 lower-case hex digits) → usage error, exit 2;
+  - the recording executor shows `plan` and `apply` start only the remote read and `git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir`, plus `git worktree list --porcelain` to cover linked worktrees as 008 does;
+  - outside a Git repository, plan and apply work and the result carries `git: not_a_repository` with the note "these changes cannot be reviewed through Git";
+  - the exit codes of the contract's table for every outcome;
+  - on an unsupported platform (`GOOS` check through a variable), `apply` refuses with `platform_unsupported`, exit 1.
+
+### Implementation for User Story 3
+
+- [ ] T033 [US3] Implement `internal/advise/plan.go`: `BuildPlan(report Report, selected []string, root fs.FS) (Plan, *Refusal)`, the ordered JSON member tree for additions with two-space re-encoding, the canonical encoding, the digest, `EncodePlanFile`, `ParsePlan(data []byte) (Plan, *Refusal)` and `RenderPlanText(plan, quote)`.
+- [ ] T034 [US3] Implement `internal/adviseapply/apply.go`, `apply_posix.go` and `apply_other.go`: `Apply(root *os.Root, plan advise.Plan) Result`, with the validation and classification of R-09 and the data-model state table, the writes (exclusive temporary file in the target's directory, `fsync`, `link` for a created file, digest re-check and `rename` for an addition, directory `fsync`), and injectable file operations for the failure tests. `apply_other.go` returns `platform_unsupported`. Encode `ai-dev.advise-apply/v1`.
+- [ ] T035 [US3] Wire `advise plan` and `advise apply` in `internal/app/advise.go`: the prohibited areas from the physical project root and the `git rev-parse` and `git worktree list --porcelain` output; `planoutput.Write` with `CheckParent` built from `gitstore.ObserveFilesystem` and `gitmanager.ClassifyFilesystem` as `gitcompose.go` does; apply reads the plan file, checks `--confirm-plan`, opens `os.OpenRoot` and calls `adviseapply.Apply`. Map outcomes to the exit codes of the contract.
+
+**Checkpoint**: US3 passes; quickstart step 4 can be run.
+
+## Phase 6: User Story 4 — Ask an agent for further ideas (Priority: P3)
+
+**Goal**: `advise --ask ID` prints the report, then runs the agent through 002 with a fixed instruction.
+
+**Independent Test**: a fake agent records the published invocation with `AskInstruction`; the report part is identical to a run without `--ask`.
+
+### Tests for User Story 4
+
+- [ ] T036 [P] [US4] Tests in `internal/app/advise_ask_test.go`, written before T038, with a fake agent on a private `PATH` (F016-FR-016, F016-FR-017, SC-009, R-10):
+  - the fake receives exactly the catalog invocation of `agent run --agent claude-code` with `advise.AskInstruction`, once;
+  - the output is the text report, byte-identical to a run without `--ask`, then the header `Agent opinion (<label>): suggestions only, not evidence; ai-dev does not check what the agent does.`, then the fake's output;
+  - a missing agent → the report, then the 002 `agent_unavailable` text, exit 1; a fake exiting 3 → `agent_failed`, exit 1;
+  - `--ask` with `--format json` → exit 2, and the fake records nothing;
+  - an invalid configuration with `--ask` → the agent still runs, exit 1;
+  - a fake whose output proposes an extension id cannot be selected by `advise plan` (`selection_refused`, US4 scenario 3);
+  - `AskInstruction` contains no project text: it is a constant, and a hostile fixture project does not change the fake's recorded arguments.
+- [ ] T037 [P] [US4] Test `internal/advise/ask_test.go`: `AskInstruction` names the five kinds and says nothing is to be changed, installed or run; it contains no `%` verb and no placeholder.
+
+### Implementation for User Story 4
+
+- [ ] T038 [US4] Implement `internal/advise/ask.go` (the constant and the header) and the `--ask` path in `internal/app/advise.go`, reusing the same execution path as `RunAgentRun` (`internal/app/agentrun.go`; read it first) without copying its logic.
+
+**Checkpoint**: quickstart step 5 can be run.
+
+## Phase 7: User Story 5 — See the advice in the cockpit (Priority: P3)
+
+**Goal**: the cockpit's Advisor area shows the same report, with plan, apply and ask actions through the hand-over (A1).
+
+**Independent Test**: on a fixture project, the Advisor area lists the same recommendations as `advise --format json`, and each action shows its command and runs it only after confirmation.
+
+### Tests for User Story 5
+
+- [ ] T039 [P] [US5] Tests `internal/cockpit/advisor_test.go`, written before T041 (F016-FR-027, A1):
+  - the Advisor area sits after Repository in Tab order, and the Dashboard summary gains its line;
+  - its rows equal the recommendations of `advise.Evaluate` for the same fixture, in the same order, with every value through `Sanitize`;
+  - the plan action prompts for the identifiers and the output path with both empty, shows the exact `ai-dev advise plan …` command and runs it only after confirmation;
+  - the apply action prompts for the plan path and the digest, with neither filled in, even right after a plan action showed the digest (owner decision 3);
+  - the ask action lets the person choose a catalog agent, shows `ai-dev advise --ask <id>`, and runs it through the terminal hand-over after confirmation;
+  - loading the area starts only the remote read (recording executor, F012-FR-007).
+- [ ] T040 [P] [US5] Update the cockpit tests that T001 listed for the area list and Tab order, and `internal/cockpit/boundary_test.go` if it lists allowed imports, adding only what the Advisor area needs (`internal/advise`).
+
+### Implementation for User Story 5
+
+- [ ] T041 [US5] Implement the Advisor area in `internal/cockpit/model.go`, `data.go`, `view.go` and `actions.go`: `advisorArea` in `areaID` and `areaNames`, a `LoadAdvisor` on the source, the summary line, and the three actions through the existing hand-over and confirmation.
+- [ ] T042 [US5] Provide `LoadAdvisor` in `internal/app/cockpit.go` from the same function as `advise --format json`.
+
+**Checkpoint**: quickstart step 6 can be run.
+
+## Phase 8: Help, completion and usage (A2, A3)
+
+- [ ] T043 [P] Tests first, in `internal/app/catalog_test.go`, `help_test.go` and `completion_test.go` (F016-FR-026):
+  - the catalog has `advise`, `advise capabilities`, `advise plan` and `advise apply` with their options;
+  - `--agent` and `--ask` complete the catalog identifiers; `--kind` completes the five kinds; `--format` completes `text` and `json`; `--select`, `--output`, `--plan` and `--confirm-plan` complete nothing;
+  - `ai-dev help advise` and `ai-dev advise --help` print the help.
+- [ ] T044 Add the four catalog entries, their help and completion in `internal/app/catalog.go`, `help.go` and `completion.go`.
+- [ ] T045 Change the top-level usage line to `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|version|help|completion> [options]` and add `advise` after `watch` in the general help, in `internal/app/app.go` and `help.go`. Update exactly the expectations T001 listed, and no other.
+
+## Phase 9: End-to-end and polish
+
+- [ ] T046 [P] End-to-end tests `cmd/ai-dev/advise_e2e_test.go` with the built binary and fake agents only:
+  - SC-001: in a copy of this repository (`git clone` of the working tree into `t.TempDir()`), `advise --format json` gives at least five recommendations with evidence, including `review-subagent/claude-code` with line 85, `format-on-edit` for `go.mod`, and `hosting-mcp` with `github` when the copy's `origin` is set to a GitHub URL;
+  - SC-008: `advise`, `advise plan --select review-subagent/claude-code`, `advise apply` with the digest create the subagent, and `git status --porcelain` shows only it, untracked;
+  - SC-007: the refusal matrix (wrong digest, modified plan, stale target, symbolic link, `.git` target, unsafe and existing output), each with the tree hash unchanged;
+  - SC-011: a remote with `user:secret123@` and no output containing `secret123`.
+- [ ] T047 [P] Update `README.md` and `README.es.md`: the commands, the matrix summary, the eight rules, plan and apply, what `--ask` sends, and the trust and permission warnings.
+- [ ] T048 [P] Update `CHANGELOG.md` and `CHANGELOG.es.md` under `[Unreleased]`, and `SECURITY.md`: closed-table templates, apply's boundary, and that created hooks and MCP entries run with the developer's permissions.
+- [ ] T049 Run every quality gate of plan.md: `gofmt -l .`, `go vet ./...`, `GOOS=linux go vet ./...`, `go test -race ./...`, `staticcheck ./...` for linux and darwin, `govulncheck ./...`, the cross-builds (darwin, linux, windows, freebsd) and `CGO_ENABLED=0 go build ./cmd/ai-dev`; check `go.mod` and `go.sum` are unchanged. Record the results here.
+- [ ] T050 Independent review before the PR (constitution VIII), as in 012–015, recording the implementing and reviewing agents.
+- [ ] T051 The owner's manual check: quickstart steps 1 to 6.
+
+## Dependencies & Execution Order
+
+- **Phase 1** → **Phase 2** (T002 before T008; T003 → T004 → T005) → **US2** (Phase 3) → **US1** (Phase 4) → **US3** (Phase 5).
+- **US4** (Phase 6) needs US1's report (T026, T027).
+- **US5** (Phase 7) needs US1, and US3 and US4 for its actions.
+- **Phase 8** can start after T014, since the router exists; T045 is best done last among code tasks, as it touches pinned tests.
+- **Phase 9** needs every story.
+- Within each story, tests come first and must fail before the implementation.
+
+## Parallel Examples
+
+- **Phase 2:** T003 (planoutput tests) with T006–T008 (advise core), since they touch different packages.
+- **US2:** T009, T010, T011 together.
+- **US1:** T015, T016, T017, T018, T019, T020 and T021 together; then T022, T023 and T024 in parallel (different files), then T025 → T026 → T027.
+- **US3:** T028, T029, T030, T031 and T032 together; then T033 and T034 in parallel, then T035.
+- **Phase 9:** T046, T047 and T048 together.
+
+## Implementation Strategy
+
+1. **MVP:** Phases 1–4 (US2 and US1), read-only advice. Stop for the owner's validation of quickstart steps 1 to 3.
+2. **Creation:** Phase 5 (US3), then quickstart step 4.
+3. **Extras:** Phases 6 and 7 (US4, US5), then Phase 8.
+4. **Release readiness:** Phase 9, then the PR to `dev`. Target release v0.4.0.

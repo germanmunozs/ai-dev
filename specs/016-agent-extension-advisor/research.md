@@ -197,7 +197,8 @@ Every path is opened through an `os.Root` of the project, with `Lstat` before ea
   - the file is created exclusively with mode 0600 and synced, and so is its parent.
 - **The prohibited areas** are:
   - the physical project root;
-  - when the project is a Git repository, the paths printed by `git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir`, a read-only process that only `plan` and `apply` start.
+  - when the project is a Git repository, the paths printed by `git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir`, and each linked worktree and its Git directory from `git worktree list --porcelain`. Both are read-only processes that only `plan` and `apply` start.
+- **The parent's filesystem check** of 008 (a supported production filesystem) lives in `gitmanager`, so `planoutput.Write` receives it as `CheckParent` (owner adjustment, 2026-11-27).
 
 **Rationale:**
 - Byte-exact canonical form makes "modified plan" decidable without a second digest.
@@ -288,7 +289,7 @@ The text format uses the existing shell-inert quoting, `report.ShellInertQuote`.
 - `go list -deps` of `internal/advise` excludes `gatestore`, `configstore`, `gitstore`, `gitmanager`, `gitprocess`, `execution`, `workflow`, `gate`, `system`, `report` and `os/exec`;
 - `internal/adviseapply` excludes the same packages except `advise`;
 - an AST scan of `internal/advise` refuses write calls. The 015 checker in `internal/watch/deps_test.go` moves, unchanged, into `internal/testutil/sourcecheck`, and both packages' tests use it;
-- a recording executor shows that `advise` starts only R-07's command, and `plan` and `apply` only R-08's `git rev-parse` (SC-006).
+- a recording executor shows that `advise` starts only R-07's command, and `plan` and `apply` only R-08's `git rev-parse` and `git worktree list --porcelain` (SC-006).
 
 **Rationale:** F016-FR-015, F016-FR-028 and SC-006 become properties the compiler and tests enforce.
 

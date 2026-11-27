@@ -49,7 +49,7 @@
   - **`internal/app`:**
     - options, usage and exit codes, including `--ask` with `--format json`;
     - target resolution for valid, missing and invalid 011 configuration, and `--agent`;
-    - a recording executor: `advise` runs only `git config --get-regexp ^remote\..*\.url$`; `plan` and `apply` also run only `git rev-parse` (SC-006);
+    - a recording executor: `advise` runs only `git config --get-regexp ^remote\..*\.url$`; `plan` and `apply` also run only `git rev-parse` and `git worktree list --porcelain` (SC-006);
     - `--ask` with a fake agent that records its arguments (SC-009);
     - the matrix's agent list compared with the catalog.
   - **`internal/cockpit`:** the Advisor area against `advise --format json` on fixtures, and the three actions' commands, confirmation and unfilled values (A1).
@@ -90,7 +90,7 @@ Post-design re-check: PASS. Changes to existing code:
 
 ## Design
 
-- **`internal/planoutput`** (new; extracted): `Write(path, workingDir string, prohibited []string, data []byte) (string, *Rejection)`, with the reasons `output_exists`, `unsafe_output_path` and `output_failed`. `gitmanager.WritePlanOutput` computes its areas as before and calls it.
+- **`internal/planoutput`** (new; extracted): `Write(req Request, data []byte) (string, *Rejection)`, where `Request` holds the path, the working directory, the prohibited areas and `CheckParent func(parent string) error`, with the reasons `output_exists`, `unsafe_output_path` and `output_failed`. `CheckParent` carries 008's production-filesystem check, which lives in `gitmanager`, so `planoutput` does not import it. `gitmanager.WritePlanOutput` computes its areas and its filesystem check as before and calls it; `app` passes the same check for `advise plan` (owner adjustment, 2026-11-27).
 - **`internal/advise`** (new; reads only):
   - `matrix.go`: the 40 entries of R-01 as data.
   - `signals.go`: the fixed-path checks of R-04, the constitution match of R-06, and `Remote` parsing to a hosting (R-07).
@@ -104,7 +104,7 @@ Post-design re-check: PASS. Changes to existing code:
 - **`internal/app/advise.go`** (new): `RunAdvise(ctx, args, deps)`.
   - It parses the options and resolves the targets (`projectconfig.Load`, the 003 assignment, `--agent`).
   - It reads the remotes with the executor, opens `os.Root` and evaluates.
-  - For `plan`, it computes the prohibited areas with `git rev-parse` and calls `planoutput.Write`.
+  - For `plan`, it computes the prohibited areas with `git rev-parse` and `git worktree list --porcelain` and calls `planoutput.Write`.
   - For `apply`, it calls `adviseapply.Apply`.
   - For `--ask`, it prints the report and runs the agent exactly as `agent run` does.
   - It renders the result and maps it to an exit code.
@@ -130,6 +130,11 @@ These interpretations go beyond the spec's text. The owner confirmed all seven o
    - Kiro gets no hook rule until its edit-tool names are documented (R-01, R-03).
 6. **A write failure part way through apply exits 2** (internal failure, as in every ai-dev command), with `partially_applied` and the lists. The next apply completes the rest or refuses as `stale`.
 7. **Adding to an existing JSON file re-indents it** with two spaces (R-09). Existing members keep their order and meaning, and the plan shows the whole new file.
+
+Two adjustments found while writing the tasks, accepted by the owner on 2026-11-27 ("si, acepto los dos ajustes"):
+
+- **`planoutput.Write` takes the filesystem check as `CheckParent`,** because 008's production-filesystem classification lives in `gitmanager`.
+- **`plan` and `apply` also run `git worktree list --porcelain`,** a read-only process, so linked worktrees are prohibited areas, as in 008.
 
 ## Project Structure
 
