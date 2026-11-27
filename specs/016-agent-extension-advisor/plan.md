@@ -62,7 +62,7 @@
     - the refusal matrix of SC-007.
 - **Target platforms:** macOS and Linux, as for durable writes elsewhere. On other systems, `apply` refuses with `platform_unsupported`, exit 1; `advise`, `capabilities` and `plan` work.
 - **Project type:** CLI.
-- **Performance:** no target in the spec. Reads are bounded to 8 MiB in total (R-04); a test checks that the report over this repository finishes within 1 s.
+- **Performance:** no target in the spec. Reads are bounded to 8 MiB in total (R-04); a test checks that the report over this repository finishes within 1 s (3 s under `-race`).
 - **Constraints:**
   - Existing commands, outputs and cockpit behavior are unchanged except A1–A3.
   - The only processes are those of R-07 and R-08, plus `--ask`'s agent.
@@ -97,7 +97,7 @@ Post-design re-check: PASS. Changes to existing code:
   - `inventory.go`: the matrix-location reads, the strict JSON with member rules, the restricted frontmatter reader (R-02) and the unsafe checks (R-05).
   - `rules.go`: the eight rules, and the formatter and test tables (R-03).
   - `templates/`: embedded files, one per rule and agent form.
-  - `report.go`: `Evaluate(root fs.FS, targets Targets, remotes []Remote, filters Filters) Report`, with the canonical JSON and the text renderer, which takes the quote function.
+  - `report.go`: `Evaluate(root fs.FS, agentOrder []string, targets Targets, remotes []Remote, filters Filters) Report`, with the canonical JSON and the text renderer, which takes the quote function.
   - `plan.go`: `BuildPlan(report, selected, root) (Plan, error)`, including the JSON additions of R-09, the canonical encoding, the digest and `ParsePlan(bytes)`.
   - `ask.go`: the constant `AskInstruction` and the header.
 - **`internal/adviseapply`** (new; the only writer): `Apply(root *os.Root, plan advise.Plan) Result`, with validation, classification and atomic writes (R-09), and injectable file operations for the failure tests.

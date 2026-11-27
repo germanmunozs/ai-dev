@@ -27,10 +27,10 @@ ai-dev advise apply --plan FILE --confirm-plan sha256:DIGEST [--format text|json
 | `advise --ask` | agent `agent_failed`, `agent_unavailable` or `execution_failed` (002) | 1 |
 | `advise capabilities` | `report_produced` | 0 |
 | `advise plan` | `plan_written` | 0 |
-| `advise plan` | `selection_refused`: an unknown id, one not `selectable`, or `entry_exists` | 1 |
-| `advise plan` | `output_exists`, `unsafe_output_path` | 2 |
+| `advise plan` | `selection_refused`: an unknown id, one not `selectable`, `entry_exists`, `format_unsupported` or `target_conflict` | 1 |
+| `advise plan` | `output_exists`, `unsafe_output_path`, `output_failed` | 2 |
 | `advise apply` | `applied`, `already_applied`, `partially_applied` (completed) | 0 |
-| `advise apply` | `digest_mismatch`, `plan_modified`, `plan_invalid`, `stale`, `unsafe_target` | 1 |
+| `advise apply` | `digest_mismatch`, `plan_modified`, `plan_invalid`, `stale`, `unsafe_target`, `platform_unsupported` | 1 |
 | `advise apply` | `partially_applied` (interrupted by a write failure) | 2 |
 | any | usage error | 2 |
 
@@ -87,7 +87,7 @@ Every value from files or the environment is passed through `report.ShellInertQu
 ```json
 {"schema_version":"ai-dev.advise-capabilities/v1",
  "matrix":[{"agent":"claude-code","kind":"hook","status":"supported","locations":[".claude/settings.json"],
-            "format":"json","sources":["https://code.claude.com/docs/en/hooks"],
+            "format":"json","readable":true,"sources":["https://code.claude.com/docs/en/hooks"],
             "version_verified":"2.1.311","verified_on":"2026-11-27","trust_required":false}]}
 ```
 
@@ -99,7 +99,7 @@ There are 40 entries, ordered by agent in catalog order and then by kind. `--age
 {"schema_version":"ai-dev.advise-plan/v1","plan_digest":"sha256:…","plan":{
   "rules_version":"advise-rules/1",
   "selected":["review-subagent/claude-code"],
-  "targets":[{"path":".claude/agents/ai-dev-reviewer.md","operation":"create","observed":"absent",
+  "targets":[{"path":".claude/agents/ai-dev-reviewer.md","ids":["review-subagent/claude-code"],"operation":"create","observed":"absent",
               "content":"---\nname: ai-dev-reviewer\n…","content_digest":"sha256:…",
               "executes":[],"env_refs":[],"warnings":[]}]}}
 ```

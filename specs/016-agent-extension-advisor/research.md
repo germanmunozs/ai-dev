@@ -81,7 +81,7 @@ Findings that shape the design:
 | `commit-message-skill` | skill, create | the project is a Git repository | low | A skill, `ai-dev-commit-message`, whose fixed instructions tell the agent to check each message with `ai-dev git commit validate --message '<message>'` before committing |
 | `speckit-skills` | skill, adopt | `.specify/` exists, and the agent's skill location has no `speckit-*` skill | medium | none. The rationale says to install them with Spec Kit's own integration for that agent. Not selectable (F016-FR-018) |
 | `hosting-mcp` | mcp-server, create or adopt | the hosting of R-07 | low | `github` → create GitHub's remote server, `https://api.githubcopilot.com/mcp/`, with an `Authorization` header that references the environment variable `GITHUB_PERSONAL_ACCESS_TOKEN`, in each agent's documented form. Only agents whose documentation shows variable expansion in headers get it (Claude, Codex `bearer_token_env_var`, Droid, Gemini, Kiro, OpenCode `{env:…}`). For Qwen, which documents expansion only in `env`, the action is adopt, not selectable. `gitlab` and `bitbucket` → adopt, citing GitLab's MCP server (docs.gitlab.com/user/model_context_protocol/mcp_server/) and Atlassian's (`https://mcp.atlassian.com/v2/mcp`); not selectable. Third-party warning (F016-FR-012) |
-| `instructions-file` | instructions, create | none of the agent's instruction files exists | medium | `AGENTS.md` with fixed text: the ai-dev workflow (`ai-dev workflow guide`), that Human Gates are the developer's, and the language's format and test commands from the tables. Claude gets `CLAUDE.md` holding `@AGENTS.md`; Gemini gets `GEMINI.md` holding `@AGENTS.md`; Kiro gets `.kiro/steering/ai-dev.md` with the same text. One `AGENTS.md` serves every agent that reads it |
+| `instructions-file` | instructions, create | none of the agent's instruction files exists | medium | `AGENTS.md` with fixed text: the ai-dev workflow (`ai-dev workflow guide`), that Human Gates are the developer's, and the language's format and test commands from the tables. Claude gets `CLAUDE.md` holding `@AGENTS.md`; Gemini gets `GEMINI.md` holding `@AGENTS.md`; Kiro gets `.kiro/steering/ai-dev.md` with the same text. One `AGENTS.md` serves every agent that reads it. Claude, Gemini and Kiro's templates also create `AGENTS.md` when it does not exist, so the `@AGENTS.md` reference resolves |
 
 Rules for the template content:
 - **Edit-tool names and hook input fields** come from each agent's documentation. Claude: `Edit|Write`, `tool_input.file_path`. Codex: `apply_patch`, patch text with `*** Update File:`. Droid: `Edit|Create|ApplyPatch`. Qwen: `edit|write_file`. Vibe: `re:edit|write_file`.
@@ -115,6 +115,7 @@ Rules for the template content:
 - **Spec Kit:** the presence of `.specify/`, and `.specify/memory/constitution.md`, read for R-06.
 - **The agent configuration of 011:** `.ai-dev/agents.json`, read in `app` through `projectconfig.Load`, the read-only parser, which reports `configuration_invalid` with its reasons. The result reaches `advise` as target identifiers and a source (`project_configuration`, `builtin_assignment`, `agent_option` or `configuration_invalid`).
 - **The Git hosting:** read as in R-07.
+- **Git repository:** `.git` at the project root, a directory or a regular file (a worktree's `gitdir:` file), checked with `Lstat`; a symbolic link does not count. No process is started for it.
 
 The extension inventory reads only the matrix locations of R-01:
 - directory listings of the subagent and skill directories, at most 500 entries each, in name order;
@@ -214,7 +215,7 @@ Every path is opened through an `os.Root` of the project, with `Lstat` before ea
 
 1. **Validate every target** before writing anything (F016-FR-021): a relative, clean path; not under `.git/`; no component a symbolic link (`Lstat` of each component); the target absent or a regular file.
 2. **Classify every target** by its current state:
-   - `pre`: absent, when the plan creates it, or its digest equals the recorded `observed_digest`;
+   - `pre`: absent, when the plan creates it, or its digest equals the recorded `observed`;
    - `planned`: its digest equals the planned content's digest;
    - `other`: anything else.
 
@@ -234,10 +235,15 @@ Every path is opened through an `os.Root` of the project, with `Lstat` before ea
 4. **Additions to an existing JSON file** (F016-FR-023) are computed at **planning** time; apply only writes the bytes:
    - decode the file into an ordered member tree, which preserves every existing member and its order;
    - append the new member at the end of its object;
+   - a hook is added as a new element at the end of its event's array (`hooks.<Event>`, or Droid's top-level event); existing elements are kept unchanged. A missing event member is added at the end of its object;
    - re-encode with two-space indentation;
-   - a name that already exists (for example `mcpServers.github`) refuses that recommendation at planning, with `entry_exists`.
+   - a named member that already exists (for example `mcpServers.github`, `mcp.github`) refuses that recommendation at planning, with `entry_exists`. An array element never collides.
 
    The bytes of existing members may change in white space only. The plan shows the full new file, so the change is reviewable.
+5. **Shared targets.** Several agents read the same paths (`AGENTS.md`, `.agents/skills/<name>/SKILL.md`).
+   - Planning merges the creates of one path with identical content into one target that lists every selected id.
+   - Different content for the same path refuses with `target_conflict`.
+   - A target already present for one agent makes the same rule `present` for every agent that reads that path.
 
 **Rationale:**
 - A per-file link or rename gives the atomicity the owner chose (Clarification 2026-11-27) with the standard library.
@@ -297,6 +303,7 @@ The text format uses the existing shell-inert quoting, `report.ShellInertQuote`.
 
 **Decision:**
 - **Cockpit (A1).** The Advisor area is produced in process from the same function as `advise --format json` (F012-FR-005); it starts only R-07's `git config` (F012-FR-007).
+- **Placement.** Advisor follows Repository and precedes Help in Tab order; the Dashboard gains one summary line, the count of `missing` recommendations by priority.
 - **Cockpit actions.** Each is a command run through the hand-over (F012-FR-008 to FR-012):
   - plan: the person types the identifiers and `--output`;
   - apply: the person types the plan path and the digest. The cockpit shows the digest of the plan it just wrote but does not fill it in, because the digest is the person's confirmation (F012-FR-009);

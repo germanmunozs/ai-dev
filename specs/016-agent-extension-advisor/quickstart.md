@@ -64,7 +64,7 @@ From `/tmp/advise-copy`:
 4. Repeat step 3.
 
    Expected: `already_applied`, exit 0.
-5. Plan `guard-authority-files/claude-code` to `p2.json`, edit `.claude/settings.json` by hand, then apply `p2.json`.
+5. Plan `guard-authority-files/claude-code` to `p2.json`, then create or edit `.claude/settings.json` by hand (this repository has none), then apply `p2.json`.
 
    Expected: `stale`, nothing written.
 6. Run `advise plan … --output ./inside.json`.

@@ -18,12 +18,12 @@ One of `hook`, `subagent`, `skill`, `mcp-server`, `instructions` (F016-FR-001). 
 | `locations` | list of project-relative paths or patterns | required and non-empty when `supported`; empty otherwise |
 | `format` | `json` \| `markdown-frontmatter` \| `toml` \| `jsonc-or-json` \| `markdown` | required when `supported` |
 | `readable` | bool | `true` only for `json` and `markdown-frontmatter` (research R-02) |
-| `source` | list of URLs or source paths | required when `supported`; for `unverified` and `unsupported`, the reason |
+| `sources` | list of URLs or source paths | required when `supported`; for `unverified` and `unsupported`, the reason |
 | `version_verified` | string | the catalog's version (013) |
 | `verified_on` | date | `2026-11-27` for this version |
-| `trust_note` | bool | `true` when the agent loads that project location only after its own trust step |
+| `trust_required` | bool | `true` when the agent loads that project location only after its own trust step |
 
-Validation: a test checks that every `supported` entry has a location, a format, a source, a version and a date, and that the matrix has exactly the catalog's agents in catalog order (SC-002).
+Validation: a test checks that every `supported` entry has a location, a format, at least one source, a version and a date, and that the matrix has exactly the catalog's agents in catalog order (SC-002).
 
 ## Project Signal
 
@@ -94,7 +94,7 @@ Rule set version: `advise-rules/1`. Any change to rules or templates increments 
 | `id` | `<rule>/<agent>` | stable (F016-FR-012) |
 | `rule`, `kind`, `action`, `priority`, `rationale` | from the Rule | |
 | `agent` | catalog identifier | the one target agent |
-| `status` | `missing` \| `present` \| `unknown` | `unknown` carries a reason: an unreadable or unknown inventory item, `no_verified_template`, or `kind_unverified` |
+| `status` | `missing` \| `present` \| `unknown` | `unknown` carries a reason: an unreadable or unknown inventory item, or `no_verified_template` |
 | `evidence` | list of Project Signals | from every rule that recommends the same extension; duplicates merged (spec Edge Cases) |
 | `selectable` | bool | `true` only when `status` is `missing` and the agent has a template (F016-FR-018) |
 | `warnings` | list of closed codes | `third_party_server`, `runs_with_your_permissions`, `agent_trust_required`, `guard_not_guarantee` |
@@ -115,6 +115,7 @@ The agent's output is not stored. It is streamed by 002's execution to the termi
 | `plan.selected` | list of Recommendation ids | sorted |
 | `plan.targets[]` | list | sorted by `path` |
 | `…path` | project-relative, clean, not under `.git` | |
+| `…ids` | list of Recommendation ids | sorted; every selected id this target serves (research R-09, shared targets) |
 | `…operation` | `create` \| `add` | |
 | `…observed` | `absent` \| `sha256:<hex>` | the target as seen at planning; `absent` for `create` |
 | `…content` | string (UTF-8) | the whole file after the change |

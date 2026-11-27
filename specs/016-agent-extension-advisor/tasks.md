@@ -34,6 +34,8 @@
   - Also list the cockpit tests that pin the area list or Tab order: `git grep -n 'areaNames\|"Dashboard", "Features"' -- 'internal/cockpit/*_test.go' 'internal/app/cockpit*_test.go'`.
   - Record both lists here. Only these expectations may change (A1–A3, SC-010).
 
+**After `/speckit-analyze`** (2026-11-27, "si"): U1 hooks appended to event arrays; U2 shared targets and `target_conflict`; C1 versions checked in T009; U3 `git.repository` from `.git`; U4 Gemini edit-tool names; I1 `sources` and `trust_required`; I2 the missing exit codes; I3 no `kind_unverified`; A1 Advisor placement; I4 `observed`; I5 `Evaluate`'s signature; A2 quickstart step 4.5; A3 the time limit under `-race`.
+
 ## Phase 2: Foundational (blocks every story)
 
 **The shared write-call checker (R-12)**
@@ -95,8 +97,9 @@
   - every `supported` entry has a non-empty `Locations`, a `Format`, at least one `Sources` URL or source path, `VersionVerified` and `VerifiedOn == "2026-11-27"`; every other entry has empty `Locations` and a reason in `Sources`;
   - `opencode`/`hook` is `unsupported`, `mistral-vibe`/`mcp-server` is `unverified`, and the other 38 are `supported` (owner decision 5);
   - `Readable` is true exactly for `json` and `markdown-frontmatter`;
-  - `TrustRequired` is true for the Codex, Gemini, Kiro, Mistral Vibe and Qwen project layers (R-01).
-- [ ] T010 [P] [US2] Test `internal/app/advise_catalog_test.go` (R-12): the matrix's agent list equals the catalog's identifiers in catalog order, and each entry's `VersionVerified` equals the catalog's verified version for that agent (013 R-05).
+  - `TrustRequired` is true for the Codex, Gemini, Kiro, Mistral Vibe and Qwen project layers (R-01);
+  - each entry's `VersionVerified` equals the R-01 table: claude-code 2.1.311, codex-cli 0.166.0, factory-droid 1.17.2, gemini-cli 0.70.0, kiro-cli 3.5.0, mistral-vibe 3.1.4, opencode 1.19.6, qwen-code 0.28.4 (013 research R-05).
+- [ ] T010 [P] [US2] Test `internal/app/advise_catalog_test.go` (R-12): the matrix's agent list equals the catalog's identifiers in catalog order. The catalog's code holds no versions (they are in `specs/013-agent-catalog/research.md`), so T009 checks them.
 - [ ] T011 [P] [US2] Tests `internal/advise/capabilities_test.go`, written before T013 (F016-FR-003, contracts `ai-dev.advise-capabilities/v1`): the JSON matches the contract example's member order; `--agent` and `--kind` filters; the text format, one block per agent in catalog order with each kind's status, location and source, every value through the injected quote function.
 
 ### Implementation for User Story 2
@@ -118,6 +121,7 @@
 - [ ] T015 [P] [US1] Tests `internal/advise/signals_test.go`, written before T020 (F016-FR-005, R-04, R-06):
   - each manifest and configuration file of R-04 gives its signal with its `file`, and nothing else does; `Makefile` gives no signal of its own;
   - `.github/workflows/` and `.gitlab-ci.yml` give `ci.github` and `ci.gitlab`; `.specify/` gives `speckit`;
+  - a `.git` directory or `.git` regular file gives `git.repository`; a `.git` symbolic link or none gives nothing, and no process is started (R-04);
   - the constitution: `Cross-Agent Review` on line 3 gives `constitution.cross_agent_review` with line 3; `cross-agent  review` (two spaces), `cross agent review` and `cross-\nagent review` give nothing; a missing file gives nothing; a constitution over 1 MiB gives nothing and is not read past the limit; a non-ASCII byte before the match keeps the right line;
   - this repository's own `.specify/memory/constitution.md`, read through `os.DirFS("../..")`, matches at line 85;
   - a symbolic link, a directory or a FIFO at a signal path gives nothing and is never followed (F016-FR-007).
@@ -137,7 +141,8 @@
 - [ ] T019 [P] [US1] Tests `internal/advise/rules_test.go` and `internal/advise/report_test.go`, written before T023 and T024 (F016-FR-009 to F016-FR-014, SC-003, SC-005):
   - each of the eight rules of R-03 fires on its signal and not without it; `guard-authority-files` fires in an empty project;
   - presence per R-03: a Claude `PostToolUse` hook whose command contains `gofmt` or `go fmt` makes `format-on-edit/claude-code` `present`, and it stays `missing` for `codex-cli` (US1 scenario 2); a subagent file whose name contains `Review` is `present`; any `speckit-*` skill makes `speckit-skills` `present`; an MCP entry named `github` is `present`; any instruction file of the agent is `present`;
-  - an unreadable or unknown inventory item in the rule's location makes the status `unknown` with its reason; an agent with no template gets `unknown` with `no_verified_template` (Kiro hooks, owner decision 5);
+  - an unreadable or unknown inventory item in the rule's location makes the status `unknown` with its reason; an agent with no template gets `unknown` with `no_verified_template`: every agent without documented edit-tool names (Kiro, and Gemini if T025 finds none) for both hook rules (owner decision 5);
+  - shared paths (R-09, shared targets): an existing `AGENTS.md` makes `instructions-file` `present` for every agent that reads it; an existing `.agents/skills/ai-dev-commit-message/` makes `commit-message-skill` `present` for every agent whose matrix location includes `.agents/skills`;
   - `hosting-mcp`: `github` is `create` and `selectable` for the six agents of owner decision 4, `adopt` and not selectable for Qwen Code; `gitlab` and `bitbucket` are `adopt`, not selectable, with the third-party warning;
   - `speckit-skills` is `adopt` and never selectable;
   - `selectable` is "`true` only when `status` is `missing` and the agent has a template";
@@ -152,14 +157,14 @@
   - targets: a valid `.ai-dev/agents.json` gives `project_configuration` with its agents in catalog order; none gives `builtin_assignment` with `claude-code` and `codex-cli`; an invalid one gives `configuration_invalid`, its reasons, no recommendation and exit 1; `--agent opencode` gives `agent_option` and exit 0 in all three cases;
   - a recording executor shows that `advise` starts exactly one process, `git config --get-regexp ^remote\..*\.url$`, in the project directory, and that a failing or missing `git` still gives exit 0 with no hosting signal;
   - the project tree is byte-identical before and after `advise` in text and JSON;
-  - the report over this repository finishes within 1 s.
+  - the report over this repository finishes within 1 s, or 3 s when the race detector is on (a constant in files with the `race` and `!race` build tags).
 
 ### Implementation for User Story 1
 
 - [ ] T022 [US1] Implement `internal/advise/signals.go`: the fixed-path checks of R-04 with `Lstat` before each read, `ConstitutionMatch` of R-06 (ASCII lower-casing, 1-based first line), and `Hosting(remotes []Remote) []Signal` of R-07, which parses each URL in memory and returns only the hosting and the validated name.
 - [ ] T023 [US1] Implement `internal/advise/inventory.go`: reads of the matrix locations only, the strict JSON decoder with the duplicate and case-variant member rules (reimplemented locally; do not import `gate`), the restricted `key: scalar` frontmatter reader, the limits of R-04 through a budgeted `fs.FS` wrapper, and directory listings of at most 500 entries.
 - [ ] T024 [US1] Implement `internal/advise/findings.go`: the checks of R-05 over the decoded JSON and frontmatter.
-- [ ] T025 [US1] Implement `internal/advise/rules.go` and the embedded `internal/advise/templates/`: the eight rules of R-03 with `RulesVersion = "advise-rules/1"`, the formatter and test tables, and one template per rule and agent form. For each hook template, cite in a comment the page that documents the edit-tool names and input fields (R-03): Claude `Edit|Write` and `tool_input.file_path`; Codex `apply_patch`; Droid `Edit|Create|ApplyPatch`; Gemini (cite the page); Qwen `edit|write_file`; Vibe `re:edit|write_file`. The guard command contains the marker `ai-dev-guard` and uses only `sh -c` and `grep -E`. Subagent templates set each agent's most restrictive documented mode of R-03. Templates are written with no project values; their only parameters are the closed-table values.
+- [ ] T025 [US1] Implement `internal/advise/rules.go` and the embedded `internal/advise/templates/`: the eight rules of R-03 with `RulesVersion = "advise-rules/1"`, the formatter and test tables, and one template per rule and agent form. For each hook template, cite in a comment the page that documents the edit-tool names and input fields (R-03): Claude `Edit|Write` and `tool_input.file_path`; Codex `apply_patch`; Droid `Edit|Create|ApplyPatch`; Gemini the names from geminicli.com/docs/hooks/ if the page lists them, and otherwise neither hook rule for Gemini, which then reports `no_verified_template` as Kiro does (record which in this task's result); Qwen `edit|write_file`; Vibe `re:edit|write_file`. The guard command contains the marker `ai-dev-guard` and uses only `sh -c` and `grep -E`. Subagent templates set each agent's most restrictive documented mode of R-03. Templates are written with no project values; their only parameters are the closed-table values.
 - [ ] T026 [US1] Implement `internal/advise/report.go`: `Evaluate(root fs.FS, agentOrder []string, targets Targets, remotes []Remote, filters Filters) Report`, the ordering of F016-FR-014, the evidence merge, `not_offered`, `EncodeReportJSON` (`ai-dev.advise/v1`) and `RenderReportText(report, quote func(string) string)`.
 - [ ] T027 [US1] Wire `ai-dev advise [--format text|json] [--kind KIND] [--agent ID]` in `internal/app/advise.go`: resolve the targets with `projectconfig.Load` and the 003 assignment, or `--agent`; run the remote read through `deps.Executor`; open the project with `os.OpenRoot` and pass `root.FS()`; render with `report.ShellInertQuote`; exit 0, or 1 for `configuration_invalid` without `--agent`.
 
@@ -177,7 +182,9 @@
   - `BuildPlan` for one id of each selectable rule gives targets sorted by `path`, `operation` `create` with `observed` `absent`, or `add` with `observed` the existing file's `sha256:`, `content` and its `content_digest`;
   - `selected` is sorted; a duplicate, unknown, not `selectable` or `present` id is `selection_refused` with the id;
   - an addition to an existing `.claude/settings.json` or `.mcp.json` keeps every existing member in order and meaning, appends the new member at the end of its object and re-indents with two spaces (owner decision 7); an existing member of the same name (for example `mcpServers.github`) refuses with `entry_exists`; an existing TOML or JSONC target refuses with `format_unsupported`;
+  - an addition of `guard-authority-files/claude-code` to a `.claude/settings.json` that already has one `PreToolUse` entry appends a second element and keeps the first unchanged in meaning; a file with no `hooks` gains it at the end; an array element never gives `entry_exists` (R-09);
   - two recommendations adding to the same file give one target with both additions;
+  - shared targets (R-09): `instructions-file/codex-cli` with `instructions-file/opencode` give one `AGENTS.md` target whose `ids` lists both; `instructions-file/claude-code` alone gives `CLAUDE.md` and `AGENTS.md`; two skill recommendations creating the same `.agents/skills/…` path with the same content give one target; the same path with different content refuses with `target_conflict`;
   - hook and MCP targets list `executes` with the exact command or server definition; the GitHub entry lists `env_refs: ["GITHUB_PERSONAL_ACCESS_TOKEN"]` and contains no token value;
   - the plan file is one canonical line plus a newline, and `plan_digest` is the SHA-256 of the canonical bytes of `plan`;
   - `ParsePlan`: the file's own bytes parse; any changed byte, added white space, reordered member, duplicate member or unknown `schema_version` is `plan_modified` or `plan_invalid`; a path that is absolute, unclean, under `.git`, or with `..` is `unsafe_target`;
@@ -200,7 +207,7 @@
   - a missing `--select` or `--output`, or a malformed `--confirm-plan` (not `sha256:` and 64 lower-case hex digits) → usage error, exit 2;
   - the recording executor shows `plan` and `apply` start only the remote read and `git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir`, plus `git worktree list --porcelain` to cover linked worktrees as 008 does;
   - outside a Git repository, plan and apply work and the result carries `git: not_a_repository` with the note "these changes cannot be reviewed through Git";
-  - the exit codes of the contract's table for every outcome;
+  - the exit codes of the contract's table for every outcome, including `output_failed` (exit 2) and `target_conflict` (exit 1);
   - on an unsupported platform (`GOOS` check through a variable), `apply` refuses with `platform_unsupported`, exit 1.
 
 ### Implementation for User Story 3
@@ -244,7 +251,7 @@
 ### Tests for User Story 5
 
 - [ ] T039 [P] [US5] Tests `internal/cockpit/advisor_test.go`, written before T041 (F016-FR-027, A1):
-  - the Advisor area sits after Repository in Tab order, and the Dashboard summary gains its line;
+  - the Advisor area sits after Repository and before Help in Tab order, and the Dashboard summary gains one line with the count of `missing` recommendations by priority (R-13);
   - its rows equal the recommendations of `advise.Evaluate` for the same fixture, in the same order, with every value through `Sanitize`;
   - the plan action prompts for the identifiers and the output path with both empty, shows the exact `ai-dev advise plan …` command and runs it only after confirmation;
   - the apply action prompts for the plan path and the digest, with neither filled in, even right after a plan action showed the digest (owner decision 3);
