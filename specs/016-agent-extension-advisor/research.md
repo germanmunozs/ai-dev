@@ -25,6 +25,8 @@ The evidence policy is 013's (013 research R-01): a kind is `supported` only wit
 | `opencode` 1.19.6 | **unsupported**: hooks exist only as code plugins (`.opencode/plugins`), not as a declarative entry ai-dev could write from a template | supported: `.opencode/agents/<name>.md` (also `agent/`), Markdown with frontmatter `mode: subagent` | supported: `.opencode/skills/<name>/SKILL.md`; also reads `.agents/skills` and `.claude/skills` | supported: `opencode.json` or `opencode.jsonc`, key `mcp.<name>`, `type` `local` or `remote` | supported: `AGENTS.md` |
 | `qwen-code` 0.28.4 [0.28.7] | supported: `.qwen/settings.json`, key `hooks`, JSON | supported: `.qwen/agents/<name>.md`, Markdown with frontmatter | supported: `.qwen/skills/<name>/SKILL.md` or `.agents/skills/<name>/SKILL.md` | supported: `.qwen/settings.json`, key `mcpServers`, JSON | supported: `QWEN.md`; `AGENTS.md` is also read |
 
+When a cell lists several locations, the inventory reads all of them, and a template writes to the first one listed. So Gemini, Qwen and Mistral Vibe skills go to their own directory, only Codex uses `.agents/skills`, Claude instructions go to `CLAUDE.md`, and OpenCode subagents to `.opencode/agents/`. The only target several agents share is `AGENTS.md`.
+
 Sources (all read on 2026-11-27):
 - **Claude Code:** code.claude.com/docs/en/hooks, /sub-agents, /skills, /mcp and /memory.
 - **Codex CLI:**
@@ -95,6 +97,7 @@ Rules for the template content:
   - a skill: a skill directory of the same name, or for `speckit-skills` any `speckit-*`;
   - an MCP server: an entry whose URL is the hosting's endpoint, or named `github`, `gitlab` or `atlassian`;
   - instructions: any of the agent's instruction files exists.
+- **Two rules, one extension.** No two of the eight rules recommend the same extension for the same agent. The evidence merge of the spec's edge case is still implemented and is tested with a rule table that exists only in the test.
 
 **Rationale:**
 - **Tests as a skill, not as a `Stop` hook:** a `Stop` hook that blocks while tests fail can keep the agent from ever finishing; Claude documents a `stop_hook_active` guard for exactly this loop. A skill gives the same advice without running anything on its own.
@@ -242,7 +245,8 @@ Every path is opened through an `os.Root` of the project, with `Lstat` before ea
    The bytes of existing members may change in white space only. The plan shows the full new file, so the change is reviewable.
 5. **Shared targets.** Several agents read the same paths (`AGENTS.md`, `.agents/skills/<name>/SKILL.md`).
    - Planning merges the creates of one path with identical content into one target that lists every selected id.
-   - Different content for the same path refuses with `target_conflict`.
+   - A new JSON file that several recommendations target is built as additions to an empty object `{}`, with the machinery of point 4. A new Mistral Vibe `.vibe/hooks.toml` concatenates the templates' `[[hooks]]` blocks in id order, which is valid TOML.
+   - Different content for the same whole-file target (Markdown) refuses with `target_conflict`.
    - A target already present for one agent makes the same rule `present` for every agent that reads that path.
 
 **Rationale:**

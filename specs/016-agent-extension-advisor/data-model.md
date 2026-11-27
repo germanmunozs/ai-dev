@@ -81,7 +81,7 @@ Rule set version: `advise-rules/1`. Any change to rules or templates increments 
 
 | Field | Type | Rule |
 |---|---|---|
-| `targets` | list of (path, operation) | operation `create` or `add` (a member path in a JSON file) |
+| `targets` | list of (path, operation) | operation `create` or `add` (a member path, or an event array, in a JSON file) |
 | `content` | bytes from the embedded template, after substituting closed-table values | F016-FR-019 |
 | `executes` | optional exact command or server definition | shown in the plan with the warning (F016-FR-020) |
 | `env_refs` | list of variable names | for example `GITHUB_PERSONAL_ACCESS_TOKEN`; never a value |
