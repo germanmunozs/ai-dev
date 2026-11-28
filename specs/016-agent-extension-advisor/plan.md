@@ -97,7 +97,7 @@ Post-design re-check: PASS. Changes to existing code:
   - `inventory.go`: the matrix-location reads, the strict JSON with member rules, the restricted frontmatter reader (R-02) and the unsafe checks (R-05).
   - `rules.go`: the eight rules, and the formatter and test tables (R-03).
   - `templates/`: embedded files, one per rule and agent form.
-  - `report.go`: `Evaluate(root fs.FS, agentOrder []string, targets Targets, remotes []Remote, filters Filters) Report`, with the canonical JSON and the text renderer, which takes the quote function.
+  - `report.go`: `Evaluate(root fs.FS, targets Targets, remotes []Remote, filters Filters) Report` (the matrix carries the catalog order, which `app`'s test checks against the catalog), with the canonical JSON and the text renderer, which takes the quote function.
   - `plan.go`: `BuildPlan(report, selected, root) (Plan, error)`, including the JSON additions of R-09, the canonical encoding, the digest and `ParsePlan(bytes)`.
   - `ask.go`: the constant `AskInstruction` and the header.
 - **`internal/adviseapply`** (new; the only writer): `Apply(root *os.Root, plan advise.Plan) Result`, with validation, classification and atomic writes (R-09), and injectable file operations for the failure tests.

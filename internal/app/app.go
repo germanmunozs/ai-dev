@@ -102,6 +102,9 @@ func RunWithDependencies(ctx context.Context, args []string, deps Dependencies) 
 	if args[0] == "watch" {
 		return RunWatch(ctx, args[1:], Dependencies{Executor: executor, Root: root, Stdout: stdout, Stderr: stderr})
 	}
+	if args[0] == "advise" {
+		return RunAdvise(ctx, args[1:], Dependencies{Executor: executor, Root: root, Stdout: stdout, Stderr: stderr})
+	}
 	if args[0] == "agents" {
 		return RunAgentsList(args[1:], executor, stdout, stderr)
 	}

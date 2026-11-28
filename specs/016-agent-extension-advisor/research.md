@@ -99,6 +99,15 @@ Rules for the template content:
   - instructions: any of the agent's instruction files exists.
 - **Two rules, one extension.** No two of the eight rules recommend the same extension for the same agent. The evidence merge of the spec's edge case is still implemented and is tested with a rule table that exists only in the test.
 
+**Verified while writing the templates** (T025, 2026-11-27, vendor pages re-read; no agent run). These correct the table above, and the code follows them:
+- **Gemini CLI** hooks use the events `BeforeTool` and `AfterTool`, not `PreToolUse` and `PostToolUse`. Its edit tools are `write_file` and `replace`, both with `file_path` (geminicli.com/docs/hooks/, /docs/tools/file-system/), so Gemini gets both hook templates.
+- **Gemini CLI does not document variable expansion in MCP headers**: geminicli.com/docs/tools/mcp-server/ documents it only in `env`. Under the evidence policy, `hosting-mcp/gemini-cli` is advice only, like Qwen Code. Five agents get the GitHub entry: Claude Code (`${VAR}`), Codex CLI (`bearer_token_env_var`), Factory Droid (`${NAME}`), Kiro CLI (`${VAR}`) and OpenCode (`{env:VAR}`). This narrows owner decision 4 from six agents to five.
+- **Mistral Vibe** blocks a `pre_tool` call with exit 0 and `{"decision":"deny","reason":…}` on stdout; a non-zero exit is a hook failure. Its guard uses that form. Its keys are `name`, `type`, `match` and `command`.
+- **Codex CLI** documents no read-only setting for a custom agent: `sandbox_mode` in an agent file does not override the parent. Its reviewer gets the instruction to change nothing and `features.shell_tool = false`; `developer_instructions` is required.
+- **Kiro CLI and Mistral Vibe** have no verified format for a read-only reviewer agent, so `review-subagent` reports `no_verified_template` for them.
+- **Claude Code** reads `AGENTS.md` when there is no `CLAUDE.md` (code.claude.com/docs/en/memory, from v2.1.277), as the matrix states.
+- **Factory Droid** reads project skills from `.factory/skills/` and also `.agents/skills/` (docs.factory.com/cli/configuration/skills).
+
 **Rationale:**
 - **Tests as a skill, not as a `Stop` hook:** a `Stop` hook that blocks while tests fail can keep the agent from ever finishing; Claude documents a `stop_hook_active` guard for exactly this loop. A skill gives the same advice without running anything on its own.
 - **The formatter and test tables are small and closed,** so F016-FR-019 holds by construction.

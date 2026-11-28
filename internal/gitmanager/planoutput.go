@@ -27,7 +27,3 @@ func prohibitedAreas(inspection GitInspection) []string {
 	}
 	return areas
 }
-
-func insideArea(path, area string) bool {
-	return path == area || (len(path) > len(area) && path[:len(area)] == area && (area == "/" || path[len(area)] == '/'))
-}

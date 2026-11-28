@@ -34,9 +34,10 @@ func TestFeature008ImportBoundaries(t *testing.T) {
 }
 
 // checkFeature008Tree enforces production dependencies separately from test
-// dependencies. Production gitmanager may use only the standard library and
-// conventionalcommit; production conventionalcommit may use only the standard
-// library. Tests may import adapters for integration, but process execution is
+// dependencies. Production gitmanager may use only the standard library,
+// conventionalcommit and planoutput; production conventionalcommit and
+// planoutput may use only the standard library. planoutput is 008's plan
+// output check, extracted unchanged so Feature 016 reuses it (016 R-08). Tests may import adapters for integration, but process execution is
 // allowed only in gitprocess tests and in the controlled hostile-sentinel
 // harness in testhelpers_test.go.
 func checkFeature008Tree(root string) []error {
@@ -153,11 +154,13 @@ func checkFeatureSource(source featureSource) []error {
 	manager := source.packagePath == modulePath+"/internal/gitmanager" || strings.HasPrefix(source.packagePath, modulePath+"/internal/gitmanager/")
 	conventional := source.packagePath == modulePath+"/internal/conventionalcommit" || strings.HasPrefix(source.packagePath, modulePath+"/internal/conventionalcommit/")
 	gitprocess := source.packagePath == modulePath+"/internal/gitprocess" || strings.HasPrefix(source.packagePath, modulePath+"/internal/gitprocess/")
+	planOutput := source.packagePath == modulePath+"/internal/planoutput"
 
-	if source.production && (manager || conventional) {
+	if source.production && (manager || conventional || planOutput) {
 		for _, importPath := range source.imports {
 			allowed := isStandardImport(importPath)
-			if manager && (importPath == modulePath+"/internal/conventionalcommit" || strings.HasPrefix(importPath, modulePath+"/internal/conventionalcommit/")) {
+			if manager && (importPath == modulePath+"/internal/conventionalcommit" || strings.HasPrefix(importPath, modulePath+"/internal/conventionalcommit/") ||
+				importPath == modulePath+"/internal/planoutput") {
 				allowed = true
 			}
 			if !allowed {
@@ -231,7 +234,7 @@ func checkIndirectManagerDependencies(start string, packages map[string][]featur
 }
 
 func isFeature008Package(packagePath string) bool {
-	for _, root := range []string{"gitmanager", "gitprocess", "gitstore", "conventionalcommit"} {
+	for _, root := range []string{"gitmanager", "gitprocess", "gitstore", "conventionalcommit", "planoutput"} {
 		prefix := modulePath + "/internal/" + root
 		if packagePath == prefix || strings.HasPrefix(packagePath, prefix+"/") {
 			return true
@@ -274,6 +277,27 @@ func TestFeature008BoundaryMutationMatrix(t *testing.T) {
 			}
 			t.Logf("%s detected as expected: %s; findings=%v", mutation.id, mutation.description, findings)
 		})
+	}
+}
+
+// planoutput may only be imported by gitmanager and use the standard library
+// (016 R-08); the eleven 008 mutations above are unchanged.
+func TestFeature008BoundaryPlanOutput(t *testing.T) {
+	allowed := writeBoundaryTree(t, map[string]string{
+		"internal/gitmanager/output.go":     `package gitmanager; import _ "github.com/germanmunozs/ai-dev/internal/planoutput"`,
+		"internal/planoutput/planoutput.go": `package planoutput; import "os"; var _ = os.Lstat`,
+	})
+	if findings := checkFeature008Tree(allowed); len(findings) != 0 {
+		t.Fatalf("approved planoutput graph rejected: %v", findings)
+	}
+	for name, src := range map[string]string{
+		"imports report":  `package planoutput; import _ "github.com/germanmunozs/ai-dev/internal/report"`,
+		"imports os/exec": `package planoutput; import "os/exec"; var _ = exec.Command`,
+	} {
+		root := writeBoundaryTree(t, map[string]string{"internal/planoutput/bad.go": src})
+		if len(checkFeature008Tree(root)) == 0 {
+			t.Errorf("detector accepted planoutput that %s", name)
+		}
 	}
 }
 
