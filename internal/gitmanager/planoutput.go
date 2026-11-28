@@ -1,5 +1,7 @@
 package gitmanager
 
+import "errors"
+
 // PlanOutputRequest names where a plan is exported and what it must avoid.
 type PlanOutputRequest struct {
 	Path              string
@@ -26,4 +28,24 @@ func prohibitedAreas(inspection GitInspection) []string {
 		}
 	}
 	return areas
+}
+
+// ProductionParentCheck is the plan-output parent check of F008-FR-182: the
+// directory's filesystem must be observable and a supported production
+// filesystem.
+func ProductionParentCheck(observe func(path string) (FilesystemObservation, error)) func(string) error {
+	if observe == nil {
+		return nil
+	}
+	return func(parent string) error {
+		observation, err := observe(parent)
+		if err != nil {
+			return errors.New("the output filesystem cannot be observed")
+		}
+		profile, err := ClassifyFilesystem(FilesystemRolePlanOutputParent, observation, CertifiedPrimitives(observation))
+		if err != nil || RequireProductionFilesystem(profile) != nil {
+			return errors.New("the output directory is not on a supported production filesystem")
+		}
+		return nil
+	}
 }

@@ -67,7 +67,7 @@ From `/tmp/advise-copy`:
 5. Plan `guard-authority-files/claude-code` to `p2.json`, then create or edit `.claude/settings.json` by hand (this repository has none), then apply `p2.json`.
 
    Expected: `stale`, nothing written.
-6. Run `advise plan … --output ./inside.json`.
+6. Run `advise plan --select tests-skill/claude-code --output ./inside.json` (a recommendation still missing: the selection is checked before the output location).
 
    Expected: `unsafe_output_path`, exit 2, no file created.
 

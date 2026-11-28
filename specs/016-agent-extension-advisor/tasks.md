@@ -196,7 +196,7 @@
 
 ### Tests for User Story 3
 
-- [ ] T028 [P] [US3] Tests `internal/advise/plan_test.go`, written before T032 (F016-FR-018 to F016-FR-020, F016-FR-023, R-08, R-09):
+- [X] T028 [P] [US3] Tests `internal/advise/plan_test.go`, written before T032 (F016-FR-018 to F016-FR-020, F016-FR-023, R-08, R-09):
   - `BuildPlan` for one id of each selectable rule gives targets sorted by `path`, `operation` `create` with `observed` `absent`, or `add` with `observed` the existing file's `sha256:`, `content` and its `content_digest`;
   - `selected` is sorted; a duplicate, unknown, not `selectable` or `present` id is `selection_refused` with the id;
   - an addition to an existing `.claude/settings.json` or `.mcp.json` keeps every existing member in order and meaning, appends the new member at the end of its object and re-indents with two spaces (owner decision 7); an existing member of the same name (for example `mcpServers.github`) refuses with `entry_exists`; an existing TOML or JSONC target refuses with `format_unsupported`;
@@ -208,8 +208,8 @@
   - the plan file is one canonical line plus a newline, and `plan_digest` is the SHA-256 of the canonical bytes of `plan`;
   - `ParsePlan`: the file's own bytes parse; any changed byte, added white space, reordered member, duplicate member or unknown `schema_version` is `plan_modified` or `plan_invalid`; a path that is absolute, unclean, under `.git`, or with `..` is `unsafe_target`;
   - the text rendering shows each target's path, operation and full content, each `executes` entry with "runs with your permissions whenever the agent triggers it", each `env_refs` entry with "set this variable yourself", and the digest.
-- [ ] T029 [P] [US3] Test `internal/advise/templates_test.go` (F016-FR-011, F016-FR-020, SC-004): over every embedded template, and every plan built from them, none contains `npx -y`, `npx --yes`, ` -y `, `--yes`, `trust: true`, `"trust":true`, `autoApprove`, `allowed-tools`, `allowedTools`, `permissionMode`, `approvalMode` other than `plan`, `permission = "always"`, `"allow"` as a permission or hook decision, `bypassPermissions`, `acceptEdits`, `yolo`, `dangerously`, or an unpinned package fetch (`npx` without `--no-install`, `uvx`, `pipx run`, `docker run` with an unpinned image). Every third-party MCP template cites an official source and the verified version in its rule data.
-- [ ] T030 [P] [US3] Tests `internal/adviseapply/apply_test.go`, written before T033, on the real file system (F016-FR-021, F016-FR-022, F016-FR-024, SC-007, R-09):
+- [X] T029 [P] [US3] Test `internal/advise/templates_test.go` (F016-FR-011, F016-FR-020, SC-004): over every embedded template, and every plan built from them, none contains `npx -y`, `npx --yes`, ` -y `, `--yes`, `trust: true`, `"trust":true`, `autoApprove`, `allowed-tools`, `allowedTools`, `permissionMode`, `approvalMode` other than `plan`, `permission = "always"`, `"allow"` as a permission or hook decision, `bypassPermissions`, `acceptEdits`, `yolo`, `dangerously`, or an unpinned package fetch (`npx` without `--no-install`, `uvx`, `pipx run`, `docker run` with an unpinned image). Every third-party MCP template cites an official source and the verified version in its rule data.
+- [X] T030 [P] [US3] Tests `internal/adviseapply/apply_test.go`, written before T033, on the real file system (F016-FR-021, F016-FR-022, F016-FR-024, SC-007, R-09):
   - all targets `pre` → `applied`, files byte-identical to the plan, directories created and reported, nothing else changed;
   - a second apply → `already_applied`, nothing written;
   - one target already planned and one `pre` → completed `partially_applied` with both lists, exit-code class 0;
@@ -220,8 +220,8 @@
   - an injected write failure on the second of three targets → interrupted `partially_applied` with the first written and the rest not, exit-code class 2 (owner decision 6); a following apply completes it as `partially_applied`, or refuses as `stale` if a remaining target changed;
   - a created file appearing between validation and `link` → `stale`, and no temporary file remains;
   - created files have mode 0644 and directories 0755 before the umask; nothing is staged (`git status --porcelain` shows the files as untracked in a Git fixture).
-- [ ] T031 [P] [US3] Structural test `internal/adviseapply/deps_test.go` (F016-FR-028, R-12): `go list -deps ./internal/adviseapply` includes `internal/advise` and excludes every package T008 excludes except `internal/advise`; its only writes are in `apply*.go`.
-- [ ] T032 [P] [US3] Tests in `internal/app/advise_test.go`, written before T035 (F016-FR-018, F016-FR-021, F016-FR-025, SC-006):
+- [X] T031 [P] [US3] Structural test `internal/adviseapply/deps_test.go` (F016-FR-028, R-12): `go list -deps ./internal/adviseapply` includes `internal/advise` and excludes every package T008 excludes except `internal/advise`; its only writes are in `apply*.go`.
+- [X] T032 [P] [US3] Tests in `internal/app/advise_test.go`, written before T035 (F016-FR-018, F016-FR-021, F016-FR-025, SC-006):
   - `advise plan` with `--output` inside the project, inside `.git`, inside a linked worktree, or naming an existing file → `unsafe_output_path` or `output_exists`, exit 2, no file created;
   - a missing `--select` or `--output`, or a malformed `--confirm-plan` (not `sha256:` and 64 lower-case hex digits) → usage error, exit 2;
   - the recording executor shows `plan` and `apply` start only the remote read and `git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir`, plus `git worktree list --porcelain` to cover linked worktrees as 008 does;
@@ -231,11 +231,24 @@
 
 ### Implementation for User Story 3
 
-- [ ] T033 [US3] Implement `internal/advise/plan.go`: `BuildPlan(report Report, selected []string, root fs.FS) (Plan, *Refusal)`, the ordered JSON member tree for additions with two-space re-encoding, the canonical encoding, the digest, `EncodePlanFile`, `ParsePlan(data []byte) (Plan, *Refusal)` and `RenderPlanText(plan, quote)`.
-- [ ] T034 [US3] Implement `internal/adviseapply/apply.go`, `apply_posix.go` and `apply_other.go`: `Apply(root *os.Root, plan advise.Plan) Result`, with the validation and classification of R-09 and the data-model state table, the writes (exclusive temporary file in the target's directory, `fsync`, `link` for a created file, digest re-check and `rename` for an addition, directory `fsync`), and injectable file operations for the failure tests. `apply_other.go` returns `platform_unsupported`. Encode `ai-dev.advise-apply/v1`.
-- [ ] T035 [US3] Wire `advise plan` and `advise apply` in `internal/app/advise.go`: the prohibited areas from the physical project root and the `git rev-parse` and `git worktree list --porcelain` output; `planoutput.Write` with `CheckParent` built from `gitstore.ObserveFilesystem` and `gitmanager.ClassifyFilesystem` as `gitcompose.go` does; apply reads the plan file, checks `--confirm-plan`, opens `os.OpenRoot` and calls `adviseapply.Apply`. Map outcomes to the exit codes of the contract.
+- [X] T033 [US3] Implement `internal/advise/plan.go`: `BuildPlan(report Report, selected []string, root fs.FS) (Plan, *Refusal)`, the ordered JSON member tree for additions with two-space re-encoding, the canonical encoding, the digest, `EncodePlanFile`, `ParsePlan(data []byte) (Plan, *Refusal)` and `RenderPlanText(plan, quote)`.
+- [X] T034 [US3] Implement `internal/adviseapply/apply.go`, `apply_posix.go` and `apply_other.go`: `Apply(root *os.Root, plan advise.Plan) Result`, with the validation and classification of R-09 and the data-model state table, the writes (exclusive temporary file in the target's directory, `fsync`, `link` for a created file, digest re-check and `rename` for an addition, directory `fsync`), and injectable file operations for the failure tests. `apply_other.go` returns `platform_unsupported`. Encode `ai-dev.advise-apply/v1`.
+- [X] T035 [US3] Wire `advise plan` and `advise apply` in `internal/app/advise.go`: the prohibited areas from the physical project root and the `git rev-parse` and `git worktree list --porcelain` output; `planoutput.Write` with `CheckParent` built from `gitstore.ObserveFilesystem` and `gitmanager.ClassifyFilesystem` as `gitcompose.go` does; apply reads the plan file, checks `--confirm-plan`, opens `os.OpenRoot` and calls `adviseapply.Apply`. Map outcomes to the exit codes of the contract.
 
 **Checkpoint**: US3 passes; quickstart step 4 can be run.
+
+**Result (2026-11-28):** `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` ok for `advise`, `adviseapply`, `planoutput`, `gitmanager` and `app`; `go test ./...` exit 0 (33 packages); `-race` ok for `advise`, `adviseapply`, `planoutput`, `gitmanager`, `testutil` and `app -run Advise`; builds for darwin, linux, windows, freebsd and `CGO_ENABLED=0`; `go.mod` and `go.sum` unchanged. Quickstart step 4 run with the built binary in a disposable clone: both files shown in full with the digest and `git status` clean; a wrong digest `digest_mismatch`, exit 1; the right digest `applied`, exactly the two new files untracked; again `already_applied`, exit 0; `.claude/settings.json` written by hand after planning the guard gives `stale` and is unchanged; `--output ./inside.json` gives `unsafe_output_path`, exit 2, no file. Step 4.6 needs a recommendation still missing (`tests-skill/claude-code`): after 4.3, `review-subagent/claude-code` is `present`, and the selection is checked before the output location, so it gives `selection_refused`.
+
+Decisions taken while implementing, for review:
+- T028's `.gemini/settings.json` case with `hosting-mcp/gemini-cli` cannot exist, since that rule is advisory for Gemini (MVP deviation 1, accepted); the Gemini and Qwen shared-file cases use the guard and format hooks.
+- `advise plan` evaluates the recommendations for the agents its identifiers name (source `agent_option`), so the project configuration neither limits nor blocks a plan. A repeated `--select` is a usage error at the command line (contract); `BuildPlan` also refuses `duplicate_id`.
+- The result type `ApplyResult` lives in `internal/advise`, shared by plan and apply; `ai-dev.advise-apply/v1` gains the members `output`, `interrupted` and `subject` (contracts/advise.md updated).
+- A target that changes between validation and its write gives `stale` when nothing was written yet, and an interrupted `partially_applied` with reason `target_changed` otherwise.
+- GitHub's MCP server is hosted, so its rule data cites `https://github.com/github/github-mcp-server` with the version "hosted remote server" and the verification date: there is no client package to pin.
+- The app tests of plan and apply are in `internal/app/advise_plan_test.go` (darwin and linux), and skip off a production filesystem exactly as 008's plan-export tests do.
+- `app.go` now passes the Git dependencies to `advise` (the filesystem observer and the working directory), and `gitmanager.ProductionParentCheck` moved from `planoutput_posix.go` to the untagged `planoutput.go` so windows and freebsd still build.
+
+**Phase 5 validated by the owner on 2026-11-28**, with the four implementation decisions accepted (the Gemini case, plan agents from the identifiers, quickstart step 4.6 adjusted, and the three new `ai-dev.advise-apply/v1` members).
 
 ## Phase 6: User Story 4 — Ask an agent for further ideas (Priority: P3)
 

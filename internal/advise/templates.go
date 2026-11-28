@@ -251,6 +251,18 @@ func commitTemplate(agent string, _ params) []Part {
 // GitHubMCPURL is GitHub's remote MCP server (research R-03).
 const GitHubMCPURL = "https://api.githubcopilot.com/mcp/"
 
+// thirdPartyServer is a third-party MCP server a template may name, with
+// its official source and the version verified (F016-FR-011).
+type thirdPartyServer struct {
+	URL, Source, Version, VerifiedOn string
+}
+
+// GitHub's remote server is hosted, so there is no client package to pin;
+// its version is the hosted endpoint as verified on VerifiedOn.
+var thirdPartyServers = []thirdPartyServer{
+	{URL: GitHubMCPURL, Source: "https://github.com/github/github-mcp-server", Version: "hosted remote server", VerifiedOn: VerifiedOn},
+}
+
 // GitHubTokenVariable is the variable the GitHub entry references; its
 // value is never written (F016-FR-020).
 const GitHubTokenVariable = "GITHUB_PERSONAL_ACCESS_TOKEN"

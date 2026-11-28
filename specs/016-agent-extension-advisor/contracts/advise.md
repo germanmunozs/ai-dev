@@ -111,12 +111,15 @@ There are 40 entries, ordered by agent in catalog order and then by kind. `--age
 ## `ai-dev.advise-apply/v1`
 
 ```json
-{"schema_version":"ai-dev.advise-apply/v1","outcome":"partially_applied","plan_digest":"sha256:…",
+{"schema_version":"ai-dev.advise-apply/v1","outcome":"partially_applied","plan_digest":"sha256:…","output":null,
  "written":[".claude/agents/ai-dev-reviewer.md"],"already":[".agents/skills/ai-dev-commit-message/SKILL.md"],
- "directories_created":[".claude/agents"],"reason":null,"git":"not_a_repository"}
+ "directories_created":[".claude/agents"],"interrupted":false,"reason":null,"subject":null,"git":"not_a_repository"}
 ```
 
 - **`outcome`:** one of the apply outcomes above, or `plan_written` for `advise plan`.
+- **`output`:** the physical path of the plan written, for `plan_written`; otherwise `null`.
+- **`interrupted`:** `true` only for a `partially_applied` stopped by a write failure (exit 2).
+- **`reason` and `subject`:** for a refusal, its detail code and the identifier or path it concerns; otherwise `null`.
 - **`git`:** `repository` or `not_a_repository`. With `not_a_repository`, the text adds "these changes cannot be reviewed through Git" (spec Edge Cases).
 - **No staging:** nothing is staged or committed (F016-FR-024).
 
