@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/advise"
 	"github.com/germanmunozs/ai-dev/internal/adviseapply"
 	"github.com/germanmunozs/ai-dev/internal/agent"
+	"github.com/germanmunozs/ai-dev/internal/execution"
 	"github.com/germanmunozs/ai-dev/internal/gitmanager"
 	"github.com/germanmunozs/ai-dev/internal/planoutput"
 	"github.com/germanmunozs/ai-dev/internal/projectconfig"
@@ -24,7 +26,7 @@ import (
 )
 
 const (
-	adviseUsage             = "Usage: ai-dev advise [--format text|json] [--kind <kind>] [--agent <id>]"
+	adviseUsage             = "Usage: ai-dev advise [--format text|json] [--kind <kind>] [--agent <id>] [--ask <id>]"
 	adviseCapabilitiesUsage = "Usage: ai-dev advise capabilities [--format text|json] [--agent <id>] [--kind <kind>]"
 	advisePlanUsage         = "Usage: ai-dev advise plan --select <id> [--select <id>]... --output <file> [--format text|json]"
 	adviseApplyUsage        = "Usage: ai-dev advise apply --plan <file> --confirm-plan sha256:<digest> [--format text|json]"
@@ -60,7 +62,7 @@ func RunAdvise(ctx context.Context, args []string, deps Dependencies) int {
 			return runAdviseApply(ctx, args[1:], deps)
 		}
 	}
-	format, filters, ok := parseAdviseOptions("advise", args)
+	format, filters, ask, ok := parseAdviseReportOptions(args)
 	if !ok {
 		fmt.Fprintln(deps.Stderr, adviseUsage)
 		return 2
@@ -72,10 +74,47 @@ func RunAdvise(ctx context.Context, args []string, deps Dependencies) int {
 	} else {
 		deps.Stdout.Write(advise.RenderReportText(result, report.ShellInertQuote))
 	}
+	code := 0
 	if result.Outcome == "configuration_invalid" {
-		return 1
+		code = 1
 	}
-	return 0
+	if ask != "" && askAgent(ctx, ask, deps) != 0 {
+		code = 1
+	}
+	return code
+}
+
+// parseAdviseReportOptions parses the report's options: those of
+// parseAdviseOptions and --ask, a catalog identifier given at most once
+// and only with --format text (R-10).
+func parseAdviseReportOptions(args []string) (string, advise.Filters, string, bool) {
+	var ask onceValue
+	format, filters, ok := parseAdviseOptionsWith("advise", args, func(flags *flag.FlagSet) { flags.Var(&ask, "ask", "") })
+	if !ok || ask.set && (format != "text" || !agent.Known(agent.ID(ask.value))) {
+		return "", advise.Filters{}, "", false
+	}
+	return format, filters, ask.value, true
+}
+
+// askAgent prints the fixed header, then runs the agent with the fixed
+// instruction through the same execution as agent run; its 002 outcome
+// decides the result (F016-FR-016, F016-FR-017).
+func askAgent(ctx context.Context, id string, deps Dependencies) int {
+	label := id
+	for _, a := range agent.Catalog() {
+		if string(a.ID) == id {
+			label = a.DisplayLabel
+		}
+	}
+	io.WriteString(deps.Stdout, advise.AskHeader(label))
+	workdir, err := adviseWorkingDir(deps)
+	result := execution.Report{RequestedAgentID: id, Outcome: execution.ExecutionFailed}
+	if err != nil {
+		result.Explanation = fmt.Sprintf("determine current working directory: %v", err)
+	} else {
+		result = runCatalogAgent(ctx, deps.Executor, deps.Launcher, deps.Stdin, workdir, id, advise.AskInstruction, deps.Stdout, deps.Stderr)
+	}
+	return finishAgentRun("text", result, deps.Stdout, deps.Stderr)
 }
 
 func runAdviseCapabilities(args []string, deps Dependencies) int {
@@ -112,7 +151,15 @@ func (o *onceValue) Set(v string) error {
 // parseAdviseOptions parses --format, --kind and --agent; a repeated,
 // unknown or empty value is a usage error.
 func parseAdviseOptions(name string, args []string) (string, advise.Filters, bool) {
+	return parseAdviseOptionsWith(name, args, nil)
+}
+
+// parseAdviseOptionsWith is parseAdviseOptions with extra options.
+func parseAdviseOptionsWith(name string, args []string, extra func(*flag.FlagSet)) (string, advise.Filters, bool) {
 	flags := newFlagSet(name)
+	if extra != nil {
+		extra(flags)
+	}
 	format := &onceValue{value: "text"}
 	var kind, agentID onceValue
 	flags.Var(format, "format", "")

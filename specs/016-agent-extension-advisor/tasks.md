@@ -258,7 +258,7 @@ Decisions taken while implementing, for review:
 
 ### Tests for User Story 4
 
-- [ ] T036 [P] [US4] Tests in `internal/app/advise_ask_test.go`, written before T038, with a fake agent on a private `PATH` (F016-FR-016, F016-FR-017, SC-009, R-10):
+- [X] T036 [P] [US4] Tests in `internal/app/advise_ask_test.go`, written before T038, with a fake agent on a private `PATH` (F016-FR-016, F016-FR-017, SC-009, R-10):
   - the fake receives exactly the catalog invocation of `agent run --agent claude-code` with `advise.AskInstruction`, once;
   - the output is the text report, byte-identical to a run without `--ask`, then the header `Agent opinion (<label>): suggestions only, not evidence; ai-dev does not check what the agent does.`, then the fake's output;
   - a missing agent → the report, then the 002 `agent_unavailable` text, exit 1; a fake exiting 3 → `agent_failed`, exit 1;
@@ -266,13 +266,22 @@ Decisions taken while implementing, for review:
   - an invalid configuration with `--ask` → the agent still runs, exit 1;
   - a fake whose output proposes an extension id cannot be selected by `advise plan` (`selection_refused`, US4 scenario 3);
   - `AskInstruction` contains no project text: it is a constant, and a hostile fixture project does not change the fake's recorded arguments.
-- [ ] T037 [P] [US4] Test `internal/advise/ask_test.go`: `AskInstruction` names the five kinds and says nothing is to be changed, installed or run; it contains no `%` verb and no placeholder.
+- [X] T037 [P] [US4] Test `internal/advise/ask_test.go`: `AskInstruction` names the five kinds and says nothing is to be changed, installed or run; it contains no `%` verb and no placeholder.
 
 ### Implementation for User Story 4
 
-- [ ] T038 [US4] Implement `internal/advise/ask.go` (the constant and the header) and the `--ask` path in `internal/app/advise.go`, reusing the same execution path as `RunAgentRun` (`internal/app/agentrun.go`; read it first) without copying its logic.
+- [X] T038 [US4] Implement `internal/advise/ask.go` (the constant and the header) and the `--ask` path in `internal/app/advise.go`, reusing the same execution path as `RunAgentRun` (`internal/app/agentrun.go`; read it first) without copying its logic.
 
 **Checkpoint**: quickstart step 5 can be run.
+
+**Result (2026-11-28):** `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok, `GOOS=windows go vet` ok for `advise`, `adviseapply` and `app`; `go test ./...` exit 0; `-race` ok for `advise` and `app -run 'Advise|AgentRun'`; builds for linux, windows, freebsd and `CGO_ENABLED=0`. Quickstart step 5 run with the built binary and a fake `claude` script on `PATH`: the report, byte-identical to a run without `--ask`, then the header, then the fake's line, exit 0; the fake received `--print -- <AskInstruction>`; `--ask claude-code --format json` exits 2 and the fake records nothing.
+
+Notes for review:
+- `RunAgentRun`'s runner setup moved into `runCatalogAgent`, which `agent run` and `advise --ask` both call; `agent run`'s tests pass unchanged.
+- A missing agent gives 002's existing text, `outcome=execution_failed … reason="agent unavailable: claude-code not found on PATH"`: 002 reports an unavailable agent as `execution_failed`, so T036's `agent_unavailable` is that line.
+- The report usage line gains `[--ask <id>]`, and the `advise` route now passes the launcher and standard input.
+
+**Phase 6 validated by the owner on 2026-11-28**, with the notes above accepted.
 
 ## Phase 7: User Story 5 — See the advice in the cockpit (Priority: P3)
 
