@@ -57,23 +57,25 @@ func RunAgentRun(
 		}
 	}
 
+	agentStdout, agentStderr := stdout, stderr
+	if *format == "json" {
+		agentStdout = stderr
+		agentStderr = stderr
+	}
+	result := runCatalogAgent(ctx, executor, launcher, stdin, workdir, requestedID, resolvedInstruction, agentStdout, agentStderr)
+	return finishAgentRun(*format, result, stdout, stderr)
+}
+
+// runCatalogAgent runs one agent through 002's execution with the catalog
+// invocation of Feature 013. agent run and advise --ask (016 R-10) share it.
+func runCatalogAgent(ctx context.Context, executor system.Executor, launcher system.Launcher, stdin io.Reader, workdir, id, instruction string, stdout, stderr io.Writer) execution.Report {
 	runner := execution.Runner{
 		Registry: agent.NewRegistry(executor),
 		Launcher: launcher,
 		Adapters: catalogAdapters(),
 		Stdin:    stdin,
 	}
-
-	agentStdout, agentStderr := stdout, stderr
-	if *format == "json" {
-		agentStdout = stderr
-		agentStderr = stderr
-	}
-	result := runner.Run(ctx, execution.Request{
-		AgentID:     agent.ID(requestedID),
-		Instruction: resolvedInstruction,
-	}, workdir, agentStdout, agentStderr)
-	return finishAgentRun(*format, result, stdout, stderr)
+	return runner.Run(ctx, execution.Request{AgentID: agent.ID(id), Instruction: instruction}, workdir, stdout, stderr)
 }
 
 func finishAgentRun(format string, result execution.Report, stdout, stderr io.Writer) int {

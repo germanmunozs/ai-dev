@@ -15,6 +15,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/germanmunozs/ai-dev/internal/advise"
 	"github.com/germanmunozs/ai-dev/internal/agent"
 	"github.com/germanmunozs/ai-dev/internal/cockpit"
 	"github.com/germanmunozs/ai-dev/internal/guide"
@@ -277,6 +278,30 @@ func (s cockpitSource) LoadRepository(ctx context.Context) ([]cockpit.Text, erro
 		return nil, err
 	}
 	return cockpit.SanitizeLines(out.String()), nil
+}
+
+// LoadAdvisor is the text of "ai-dev advise", from the same evaluation as
+// advise --format json (016 A1, R-13); it starts only the remote read.
+func (s cockpitSource) LoadAdvisor(ctx context.Context) (cockpit.AdvisorView, error) {
+	result := evaluateAdvice(ctx, s.root, s.executor, advise.Filters{})
+	view := cockpit.AdvisorView{Lines: cockpit.SanitizeLines(string(advise.RenderReportText(result, report.ShellInertQuote)))}
+	for _, rec := range result.Recommendations {
+		if rec.Status != advise.Missing {
+			continue
+		}
+		switch rec.Priority {
+		case "high":
+			view.High++
+		case "medium":
+			view.Medium++
+		case "low":
+			view.Low++
+		}
+	}
+	for _, a := range agent.Catalog() {
+		view.Agents = append(view.Agents, string(a.ID))
+	}
+	return view, nil
 }
 
 // cockpitRunner runs this ai-dev binary with an action's argument vector,

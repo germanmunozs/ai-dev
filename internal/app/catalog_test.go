@@ -47,7 +47,8 @@ func TestCatalogCoversRoutedPaths(t *testing.T) {
 		"doctor", "agents", "agent select", "agent run",
 		"workflow state", "workflow transition", "workflow next", "workflow guide", "workflow approve", "workflow abandon",
 		"init", "init inspect", "init plan", "init apply", "init reconcile",
-		"git commit validate", "setup", "setup show", "setup apply", "tui", "open", "watch", "version", "help", "completion",
+		"git commit validate", "setup", "setup show", "setup apply", "tui", "open", "watch",
+		"advise", "advise capabilities", "advise plan", "advise apply", "version", "help", "completion",
 	}
 	if got := catalogCommands(); !slices.Equal(got, commands) {
 		t.Fatalf("catalog commands:\n%v\nwant:\n%v", got, commands)
@@ -59,7 +60,7 @@ func TestCatalogCoversRoutedPaths(t *testing.T) {
 		}
 	}
 	slices.Sort(groups)
-	if want := []string{"agent", "git", "git commit", "init", "setup", "workflow"}; !slices.Equal(groups, want) {
+	if want := []string{"advise", "agent", "git", "git commit", "init", "setup", "workflow"}; !slices.Equal(groups, want) {
 		t.Fatalf("catalog groups %v, want %v", groups, want)
 	}
 	seen := map[string]bool{}
@@ -210,5 +211,49 @@ func TestLookupFindsTheLongestPath(t *testing.T) {
 		if _, _, ok := lookup(args); ok {
 			t.Errorf("lookup(%q) matched", args)
 		}
+	}
+}
+
+// The advise commands join the catalog with their options; agents and
+// kinds come from the catalog and the kinds of F016-FR-001, and the
+// selection, output, plan and digest offer nothing (F016-FR-026).
+func TestAdviseCatalogEntries(t *testing.T) {
+	kinds := []string{"hook", "subagent", "skill", "mcp-server", "instructions"}
+	agents := catalogAgentValues()
+	type option struct {
+		name   string
+		values []string
+	}
+	for path, want := range map[string][]option{
+		"advise":              {{"format", formatValues}, {"kind", kinds}, {"agent", agents}, {"ask", agents}},
+		"advise capabilities": {{"format", formatValues}, {"agent", agents}, {"kind", kinds}},
+		"advise plan":         {{"select", nil}, {"output", nil}, {"format", formatValues}},
+		"advise apply":        {{"plan", nil}, {"confirm-plan", nil}, {"format", formatValues}},
+	} {
+		spec, consumed, ok := lookup(strings.Fields(path))
+		if !ok || consumed != len(strings.Fields(path)) {
+			t.Fatalf("%s is not in the catalog", path)
+		}
+		var got []option
+		for _, o := range spec.options {
+			if o.file {
+				t.Errorf("%s --%s completes file names", path, o.name)
+			}
+			got = append(got, option{o.name, o.values})
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s options %v, want %v", path, got, want)
+		}
+		for i := range want {
+			if got[i].name != want[i].name || !slices.Equal(got[i].values, want[i].values) {
+				t.Errorf("%s option %d = %v, want %v", path, i, got[i], want[i])
+			}
+		}
+		if spec.changes == "" || spec.exitCodes == "" {
+			t.Errorf("%s has no changes or exit codes", path)
+		}
+	}
+	if spec, _, _ := lookup([]string{"advise", "plan"}); !slices.ContainsFunc(spec.options, func(o optionSpec) bool { return o.name == "select" && o.repeatable }) {
+		t.Errorf("advise plan --select is not repeatable")
 	}
 }

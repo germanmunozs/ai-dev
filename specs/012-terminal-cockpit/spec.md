@@ -30,6 +30,13 @@
 
 - Feature 014 (`specs/014-neovim-integration/spec.md`), approved by the owner on 2026-11-24 ("si, apruebo la 014, haz el commit y ejecuta /speckit-plan"), amends F012-FR-008. This is a declared, unauthenticated assertion. Once Feature 014 is implemented, the cockpit offers one more action, "open in editor" for each artifact of a feature it shows, which runs `ai-dev open` through the same hand-over (F014-FR-006). Every other area, view, action and key is unchanged.
 
+### Session 2026-11-27 (amended by Feature 016, A1)
+
+- Feature 016 (`specs/016-agent-extension-advisor/spec.md`), approved by the owner on 2026-11-27 ("si, apruebo"), amends F012-FR-004 and F012-FR-008. This is a declared, unauthenticated assertion. Once Feature 016 is implemented:
+  - **F012-FR-004:** the areas include Advisor, which shows exactly what `ai-dev advise` reports; the Dashboard summarizes it too.
+  - **F012-FR-008:** the cockpit offers three more actions, each run through the same hand-over and confirmation: plan the selected recommendations (`ai-dev advise plan`), apply a plan (`ai-dev advise apply`), and ask an agent (`ai-dev advise --ask ID`) (F016-FR-027).
+  - Every other area, view, action and key is unchanged.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open the cockpit and find my way (Priority: P1)
