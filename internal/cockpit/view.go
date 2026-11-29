@@ -94,7 +94,7 @@ func (m Model) loading() bool {
 	if m.featureStatus == loading {
 		return true
 	}
-	for _, id := range []areaID{environmentArea, agentsArea, repositoryArea} {
+	for _, id := range []areaID{environmentArea, agentsArea, repositoryArea, advisorArea} {
 		if m.lineAreas[id].status == loading {
 			return true
 		}
@@ -126,12 +126,14 @@ func (m Model) dashboardBody() []string {
 		summary = m.featureErr.String()
 	}
 	out := []string{"", row("Features", m.featureStatus.String(), summary)}
-	for _, id := range []areaID{environmentArea, agentsArea, repositoryArea} {
+	for _, id := range []areaID{environmentArea, agentsArea, repositoryArea, advisorArea} {
 		a := m.lineAreas[id]
 		summary = ""
 		switch {
 		case a.status == failed:
 			summary = a.err.String()
+		case a.status == ready && id == advisorArea:
+			summary = advisorSummary(m.advisor)
 		case len(a.lines) > 0 && id == environmentArea:
 			summary = lastNonEmpty(a.lines)
 		case len(a.lines) > 0:
@@ -166,6 +168,24 @@ func featureSummary(rows []FeatureRow) string {
 		noun = "feature"
 	}
 	return fmt.Sprintf("%d %s: %s", len(rows), noun, strings.Join(parts, ", "))
+}
+
+// advisorSummary counts the missing recommendations by priority (R-13).
+func advisorSummary(v AdvisorView) string {
+	total := v.High + v.Medium + v.Low
+	if total == 0 {
+		return "no missing recommendations"
+	}
+	var parts []string
+	for _, p := range []struct {
+		n    int
+		name string
+	}{{v.High, "high"}, {v.Medium, "medium"}, {v.Low, "low"}} {
+		if p.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", p.n, p.name))
+		}
+	}
+	return fmt.Sprintf("%d missing: %s", total, strings.Join(parts, ", "))
 }
 
 func lastNonEmpty(lines []Text) string {
@@ -357,7 +377,11 @@ func (m Model) formBody() []string {
 		}
 		prefix := marker + label + ": "
 		out = append(out, m.fit(prefix+m.form.inputs[i].render(i == m.form.field, m.width-ansi.StringWidth(prefix))))
-		if hint := m.form.action.hintFor(m.form.row, i); hint != "" {
+		hint := m.form.action.hintFor(m.form.row, i)
+		if m.form.action.ID == AdviseAsk {
+			hint = "one of: " + Sanitize(strings.Join(m.advisor.Agents, ", ")).String()
+		}
+		if hint != "" {
 			out = append(out, faintStyle.Render(m.fit("    "+hint)))
 		}
 	}

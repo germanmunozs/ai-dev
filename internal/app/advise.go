@@ -67,8 +67,7 @@ func RunAdvise(ctx context.Context, args []string, deps Dependencies) int {
 		fmt.Fprintln(deps.Stderr, adviseUsage)
 		return 2
 	}
-	targets := adviseTargets(deps.Root, filters.Agent)
-	result := advise.Evaluate(deps.Root, targets, readRemotes(ctx, deps.Executor), filters)
+	result := evaluateAdvice(ctx, deps.Root, deps.Executor, filters)
 	if format == "json" {
 		deps.Stdout.Write(advise.EncodeReportJSON(result))
 	} else {
@@ -82,6 +81,12 @@ func RunAdvise(ctx context.Context, args []string, deps Dependencies) int {
 		code = 1
 	}
 	return code
+}
+
+// evaluateAdvice is the report of ai-dev advise; the cockpit's Advisor area
+// uses it too (016 R-13).
+func evaluateAdvice(ctx context.Context, root fs.FS, executor system.Executor, filters advise.Filters) advise.Report {
+	return advise.Evaluate(root, adviseTargets(root, filters.Agent), readRemotes(ctx, executor), filters)
 }
 
 // parseAdviseReportOptions parses the report's options: those of

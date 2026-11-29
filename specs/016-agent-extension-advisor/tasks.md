@@ -291,21 +291,29 @@ Notes for review:
 
 ### Tests for User Story 5
 
-- [ ] T039 [P] [US5] Tests `internal/cockpit/advisor_test.go`, written before T041 (F016-FR-027, A1):
+- [X] T039 [P] [US5] Tests `internal/cockpit/advisor_test.go`, written before T041 (F016-FR-027, A1):
   - the Advisor area sits after Repository and before Help in Tab order, and the Dashboard summary gains one line with the count of `missing` recommendations by priority (R-13);
   - its rows equal the recommendations of `advise.Evaluate` for the same fixture, in the same order, with every value through `Sanitize`;
   - the plan action prompts for the identifiers and the output path with both empty, shows the exact `ai-dev advise plan …` command and runs it only after confirmation;
   - the apply action prompts for the plan path and the digest, with neither filled in, even right after a plan action showed the digest (owner decision 3);
   - the ask action lets the person choose a catalog agent, shows `ai-dev advise --ask <id>`, and runs it through the terminal hand-over after confirmation;
   - loading the area starts only the remote read (recording executor, F012-FR-007).
-- [ ] T040 [P] [US5] Update the cockpit tests that T001 listed for the area list and Tab order, and `internal/cockpit/boundary_test.go` if it lists allowed imports, adding only what the Advisor area needs (`internal/advise`).
+- [X] T040 [P] [US5] Update the cockpit tests that T001 listed for the area list and Tab order, and `internal/cockpit/boundary_test.go` if it lists allowed imports, adding only what the Advisor area needs (`internal/advise`).
 
 ### Implementation for User Story 5
 
-- [ ] T041 [US5] Implement the Advisor area in `internal/cockpit/model.go`, `data.go`, `view.go` and `actions.go`: `advisorArea` in `areaID` and `areaNames`, a `LoadAdvisor` on the source, the summary line, and the three actions through the existing hand-over and confirmation.
-- [ ] T042 [US5] Provide `LoadAdvisor` in `internal/app/cockpit.go` from the same function as `advise --format json`.
+- [X] T041 [US5] Implement the Advisor area in `internal/cockpit/model.go`, `data.go`, `view.go` and `actions.go`: `advisorArea` in `areaID` and `areaNames`, a `LoadAdvisor` on the source, the summary line, and the three actions through the existing hand-over and confirmation.
+- [X] T042 [US5] Provide `LoadAdvisor` in `internal/app/cockpit.go` from the same function as `advise --format json`.
 
 **Checkpoint**: quickstart step 6 can be run.
+
+**Result (2026-11-28):** `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok, `GOOS=windows go vet` ok for `cockpit`, `advise`, `adviseapply` and `app`; `go test ./...` exit 0; `-race` ok for `cockpit` and `app -run 'Cockpit|Advise'`; builds for linux, windows, freebsd and `CGO_ENABLED=0`. Quickstart step 6 is interactive and is left to the owner.
+
+Notes for review:
+- The cockpit still imports no `internal/` package: its boundary test is unchanged. Instead of importing `internal/advise` (T040 allowed it), the Source gains `LoadAdvisor`, which returns plain data, `cockpit.AdvisorView`: the sanitized lines of the `ai-dev advise` text, the missing counts by priority and the catalog identifiers for the ask action. `internal/app` builds it from `evaluateAdvice`, the function `ai-dev advise` itself now uses, so T039's "rows equal `advise.Evaluate`" is proved in `internal/app/cockpit_advisor_test.go`.
+- The area shows the report as lines, like Environment, Agents and Repository; the actions are in its detail (Enter) and in the palette.
+- The plan action's selection is one field of identifiers separated by spaces, each passed as its own `--select=`; the ask action refuses an identifier outside the catalog list it shows.
+- Pinned cockpit expectations updated, and only these: the area order in `model_test.go` and the action list in `open_actions_test.go`.
 
 ## Phase 8: Help, completion and usage (A2, A3)
 

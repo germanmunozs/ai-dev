@@ -3,6 +3,7 @@ package cockpit
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,11 +28,12 @@ const (
 	environmentArea
 	agentsArea
 	repositoryArea
+	advisorArea
 	helpArea
 	areaCount
 )
 
-var areaNames = [areaCount]string{"Dashboard", "Features", "Environment", "Agents", "Repository", "Help"}
+var areaNames = [areaCount]string{"Dashboard", "Features", "Environment", "Agents", "Repository", "Advisor", "Help"}
 
 // mode is the interaction state (data-model.md). "too small" is not a mode:
 // it overlays any mode and confirms nothing.
@@ -71,6 +73,7 @@ type Model struct {
 	features      []FeatureRow
 	featureErr    Text
 	lineAreas     [areaCount]area
+	advisor       AdvisorView
 
 	cursor  [areaCount]int // selected row (Features) or scroll (others)
 	filters [areaCount]string
@@ -153,6 +156,12 @@ type linesLoadedMsg struct {
 	err        error
 }
 
+type advisorLoadedMsg struct {
+	generation int
+	view       AdvisorView
+	err        error
+}
+
 // execDoneMsg is the callback of a command handed to the terminal.
 type execDoneMsg struct{ err error }
 
@@ -172,6 +181,10 @@ func (m Model) loadCmds(generation int) tea.Cmd {
 		lineCmd(environmentArea, source.LoadEnvironment),
 		lineCmd(agentsArea, source.LoadAgents),
 		lineCmd(repositoryArea, source.LoadRepository),
+		func() tea.Msg {
+			view, err := source.LoadAdvisor(ctx)
+			return advisorLoadedMsg{generation: generation, view: view, err: err}
+		},
 	)
 }
 
@@ -187,6 +200,7 @@ func (m Model) reload() (Model, tea.Cmd) {
 	for i := range m.lineAreas {
 		m.lineAreas[i] = area{}
 	}
+	m.advisor = AdvisorView{}
 	return m, m.loadCmds(m.generation + 1)
 }
 
@@ -220,6 +234,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.lineAreas[msg.area] = area{status: failed, err: Sanitize(msg.err.Error())}
 		} else {
 			m.lineAreas[msg.area] = area{status: ready, lines: msg.lines}
+		}
+		return m, nil
+	case advisorLoadedMsg:
+		if msg.generation != m.generation+1 {
+			return m, nil
+		}
+		if msg.err != nil {
+			m.lineAreas[advisorArea] = area{status: failed, err: Sanitize(msg.err.Error())}
+		} else {
+			m.lineAreas[advisorArea], m.advisor = area{status: ready, lines: msg.view.Lines}, msg.view
 		}
 		return m, nil
 	case SignalMsg:
@@ -495,7 +519,11 @@ func (m Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		for i := range m.form.inputs {
 			values[i] = m.form.inputs[i].value()
 		}
-		if refusal := m.form.action.ValidateFor(m.form.row, values); refusal != "" {
+		refusal := m.form.action.ValidateFor(m.form.row, values)
+		if refusal == "" && m.form.action.ID == AdviseAsk && len(m.advisor.Agents) > 0 && !slices.Contains(m.advisor.Agents, values[0]) {
+			refusal = "not a catalog agent"
+		}
+		if refusal != "" {
 			m.form.err = refusal
 			return m, nil
 		}
@@ -551,6 +579,8 @@ func (m Model) areaActions() []Action {
 		ids = []ActionID{Setup}
 	case repositoryArea:
 		ids = []ActionID{Init, CommitValidate}
+	case advisorArea:
+		ids = []ActionID{AdvisePlan, AdviseApply, AdviseAsk}
 	}
 	var out []Action
 	for _, id := range ids {
@@ -610,7 +640,7 @@ func (m *Model) move(delta int) {
 	switch m.area {
 	case featuresArea:
 		count = len(m.visibleRows())
-	case environmentArea, agentsArea, repositoryArea:
+	case environmentArea, agentsArea, repositoryArea, advisorArea:
 		count = len(m.visibleLines(m.area))
 	default:
 		return
