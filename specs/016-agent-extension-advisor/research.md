@@ -243,7 +243,10 @@ Every path is opened through an `os.Root` of the project, with `Lstat` before ea
    - **an addition to an existing JSON file:** re-read it, check its digest is still the observed one, then `rename` over it;
    - `fsync` the directory.
 
-   Targets are written in plan order. If one write fails, apply stops and reports `partially_applied` with what was written; the next apply completes or refuses (step 2).
+   Targets are written in plan order. If one write fails, apply stops and reports `partially_applied` with what was written; the next apply completes or refuses (step 2). If it fails before any file is written, the result is `write_failed`, and the empty directories it created are removed.
+   - **Before the link of a created file**, every component of its path is checked again with `Lstat`, since `os.Root` follows links that stay inside the root.
+   - **Residual risk (review L2):** a process running in the project at the same time could still swap a directory for a link to another place inside the project, or edit an addition's file, between that last check and the `link` or `rename`. Closing it needs per-directory handles opened without following links (`openat` with `O_NOFOLLOW`, or `openat2` on Linux), which the standard library's `os.Root` does not expose. Such a process already has write access to the project, `.git` included, so the window gives it nothing it lacks; the risk is accepted and recorded here.
+6. **Apply checks the plan against the rules (review H1, M2).** The digest proves the plan is the one confirmed, not where it came from. So the plan records the physical project directory, and apply refuses any other directory (`project_mismatch`). Before writing, apply plans the plan's selection again over the project as it is now, one target path at a time, and writes a `pre` target only if that gives exactly the same target (`stale` with `not_reproduced` otherwise). A target already as planned writes nothing and is not checked, so an interrupted apply can still be completed.
 4. **Additions to an existing JSON file** (F016-FR-023) are computed at **planning** time; apply only writes the bytes:
    - decode the file into an ordered member tree, which preserves every existing member and its order;
    - append the new member at the end of its object;
@@ -332,7 +335,8 @@ The text format uses the existing shell-inert quoting, `report.ShellInertQuote`.
 |---|---|
 | A hostile repository's files steer a template (prompt or command injection) | Templates take only closed-table values (F016-FR-019); no project text is copied; a test runs every rule over fixtures full of hostile names and compares the templates byte for byte |
 | A plan edited after review | Canonical bytes and the digest (R-08); `--confirm-plan` must match |
-| Swapping a target for a link between plan and apply | Per-component `Lstat`, `os.Root`, `link` that fails on an existing target (R-09) |
+| Swapping a target for a link between plan and apply | Per-component `Lstat`, again just before the `link`, `os.Root`, `link` that fails on an existing target; the residual window is accepted (R-09) |
+| A plan file not made by `advise plan`, or made for another project | The plan names its project, and apply re-plans every target it writes from the built-in rules (R-09 point 6) |
 | Credentials in remote URLs | Only the hosting leaves the parser (R-07); SC-011 |
 | A created hook or MCP entry runs code | The plan shows the exact command and the warning (F016-FR-020); the GitHub entry is a remote endpoint with a variable reference, never a package fetch; the agents' own trust steps still apply (R-01) |
 | Oversized or deep files exhaust memory | Per-file and total limits; a bounded frontmatter reader (R-04, R-02) |

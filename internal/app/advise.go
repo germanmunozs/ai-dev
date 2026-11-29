@@ -268,17 +268,7 @@ func runAdvisePlan(ctx context.Context, args []string, deps Dependencies) int {
 		fmt.Fprintln(deps.Stderr, advisePlanUsage)
 		return 2
 	}
-	// The plan is for the agents the selection names, whatever the project
-	// configuration says: each identifier names its one agent.
-	var agents []string
-	for _, id := range selected {
-		if _, agentID, ok := strings.Cut(id, "/"); ok && advise.KnownAgent(agentID) && !slices.Contains(agents, agentID) {
-			agents = append(agents, agentID)
-		}
-	}
-	targets := advise.Targets{Source: advise.SourceAgentOption, Agents: agents}
-	evaluated := advise.Evaluate(deps.Root, targets, readRemotes(ctx, deps.Executor), advise.Filters{})
-	plan, refusal := advise.BuildPlan(evaluated, selected, deps.Root)
+	plan, refusal := advise.BuildPlan(selectionReport(ctx, deps, selected), selected, deps.Root)
 	areas, repository := readGitAreas(ctx, deps.Executor, true)
 	if refusal != nil {
 		return writeAdviseResult(deps, format.value, withGit(advise.Refused(*refusal), repository), nil)
@@ -288,6 +278,7 @@ func runAdvisePlan(ctx context.Context, args []string, deps Dependencies) int {
 		fmt.Fprintf(deps.Stderr, "ai-dev: advise plan: %v\n", err)
 		return 2
 	}
+	plan.Project = physicalPath(workingDir)
 	written, rejection := planoutput.Write(planoutput.Request{
 		Path:        output.value,
 		WorkingDir:  workingDir,
@@ -296,12 +287,34 @@ func runAdvisePlan(ctx context.Context, args []string, deps Dependencies) int {
 		CheckParent: gitmanager.ProductionParentCheck(deps.Git.ObserveFilesystem),
 	}, advise.EncodePlanFile(plan))
 	if rejection != nil {
-		return writeAdviseResult(deps, format.value, withGit(advise.Refused(advise.Refusal{Outcome: rejection.Reason, Reason: rejection.Detail}), repository), nil)
+		return writeAdviseResult(deps, format.value, withGit(advise.Refused(advise.Refusal{Outcome: rejection.Reason, Reason: rejection.Code}), repository), nil)
 	}
 	result := withGit(advise.NewApplyResult("plan_written"), repository)
 	digest := advise.PlanDigest(plan)
 	result.PlanDigest, result.Output = &digest, &written
 	return writeAdviseResult(deps, format.value, result, &plan)
+}
+
+// selectionReport evaluates the project for the agents the selection
+// names, whatever the project configuration says: each identifier names its
+// one agent. plan builds from it, and apply checks each target against it.
+func selectionReport(ctx context.Context, deps Dependencies, selected []string) advise.Report {
+	var agents []string
+	for _, id := range selected {
+		if _, agentID, ok := strings.Cut(id, "/"); ok && advise.KnownAgent(agentID) && !slices.Contains(agents, agentID) {
+			agents = append(agents, agentID)
+		}
+	}
+	targets := advise.Targets{Source: advise.SourceAgentOption, Agents: agents}
+	return advise.Evaluate(deps.Root, targets, readRemotes(ctx, deps.Executor), advise.Filters{})
+}
+
+// sameDirectory reports whether a and b are the same directory, by
+// identity, so letter case and links do not matter.
+func sameDirectory(a, b string) bool {
+	ai, errA := os.Stat(a)
+	bi, errB := os.Stat(b)
+	return errA == nil && errB == nil && ai.IsDir() && os.SameFile(ai, bi)
 }
 
 // runAdviseApply writes the confirmed plan into the project, atomically per
@@ -338,13 +351,21 @@ func runAdviseApply(ctx context.Context, args []string, deps Dependencies) int {
 	if advise.PlanDigest(plan) != confirm.value {
 		return writeAdviseResult(deps, format.value, withGit(advise.Refused(advise.Refusal{Outcome: "digest_mismatch"}), repository), nil)
 	}
+	// A plan applies only in the directory it was made in (review M2).
+	if !sameDirectory(plan.Project, workingDir) {
+		return writeAdviseResult(deps, format.value, withGit(advise.Refused(advise.Refusal{Outcome: "project_mismatch"}), repository), nil)
+	}
 	root, err := os.OpenRoot(workingDir)
 	if err != nil {
 		fmt.Fprintf(deps.Stderr, "ai-dev: advise apply: %v\n", err)
 		return 2
 	}
 	defer root.Close()
-	return writeAdviseResult(deps, format.value, withGit(adviseapply.Apply(root, plan), repository), nil)
+	// Each target apply writes must be what the rules plan for the project
+	// now, so a plan file cannot write anything else (review H1).
+	report := selectionReport(ctx, deps, plan.Selected)
+	reproduces := func(t advise.Target) bool { return advise.Reproduces(report, plan.Selected, deps.Root, t) }
+	return writeAdviseResult(deps, format.value, withGit(adviseapply.Apply(root, plan, reproduces), repository), nil)
 }
 
 func withGit(r advise.ApplyResult, repository bool) advise.ApplyResult {
@@ -379,7 +400,7 @@ func adviseResultExit(r advise.ApplyResult) int {
 			return 2
 		}
 		return 0
-	case "output_exists", "unsafe_output_path", "output_failed":
+	case "output_exists", "unsafe_output_path", "output_failed", "write_failed":
 		return 2
 	}
 	return 1

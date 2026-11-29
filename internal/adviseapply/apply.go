@@ -48,10 +48,12 @@ const (
 var errChanged = errors.New("target_changed")
 
 // Apply writes plan's targets under root. It validates and classifies every
-// target before writing any: an unsafe target is unsafe_target and a target
-// in neither its observed nor its planned state is stale, both with nothing
-// written. The plan must already have been parsed and its digest confirmed.
-func Apply(root *os.Root, plan advise.Plan) advise.ApplyResult {
+// target before writing any: an unsafe target is unsafe_target, a target in
+// neither its observed nor its planned state is stale, and so is a target
+// to write that reproduces does not confirm the rules plan for the project
+// now (review H1), all with nothing written. The plan must already have
+// been parsed and its digest confirmed.
+func Apply(root *os.Root, plan advise.Plan, reproduces func(advise.Target) bool) advise.ApplyResult {
 	res := advise.NewApplyResult("")
 	digest := advise.PlanDigest(plan)
 	res.PlanDigest = &digest
@@ -92,6 +94,11 @@ func Apply(root *os.Root, plan advise.Plan) advise.ApplyResult {
 		return res
 	}
 	for i, t := range plan.Targets {
+		if states[i] == statePre && !reproduces(t) {
+			return refuse("stale", "not_reproduced", t.Path)
+		}
+	}
+	for i, t := range plan.Targets {
 		if states[i] == statePlanned {
 			res.Already = append(res.Already, t.Path)
 			continue
@@ -103,9 +110,17 @@ func Apply(root *os.Root, plan advise.Plan) advise.ApplyResult {
 			err = writeTarget(root, t, modes[i])
 		}
 		if err != nil {
-			if errors.Is(err, errChanged) && len(res.Written) == 0 {
-				r := refuse("stale", "target_changed", t.Path)
-				r.DirectoriesCreated = res.DirectoriesCreated
+			// With nothing written, the directories this call created are
+			// removed, so a refusal or failure leaves the project as it
+			// was (review L3); any that cannot be removed are reported.
+			if len(res.Written) == 0 {
+				outcome, reason := "write_failed", "write_failed"
+				if errors.Is(err, errChanged) {
+					outcome, reason = "stale", "target_changed"
+				}
+				r := refuse(outcome, reason, t.Path)
+				r.DirectoriesCreated = removeCreated(root, res.DirectoriesCreated)
+				r.Interrupted = outcome == "write_failed"
 				return r
 			}
 			res.Outcome, res.Interrupted = "partially_applied", true
@@ -192,6 +207,18 @@ func fileDigest(root *os.Root, name string, info fs.FileInfo) (string, bool) {
 	return advise.Digest(data), true
 }
 
+// removeCreated removes the directories created, deepest first, and
+// returns those that remain.
+func removeCreated(root *os.Root, created []string) []string {
+	remaining := []string{}
+	for i := len(created) - 1; i >= 0; i-- {
+		if err := root.Remove(created[i]); err != nil {
+			remaining = append([]string{created[i]}, remaining...)
+		}
+	}
+	return remaining
+}
+
 // makeParents creates the missing directories of dir, mode 0755 before the
 // umask, and returns those it created. An existing component must be a
 // directory and not a link.
@@ -260,7 +287,14 @@ func writeTarget(root *os.Root, t advise.Target, mode fs.FileMode) error {
 		return err
 	}
 	beforeCommit(t.Path)
+	// os.Root follows links that stay inside the root, so the path is
+	// checked again just before the commit: no component may have become a
+	// link since validation. A process that swaps one in after this check
+	// is a residual risk (review L2, research R-09).
 	if t.Operation == advise.OperationCreate {
+		if info, ok := inspect(root, t.Path); !ok || info != nil {
+			return errChanged
+		}
 		if err := root.Link(tmp, t.Path); err != nil {
 			if errors.Is(err, fs.ErrExist) {
 				return errChanged

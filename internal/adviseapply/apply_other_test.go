@@ -15,7 +15,7 @@ func TestApplyPlatformUnsupported(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	if res := Apply(root, advise.Plan{}); res.Outcome != "platform_unsupported" || len(res.Written) != 0 {
+	if res := Apply(root, advise.Plan{}, func(advise.Target) bool { return true }); res.Outcome != "platform_unsupported" || len(res.Written) != 0 {
 		t.Fatalf("%+v", res)
 	}
 }

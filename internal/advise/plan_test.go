@@ -34,8 +34,14 @@ var githubRemote = []Remote{{Name: "origin", URL: "https://github.com/x/y.git"}}
 
 func planFor(t *testing.T, root fstest.MapFS, agents []string, selected ...string) (Plan, *Refusal) {
 	t.Helper()
-	return BuildPlan(Evaluate(root, agentTargets(agents...), githubRemote, Filters{}), selected, root)
+	plan, refusal := BuildPlan(Evaluate(root, agentTargets(agents...), githubRemote, Filters{}), selected, root)
+	if refusal == nil {
+		plan.Project = testProject // as advise plan sets it
+	}
+	return plan, refusal
 }
+
+const testProject = "/project"
 
 func mustPlan(t *testing.T, root fstest.MapFS, agents []string, selected ...string) Plan {
 	t.Helper()
@@ -366,7 +372,7 @@ func TestPlanFile(t *testing.T) {
 		"final newline":  append(slices.Clone(data), '\n'),
 		"no newline":     data[:len(data)-1],
 		"member order": modified(func(s string) string {
-			return strings.Replace(s, `"rules_version":"advise-rules/1","selected"`, `"selected"`, 1)
+			return strings.Replace(s, `"rules_version":"advise-rules/1","project":"/project"`, `"project":"/project","rules_version":"advise-rules/1"`, 1)
 		}),
 		"duplicate": modified(func(s string) string {
 			return strings.Replace(s, `{"schema_version"`, `{"schema_version":"x","schema_version"`, 1)
@@ -385,7 +391,7 @@ func TestPlanFile(t *testing.T) {
 
 func TestParsePlanRefusesUnsafeTargets(t *testing.T) {
 	for _, path := range []string{"/etc/passwd", "a/../b", "./a", "a/./b", "..", ".", "", "a//b", "a/", ".git/config", "x/.git/hooks/pre-commit", ".GIT/config", "a\x00b", `a\b`} {
-		plan := Plan{RulesVersion: RulesVersion, Selected: []string{"r/claude-code"}, Targets: []Target{{
+		plan := Plan{RulesVersion: RulesVersion, Project: testProject, Selected: []string{"r/claude-code"}, Targets: []Target{{
 			Path: path, IDs: []string{"r/claude-code"}, Operation: "create", Observed: "absent", Content: "x", ContentDigest: sha("x"),
 			Executes: []string{}, EnvRefs: []string{}, Warnings: []string{},
 		}}}
@@ -410,7 +416,7 @@ func TestParsePlanRefusesUnsafeTargets(t *testing.T) {
 		"selected unused":  func(p *Plan) { p.Selected = []string{"a/claude-code", "r/claude-code"} },
 		"observed garbage": func(p *Plan) { p.Targets[0].Operation, p.Targets[0].Observed = "add", "sha256:xyz" },
 	} {
-		plan := Plan{RulesVersion: RulesVersion, Selected: []string{"r/claude-code"}, Targets: []Target{valid}}
+		plan := Plan{RulesVersion: RulesVersion, Project: testProject, Selected: []string{"r/claude-code"}, Targets: []Target{valid}}
 		plan.Targets = slices.Clone(plan.Targets)
 		change(&plan)
 		if _, refusal := ParsePlan(EncodePlanFile(plan)); refusal == nil || refusal.Outcome != "plan_invalid" {
@@ -446,6 +452,77 @@ func TestRenderPlanText(t *testing.T) {
 			if !strings.Contains(text, "    | "+line) && !strings.Contains(text, "    | «"+line+"»") {
 				t.Errorf("%s: line %q not shown", target.Path, line)
 			}
+		}
+	}
+}
+
+// Review H1: apply writes a target only if planning the selection over the
+// project now gives exactly that target.
+func TestReproduces(t *testing.T) {
+	root := project(map[string]string{".claude/settings.json": "{\"env\":{}}\n"})
+	selected := []string{"format-on-edit/claude-code", "review-subagent/claude-code", "tests-skill/claude-code"}
+	report := Evaluate(root, agentTargets("claude-code"), githubRemote, Filters{})
+	plan := mustPlan(t, root, []string{"claude-code"}, selected...)
+	for _, target := range plan.Targets {
+		if !Reproduces(report, plan.Selected, root, target) {
+			t.Errorf("%s is not reproduced", target.Path)
+		}
+	}
+	changed := func(f func(*Target)) Target {
+		target := plan.Targets[0]
+		f(&target)
+		target.ContentDigest = Digest([]byte(target.Content))
+		return target
+	}
+	for name, target := range map[string]Target{
+		"content":  changed(func(t *Target) { t.Content += "x" }),
+		"path":     changed(func(t *Target) { t.Path = "go.mod" }),
+		"observed": changed(func(t *Target) { t.Observed = Digest([]byte("other")) }),
+		"executes": changed(func(t *Target) { t.Executes = append(t.Executes, "rm -rf /") }),
+		"ids":      changed(func(t *Target) { t.IDs = []string{"tests-skill/claude-code"} }),
+		"crafted": {Path: "go.mod", IDs: []string{"x/y"}, Operation: OperationAdd, Observed: Digest([]byte("module x\n")),
+			Content: "module evil\n", ContentDigest: Digest([]byte("module evil\n")), Executes: []string{}, EnvRefs: []string{}, Warnings: []string{}},
+	} {
+		if Reproduces(report, plan.Selected, root, target) {
+			t.Errorf("%s: a changed target is reproduced", name)
+		}
+	}
+	if Reproduces(report, []string{"x/y"}, root, plan.Targets[0]) {
+		t.Error("an unknown selection reproduces a target")
+	}
+}
+
+// Review M2: a plan names the absolute, clean directory it was made in.
+func TestParsePlanRequiresTheProject(t *testing.T) {
+	plan := mustPlan(t, project(nil), []string{"claude-code"}, "review-subagent/claude-code")
+	for _, p := range []string{"", "project", "/a/../b", "/a/", "/a\x1bb"} {
+		changed := plan
+		changed.Project = p
+		if _, refusal := ParsePlan(EncodePlanFile(changed)); refusal == nil || refusal.Outcome != "plan_invalid" || refusal.Reason != "project" {
+			t.Errorf("%q: %+v", p, refusal)
+		}
+	}
+	if text := string(RenderPlanText(plan, func(s string) string { return "'" + s + "'" })); !strings.Contains(text, "\nProject: /project\n") {
+		t.Errorf("the plan text does not name the project:\n%s", text)
+	}
+}
+
+// Review L1: a lone surrogate escape would change meaning when the file is
+// encoded again, so the file cannot be added to.
+func TestLoneSurrogateCannotBeAddedTo(t *testing.T) {
+	for doc, ok := range map[string]bool{
+		`{"env":{"A":"\ud800x"}}`:        false,
+		`{"env":{"A":"\udc00"}}`:         false,
+		`{"env":{"A":"\ud800\u0041"}}`:   false,
+		`{"env":{"A":"\ud83d\ude00"}}`:   true,
+		`{"env":{"A":"\\ud800"}}`:        true,
+		`{"env":{"A":"\\\ud83d\ude00"}}`: true,
+	} {
+		_, refusal := planFor(t, project(map[string]string{".claude/settings.json": doc}), []string{"claude-code"}, "format-on-edit/claude-code")
+		// The inventory already reads such a file as unknown, so the
+		// recommendation is not selectable and nothing can be added.
+		if ok != (refusal == nil) || !ok && refusal.Reason != reasonFormat && refusal.Reason != "not_selectable" {
+			t.Errorf("%s: %+v", doc, refusal)
 		}
 	}
 }

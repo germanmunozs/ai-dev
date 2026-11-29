@@ -17,10 +17,18 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
   - Los eventos son NDJSON con el contrato versionado `ai-dev.watch/v1`. Un cambio de estado lleva la decisión registrada de una Human Gate solo si una entrada nueva del historial lleva a ese estado, y nunca el resultado de una Human Gate.
   - Como máximo esperan 1.000 eventos a un cliente que no lee; a partir de ahí llegan `resync_required` y una foto completa nueva.
   - Usa kqueue en macOS e inotify en Linux, con la biblioteca estándar y sin dependencias nuevas; otras plataformas responden `watch_unavailable`. `--once` imprime solo la foto completa en cualquier plataforma.
+- **016 Agent Extension Advisor:** `ai-dev advise [--format text|json] [--kind KIND] [--agent ID] [--ask ID]` recomienda hooks, subagentes, skills, servidores MCP y archivos de instrucciones para los agentes del proyecto, sin escribir nada, con la evidencia de cada uno.
+  - `ai-dev advise capabilities` muestra la matriz de capacidades de los ocho agentes del catálogo y los cinco tipos, con la ubicación en el proyecto, el formato, la fuente oficial y la versión verificada de cada entrada.
+  - Ocho reglas (`advise-rules/1`) con plantillas de tabla cerrada: no copian texto del proyecto ni añaden ninguna opción que relaje los permisos de un agente. Los servidores MCP de terceros citan su fuente oficial y nunca se descargan sin fijar versión ni se aceptan automáticamente. De un remoto de Git solo se deduce el alojamiento; su URL nunca se muestra ni se guarda.
+  - `ai-dev advise plan --select ID… --output FILE` escribe un plan canónico fuera del proyecto, con las reglas de ubicación de `init plan --output`; `ai-dev advise apply --plan FILE --confirm-plan sha256:DIGEST` escribe los archivos del plan confirmado de forma atómica por archivo, dentro del proyecto, sin seguir enlaces, nunca en `.git` y sin añadir nada al índice. Los destinos cambiados son `stale`, y un apply interrumpido es `partially_applied` con salida 2. Un plan guarda el directorio de su proyecto y no se aplica en ningún otro, y apply solo escribe un destino si las reglas integradas vuelven a planificar exactamente ese destino para el proyecto.
+  - `--ask ID` ejecuta después ese agente, como `agent run`, con una instrucción fija que no contiene texto del proyecto y le pide que no cambie, instale ni ejecute nada.
+  - Los contratos JSON son `ai-dev.advise/v1`, `ai-dev.advise-capabilities/v1`, `ai-dev.advise-plan/v1` y `ai-dev.advise-apply/v1`. Sin dependencias nuevas.
+  - El cockpit gana una zona Advisor, entre Repository y Help, con acciones de plan, apply y consulta bajo la revisión y la confirmación de siempre; el digest se escribe a mano, nunca se rellena.
 
 ### Changed
 
-- La línea de uso general, la ayuda general y el completado de shell incluyen `watch`.
+- La línea de uso general, la ayuda general y el completado de shell incluyen `watch` y, después, `advise`.
+- `init plan --output` (008) también rechaza un destino dentro del proyecto o de un directorio de Git escrito con otras mayúsculas y minúsculas en un sistema de archivos que no las distingue, como APFS. La comprobación compara ahora la identidad del directorio además de la ruta.
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.3.1-dev+<commit>` en lugar de `v0.2.2-dev+<commit>`.
 - La ayuda de `setup apply --role` enumera una vez los roles y los agentes (`[values: ROLE: …; AGENT: …]`) en lugar de los 40 pares `ROLE=AGENT`. El completado de shell sigue ofreciendo todos los pares.
 

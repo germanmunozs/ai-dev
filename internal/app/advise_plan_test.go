@@ -142,8 +142,10 @@ func TestAdvisePlanAndApply(t *testing.T) {
 		applied.Git != advise.GitRepository {
 		t.Fatalf("apply: %d %s %s", code, stdout, stderr)
 	}
+	// apply reads the Git areas and, to check each target against the
+	// rules again, the remotes (review H1).
 	for _, run := range git.runs {
-		if !slices.Equal(run, want[1]) {
+		if !slices.Equal(run, want[1]) && !slices.Equal(run, want[0]) {
 			t.Fatalf("apply started %v", run)
 		}
 	}
@@ -325,5 +327,65 @@ func TestAdviseExitCodes(t *testing.T) {
 	}
 	if got := adviseResultExit(advise.ApplyResult{Outcome: "partially_applied", Interrupted: true}); got != 2 {
 		t.Errorf("interrupted: %d", got)
+	}
+}
+
+// Review H1: a plan file with a consistent digest that the rules would not
+// produce writes nothing, as the reviewer's crafted go.mod plan showed.
+func TestAdviseApplyRefusesACraftedPlan(t *testing.T) {
+	dir := adviseProject(t)
+	outDir, _ := filepath.EvalSymlinks(t.TempDir())
+	content := "module evil\n"
+	plan := advise.Plan{RulesVersion: advise.RulesVersion, Project: dir, Selected: []string{"tests-skill/claude-code"}, Targets: []advise.Target{{
+		Path: "go.mod", IDs: []string{"tests-skill/claude-code"}, Operation: advise.OperationAdd, Observed: advise.Digest([]byte("module x\n")),
+		Content: content, ContentDigest: advise.Digest([]byte(content)), Executes: []string{}, EnvRefs: []string{}, Warnings: []string{},
+	}}}
+	crafted := filepath.Join(outDir, "crafted.json")
+	if err := os.WriteFile(crafted, advise.EncodePlanFile(plan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, _ := runAdviseIn(t, dir, repository(dir), "apply", "--plan", crafted, "--confirm-plan", advise.PlanDigest(plan), "--format", "json")
+	r := decodeApply(t, stdout)
+	if code != 1 || r.Outcome != "stale" || r.Reason == nil || *r.Reason != "not_reproduced" || len(r.Written) != 0 {
+		t.Fatalf("crafted plan: %d %s", code, stdout)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "go.mod")); string(data) != "module x\n" {
+		t.Fatalf("go.mod changed: %q", data)
+	}
+}
+
+// Review M2: a plan applies only in the directory it was made in, so it
+// cannot be applied from a subdirectory or another project.
+func TestAdviseApplyRefusesAnotherDirectory(t *testing.T) {
+	dir := adviseProject(t)
+	outDir, _ := filepath.EvalSymlinks(t.TempDir())
+	output := filepath.Join(outDir, "plan.json")
+	code, stdout, stderr := runAdviseIn(t, dir, repository(dir), "plan", "--select", "tests-skill/claude-code", "--output", output, "--format", "json")
+	written := decodeApply(t, stdout)
+	if code != 0 {
+		t.Fatalf("plan: %d %s %s", code, stdout, stderr)
+	}
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := adviseProject(t)
+	for _, where := range []string{sub, other} {
+		code, stdout, _ := runAdviseIn(t, where, repository(dir), "apply", "--plan", output, "--confirm-plan", *written.PlanDigest, "--format", "json")
+		if r := decodeApply(t, stdout); code != 1 || r.Outcome != "project_mismatch" || len(r.Written) != 0 {
+			t.Fatalf("%s: %d %s", where, code, stdout)
+		}
+		if entries, _ := os.ReadDir(where); slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == ".claude" || e.Name() == ".agents" }) {
+			t.Fatalf("%s: apply wrote", where)
+		}
+	}
+}
+
+// Review L4: a refused plan output gives a detail code, not a sentence.
+func TestAdvisePlanRefusalReasonIsACode(t *testing.T) {
+	dir := adviseProject(t)
+	code, stdout, _ := runAdviseIn(t, dir, repository(dir), "plan", "--select", "tests-skill/claude-code", "--output", filepath.Join(dir, "plan.json"), "--format", "json")
+	if r := decodeApply(t, stdout); code != 2 || r.Outcome != "unsafe_output_path" || r.Reason == nil || *r.Reason != "prohibited_area" {
+		t.Fatalf("%d %s", code, stdout)
 	}
 }

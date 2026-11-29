@@ -155,3 +155,26 @@ func TestWritePartialFailure(t *testing.T) {
 		t.Fatal("detail names the path")
 	}
 }
+
+// 016 review M1: on a case-insensitive filesystem, a destination typed in
+// another letter case is still inside the area it names.
+func TestWriteRefusesAnAreaInAnotherLetterCase(t *testing.T) {
+	base := physicalTempDir(t)
+	project := filepath.Join(base, "Proj")
+	if err := os.MkdirAll(filepath.Join(project, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(base, "PROJ")); err != nil {
+		t.Skip("the filesystem is case-sensitive")
+	}
+	for _, path := range []string{filepath.Join(base, "proj", "plan.json"), filepath.Join(base, "PROJ", ".GIT", "plan.json")} {
+		_, rejection := Write(Request{Path: path, WorkingDir: project, Prohibited: []string{project, filepath.Join(project, ".git")}, CheckPath: okPath, CheckParent: okParent}, []byte("plan\n"))
+		expect(t, rejection, ReasonUnsafeOutputPath)
+		if rejection.Code != "prohibited_area" {
+			t.Errorf("%s: code %q", path, rejection.Code)
+		}
+	}
+	if names := entries(t, project); len(names) != 2 {
+		t.Fatalf("written: %v", names)
+	}
+}

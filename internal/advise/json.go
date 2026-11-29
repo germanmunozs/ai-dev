@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 // node is a decoded JSON value that keeps object members in file order, so
@@ -30,7 +32,14 @@ var (
 // decodeStrict decodes one JSON document. A member repeated, or repeated
 // with another letter case, is duplicate_member; anything else that is not a
 // single valid document is invalid_json (research R-02).
+//
+// A \u escape of a lone UTF-16 surrogate is invalid_json too: Go would
+// decode it to U+FFFD, so re-encoding the file would change that string's
+// meaning (review L1).
 func decodeStrict(data []byte) (*node, error) {
+	if loneSurrogate(data) {
+		return nil, errInvalidJSON
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	n, err := decodeValue(dec, 0)
@@ -41,6 +50,40 @@ func decodeStrict(data []byte) (*node, error) {
 		return nil, errInvalidJSON
 	}
 	return n, nil
+}
+
+// loneSurrogate reports a \u escape of a high surrogate not followed by an
+// escaped low surrogate, or of a low surrogate on its own. Escapes occur
+// only inside strings, and an escaped backslash is skipped whole.
+func loneSurrogate(data []byte) bool {
+	escape := func(i int) (rune, bool) {
+		if i+6 > len(data) || data[i] != '\\' || data[i+1] != 'u' {
+			return 0, false
+		}
+		v, err := strconv.ParseUint(string(data[i+2:i+6]), 16, 16)
+		return rune(v), err == nil
+	}
+	for i := 0; i < len(data); i++ {
+		if data[i] != '\\' {
+			continue
+		}
+		c, ok := escape(i)
+		switch {
+		case !ok:
+			i++ // a two-character escape such as \\ or \n
+		case utf16.IsSurrogate(c) && c < 0xdc00:
+			low, ok := escape(i + 6)
+			if !ok || !utf16.IsSurrogate(low) || low < 0xdc00 {
+				return true
+			}
+			i += 11
+		case utf16.IsSurrogate(c):
+			return true
+		default:
+			i += 5
+		}
+	}
+	return false
 }
 
 func decodeValue(dec *json.Decoder, depth int) (*node, error) {

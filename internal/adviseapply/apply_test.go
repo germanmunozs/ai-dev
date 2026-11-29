@@ -94,8 +94,11 @@ func apply(t *testing.T, dir string, plan advise.Plan) advise.ApplyResult {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	return Apply(root, plan)
+	return Apply(root, plan, always)
 }
+
+// always confirms every target; the app checks reproduction (review H1).
+func always(advise.Target) bool { return true }
 
 func reason(r advise.ApplyResult) string {
 	if r.Reason == nil {
@@ -115,7 +118,7 @@ func TestApplyWritesExactlyThePlan(t *testing.T) {
 		create(".agents/skills/x/SKILL.md", "skill\n"),
 		add(".claude/settings.json", "{}\n", "{\n  \"hooks\": {}\n}\n"),
 	)
-	res := Apply(mustRoot(t, dir), plan)
+	res := Apply(mustRoot(t, dir), plan, always)
 	if res.Outcome != "applied" || res.Interrupted || res.Reason != nil || res.SchemaVersion != advise.ApplySchema || *res.PlanDigest != advise.PlanDigest(plan) {
 		t.Fatalf("%+v", res)
 	}
@@ -139,7 +142,7 @@ func TestApplyWritesExactlyThePlan(t *testing.T) {
 	}
 
 	before := treeHash(t, dir)
-	again := Apply(mustRoot(t, dir), plan)
+	again := Apply(mustRoot(t, dir), plan, always)
 	if again.Outcome != "already_applied" || len(again.Written) != 0 || len(again.Already) != 3 || treeHash(t, dir) != before {
 		t.Fatalf("second apply %+v", again)
 	}
@@ -367,5 +370,56 @@ func TestApplyResultEncoding(t *testing.T) {
 		`","output":null,"written":["a.md"],"already":[],"directories_created":[],"interrupted":false,"reason":null,"subject":null,"git":"not_a_repository"}` + "\n"
 	if json != want {
 		t.Fatalf("%s", json)
+	}
+}
+
+// Review H1: a target to write that the rules do not reproduce is stale,
+// with nothing written; a target already as planned is not asked about.
+func TestApplyRefusesUnreproducedTargets(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "done.md", "done")
+	plan := planOf(create("done.md", "done"), create("sub/new.md", "new"))
+	before := treeHash(t, dir)
+	var asked []string
+	root := mustRoot(t, dir)
+	res := Apply(root, plan, func(target advise.Target) bool {
+		asked = append(asked, target.Path)
+		return false
+	})
+	if res.Outcome != "stale" || reason(res) != "not_reproduced" || *res.Subject != "sub/new.md" || len(res.Written) != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if !slices.Equal(asked, []string{"sub/new.md"}) {
+		t.Fatalf("asked about %v", asked)
+	}
+	if treeHash(t, dir) != before {
+		t.Fatal("an unreproduced plan changed the project")
+	}
+}
+
+// Review L3: when nothing was written, the directories this apply created
+// are removed again if they are empty, for a refusal at write time and for
+// a failure, which is write_failed rather than partially_applied.
+func TestApplyLeavesNoDirectoriesWhenNothingIsWritten(t *testing.T) {
+	dir := t.TempDir()
+	beforeCommit = func(path string) { write(t, dir, path, "theirs") }
+	res := apply(t, dir, planOf(create("a/b/c.md", "ours")))
+	beforeCommit = func(string) {}
+	// The directories hold the other file, so they stay, and are reported.
+	if res.Outcome != "stale" || !slices.Equal(res.DirectoriesCreated, []string{"a", "a/b"}) || read(t, dir, "a/b/c.md") != "theirs" {
+		t.Fatalf("stale: %+v", res)
+	}
+	assertNoTemporary(t, dir)
+
+	dir = t.TempDir()
+	before := treeHash(t, dir)
+	writeData = func(*os.File, []byte) error { return errors.New("injected") }
+	res = apply(t, dir, planOf(create("x/y/z.md", "z")))
+	writeData = defaultWriteData
+	if res.Outcome != "write_failed" || !res.Interrupted || reason(res) != "write_failed" || len(res.Written) != 0 || len(res.DirectoriesCreated) != 0 {
+		t.Fatalf("failure: %+v", res)
+	}
+	if treeHash(t, dir) != before {
+		t.Fatal("a failed apply left directories behind")
 	}
 }

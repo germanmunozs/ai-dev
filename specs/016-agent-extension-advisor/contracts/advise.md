@@ -30,8 +30,8 @@ ai-dev advise apply --plan FILE --confirm-plan sha256:DIGEST [--format text|json
 | `advise plan` | `selection_refused`: an unknown id, one not `selectable`, `entry_exists`, `format_unsupported` or `target_conflict` | 1 |
 | `advise plan` | `output_exists`, `unsafe_output_path`, `output_failed` | 2 |
 | `advise apply` | `applied`, `already_applied`, `partially_applied` (completed) | 0 |
-| `advise apply` | `digest_mismatch`, `plan_modified`, `plan_invalid`, `stale`, `unsafe_target`, `platform_unsupported` | 1 |
-| `advise apply` | `partially_applied` (interrupted by a write failure) | 2 |
+| `advise apply` | `digest_mismatch`, `plan_modified`, `plan_invalid`, `project_mismatch`, `stale`, `unsafe_target`, `platform_unsupported` | 1 |
+| `advise apply` | `partially_applied` (interrupted by a write failure after a file was written); `write_failed` (a write failure before any file was written) | 2 |
 | any | usage error | 2 |
 
 ## `ai-dev.advise/v1`
@@ -98,6 +98,7 @@ There are 40 entries, ordered by agent in catalog order and then by kind. `--age
 ```json
 {"schema_version":"ai-dev.advise-plan/v1","plan_digest":"sha256:…","plan":{
   "rules_version":"advise-rules/1",
+  "project":"/Users/ana/dev/app",
   "selected":["review-subagent/claude-code"],
   "targets":[{"path":".claude/agents/ai-dev-reviewer.md","ids":["review-subagent/claude-code"],"operation":"create","observed":"absent",
               "content":"---\nname: ai-dev-reviewer\n…","content_digest":"sha256:…",
@@ -105,6 +106,8 @@ There are 40 entries, ordered by agent in catalog order and then by kind. `--age
 ```
 
 - `plan_digest` is the SHA-256 of the canonical bytes of the value of `plan` (research R-08).
+- `project` is the physical directory `advise plan` ran in: absolute and clean. `advise apply` refuses to run in any other directory with `project_mismatch`, compared by directory identity (review M2).
+- Before writing a target, `advise apply` plans the selection again over the project as it is now, and writes the target only if that gives exactly the same target; otherwise the result is `stale` with reason `not_reproduced`, and nothing is written. So a plan file, whoever wrote it, can only write what the rules plan for this project (review H1). To do so apply reads the Git remotes, as `advise` and `advise plan` do.
 - The file is written as one canonical line plus a newline. Any other byte makes apply refuse it as `plan_modified`.
 - `advise plan` prints the result: in JSON (`ai-dev.advise-apply/v1` with outcome `plan_written`, the output path and the digest), or in text. The text shows, for each target, its path, its operation, its full content, every `executes` entry with the warning "runs with your permissions whenever the agent triggers it", and every `env_refs` entry as "set this variable yourself".
 
@@ -118,8 +121,9 @@ There are 40 entries, ordered by agent in catalog order and then by kind. `--age
 
 - **`outcome`:** one of the apply outcomes above, or `plan_written` for `advise plan`.
 - **`output`:** the physical path of the plan written, for `plan_written`; otherwise `null`.
-- **`interrupted`:** `true` only for a `partially_applied` stopped by a write failure (exit 2).
-- **`reason` and `subject`:** for a refusal, its detail code and the identifier or path it concerns; otherwise `null`.
+- **`interrupted`:** `true` only for a `partially_applied` or `write_failed` stopped by a write failure (exit 2).
+- **`directories_created`:** the directories apply created. When nothing was written (`stale` or `write_failed` at write time), the empty ones are removed again and only those that remain are listed (review L3).
+- **`reason` and `subject`:** for a refusal, its detail code and the identifier or path it concerns; otherwise `null`. A refused plan output gives a code: `prohibited_area`, `file_exists`, `path_bounds`, `unresolved_directory`, `not_a_file`, `invalid_path`, `working_directory`, `uninspectable`, `filesystem_unobservable`, `filesystem_refused`, `directory_unopenable`, `not_exclusive`, `write_failed`, `sync_failed` or `platform` (review L4).
 - **`git`:** `repository` or `not_a_repository`. With `not_a_repository`, the text adds "these changes cannot be reviewed through Git" (spec Edge Cases).
 - **No staging:** nothing is staged or committed (F016-FR-024).
 

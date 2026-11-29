@@ -112,6 +112,7 @@ The agent's output is not stored. It is streamed by 002's execution to the termi
 | `schema_version` | `ai-dev.advise-plan/v1` | |
 | `plan_digest` | `sha256:<64 hex>` | the SHA-256 of the canonical bytes of `plan` (research R-08) |
 | `plan.rules_version` | string | `advise-rules/1` |
+| `plan.project` | absolute, clean path | the physical directory the plan was made in (review M2) |
 | `plan.selected` | list of Recommendation ids | sorted |
 | `plan.targets[]` | list | sorted by `path` |
 | `…path` | project-relative, clean, not under `.git` | |
@@ -127,7 +128,9 @@ The agent's output is not stored. It is streamed by 002's execution to the termi
 Validation at apply:
 - the file is canonical (re-encoding equals its bytes), or the result is `plan_modified`;
 - the digest equals `plan_digest` and `--confirm-plan`, or the result is `digest_mismatch`;
-- every path is valid (F016-FR-021), or the result is `unsafe_target`.
+- every path is valid (F016-FR-021), or the result is `unsafe_target`;
+- `project` is the directory apply runs in, by identity, or the result is `project_mismatch`;
+- every `pre` target is what planning the selection over the project now gives, byte for byte, or the result is `stale` with `not_reproduced` (review H1).
 
 ### Apply state per target
 
@@ -144,3 +147,5 @@ planned  ── someone else changes it ──▶ other
 | `pre` and `planned` | `partially_applied` (completed) | the `pre` ones | 0 |
 | any `other` | `stale` | none | 1 |
 | a write fails part way | `partially_applied` (interrupted), with the lists | the ones written | 2 (internal failure, as in every ai-dev command) |
+| a write fails before any file is written | `write_failed` (interrupted); empty directories it created are removed | none | 2 |
+| a `pre` target the rules do not reproduce | `stale` with `not_reproduced` | none | 1 |

@@ -22,9 +22,11 @@ const (
 )
 
 // Plan is the value of the plan file's plan member: exactly what apply
-// writes (data-model Extension Plan).
+// writes (data-model Extension Plan). Project is the physical directory the
+// plan was made in; apply refuses to run anywhere else.
 type Plan struct {
 	RulesVersion string   `json:"rules_version"`
+	Project      string   `json:"project"`
 	Selected     []string `json:"selected"`
 	Targets      []Target `json:"targets"`
 }
@@ -105,36 +107,78 @@ type idAdd struct {
 // digest covers exactly what apply writes (F016-FR-018, F016-FR-023,
 // research R-09). root is the project, read as in Evaluate.
 func BuildPlan(report Report, selected []string, root fs.FS) (Plan, *Refusal) {
+	ids, recs, refusal := selectedRecommendations(report, selected, "")
+	if refusal != nil {
+		return Plan{}, refusal
+	}
+	targets, refusal := buildTargets(recs, root, "")
+	if refusal != nil {
+		return Plan{}, refusal
+	}
+	return Plan{RulesVersion: report.RulesVersion, Selected: ids, Targets: targets}, nil
+}
+
+// Reproduces reports whether planning selected over root, as BuildPlan
+// does, gives exactly the target t. apply calls it for every target it is
+// about to write, so a plan file can only write what the rules plan for
+// this project now (review H1). Only the recommendations with a part at
+// t's path must be selectable, so targets already written by an
+// interrupted apply do not stop the others.
+func Reproduces(report Report, selected []string, root fs.FS, t Target) bool {
+	_, recs, refusal := selectedRecommendations(report, selected, t.Path)
+	if refusal != nil {
+		return false
+	}
+	targets, refusal := buildTargets(recs, root, t.Path)
+	return refusal == nil && len(targets) == 1 && jsonText(targets[0]) == jsonText(t)
+}
+
+// selectedRecommendations checks the selection and returns it sorted with
+// its recommendations. A recommendation must be selectable, or, when only
+// is set, only if it has a part at that path.
+func selectedRecommendations(report Report, selected []string, only string) ([]string, []Recommendation, *Refusal) {
 	ids := slices.Clone(selected)
 	slices.Sort(ids)
 	if len(ids) == 0 {
-		return Plan{}, refuseSelection("no_selection", "")
+		return nil, nil, refuseSelection("no_selection", "")
 	}
 	for i := 1; i < len(ids); i++ {
 		if ids[i] == ids[i-1] {
-			return Plan{}, refuseSelection("duplicate_id", ids[i])
+			return nil, nil, refuseSelection("duplicate_id", ids[i])
 		}
 	}
 	var recs []Recommendation
 	for _, id := range ids {
 		i := slices.IndexFunc(report.Recommendations, func(r Recommendation) bool { return r.ID == id })
 		if i < 0 {
-			return Plan{}, refuseSelection("unknown_id", id)
+			return nil, nil, refuseSelection("unknown_id", id)
 		}
-		if !report.Recommendations[i].Selectable {
-			return Plan{}, refuseSelection("not_selectable", id)
+		rec := report.Recommendations[i]
+		relevant := only == "" || slices.ContainsFunc(rec.parts, func(p Part) bool { return p.Path == only })
+		if relevant && !rec.Selectable {
+			return nil, nil, refuseSelection("not_selectable", id)
 		}
-		recs = append(recs, report.Recommendations[i])
+		recs = append(recs, rec)
 	}
+	return ids, recs, nil
+}
+
+// buildTargets computes the targets of recs, sorted by path; with only
+// set, the target at that path alone. Each target depends only on its own
+// file and parts, so it is the same either way.
+func buildTargets(recs []Recommendation, root fs.FS, only string) ([]Target, *Refusal) {
 	r := newReader(root)
 	targets := map[string]*building{}
 	for _, rec := range recs {
 		for _, part := range rec.parts {
+			if only != "" && part.Path != only {
+				continue
+			}
 			b, ok := targets[part.Path]
 			if !ok {
 				b = &building{target: Target{Path: part.Path}}
 				if refusal := b.observe(r, rec.ID); refusal != nil {
-					return Plan{}, refusal
+					return nil, refusal
 				}
 				targets[part.Path] = b
 			}
@@ -142,7 +186,7 @@ func BuildPlan(report Report, selected []string, root fs.FS) (Plan, *Refusal) {
 				continue
 			}
 			if refusal := b.addPart(rec.ID, part); refusal != nil {
-				return Plan{}, refusal
+				return nil, refusal
 			}
 			b.target.IDs = appendNew(b.target.IDs, rec.ID)
 			b.target.Executes = appendNew(b.target.Executes, part.Executes...)
@@ -150,18 +194,18 @@ func BuildPlan(report Report, selected []string, root fs.FS) (Plan, *Refusal) {
 			b.target.Warnings = appendNew(b.target.Warnings, rec.Warnings...)
 		}
 	}
-	plan := Plan{RulesVersion: report.RulesVersion, Selected: ids, Targets: []Target{}}
+	out := []Target{}
 	for _, b := range targets {
 		if len(b.target.IDs) == 0 {
 			continue // only parts planned when the file is absent
 		}
 		if refusal := b.finish(); refusal != nil {
-			return Plan{}, refusal
+			return nil, refusal
 		}
-		plan.Targets = append(plan.Targets, b.target)
+		out = append(out, b.target)
 	}
-	slices.SortFunc(plan.Targets, func(a, b Target) int { return strings.Compare(a.Path, b.Path) })
-	return plan, nil
+	slices.SortFunc(out, func(a, b Target) int { return strings.Compare(a.Path, b.Path) })
+	return out, nil
 }
 
 // observe records whether the target exists, and its bytes when it does.
@@ -440,6 +484,9 @@ func ParsePlan(data []byte) (Plan, *Refusal) {
 	if plan.RulesVersion != RulesVersion {
 		return invalid("rules_version")
 	}
+	if !path.IsAbs(plan.Project) || path.Clean(plan.Project) != plan.Project || !printable(plan.Project) {
+		return invalid("project")
+	}
 	if len(plan.Selected) == 0 || !slices.IsSorted(plan.Selected) || len(slices.Compact(slices.Clone(plan.Selected))) != len(plan.Selected) || len(plan.Targets) == 0 {
 		return invalid("selected")
 	}
@@ -505,6 +552,7 @@ var operationText = map[string]string{OperationCreate: "create", OperationAdd: "
 func RenderPlanText(plan Plan, quote func(string) string) []byte {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "Plan (%s): %s\n", plan.RulesVersion, strings.Join(plan.Selected, " "))
+	fmt.Fprintf(&b, "Project: %s\n", safeLine(plan.Project, quote))
 	for _, t := range plan.Targets {
 		fmt.Fprintf(&b, "%s %s  (%s)\n", operationText[t.Operation], safeLine(t.Path, quote), strings.Join(t.IDs, " "))
 		for _, line := range strings.Split(strings.TrimSuffix(t.Content, "\n"), "\n") {

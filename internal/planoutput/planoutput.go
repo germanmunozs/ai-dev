@@ -1,7 +1,9 @@
 // Package planoutput writes a plan file outside the project under the
 // location rules of `ai-dev init plan --output` (F008-FR-182). It was
 // extracted unchanged from gitmanager so that Feature 016's `advise plan`
-// reuses the same check (016 research R-08, owner decision 2).
+// reuses the same check (016 research R-08, owner decision 2). The 016
+// review added a comparison by directory identity, so a destination typed
+// in another letter case on a case-insensitive filesystem is refused too.
 package planoutput
 
 import "os"
@@ -30,13 +32,17 @@ type Request struct {
 	WriteData func(file *os.File, data []byte) error
 }
 
-// Rejection is a refused write.
+// Rejection is a refused write: the reason, a stable code for the case,
+// and a sentence describing it.
 type Rejection struct {
 	Reason string
+	Code   string
 	Detail string
 }
 
-func reject(reason, detail string) *Rejection { return &Rejection{Reason: reason, Detail: detail} }
+func reject(reason, code, detail string) *Rejection {
+	return &Rejection{Reason: reason, Code: code, Detail: detail}
+}
 
 func insideArea(path, area string) bool {
 	return path == area || (len(path) > len(area) && path[:len(area)] == area && (area == "/" || path[len(area)] == '/'))
