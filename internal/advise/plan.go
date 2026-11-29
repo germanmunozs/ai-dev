@@ -87,14 +87,13 @@ func EncodePlanFile(plan Plan) []byte {
 
 // building is one target while the plan is built.
 type building struct {
-	target  Target
-	exists  bool
-	data    []byte
-	form    string // "whole", "json" or "toml"
-	whole   *string
-	adds    []idAdd
-	toml    []string
-	readErr string
+	target Target
+	exists bool
+	data   []byte
+	form   string // "whole", "json" or "toml"
+	whole  *string
+	adds   []idAdd
+	toml   []string
 }
 
 type idAdd struct {

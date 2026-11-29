@@ -40,11 +40,7 @@ func TestCockpitAdvisorEqualsTheCommand(t *testing.T) {
 	if view.High != counts["high"] || view.Medium != counts["medium"] || view.Low != counts["low"] || view.High == 0 {
 		t.Fatalf("counts %+v, want %v", view, counts)
 	}
-	var catalog []string
-	for _, id := range advise.MatrixAgents() {
-		catalog = append(catalog, id)
-	}
-	if !slices.Equal(view.Agents, catalog) {
+	if !slices.Equal(view.Agents, advise.MatrixAgents()) {
 		t.Fatalf("agents %v", view.Agents)
 	}
 }
