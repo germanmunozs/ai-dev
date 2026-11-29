@@ -58,7 +58,7 @@ func TestHelpCommand(t *testing.T) {
 			t.Fatalf("%v: help reached a process boundary", args)
 		}
 	}
-	for _, group := range []string{"doctor", "agents", "agent", "workflow", "init", "git", "open", "watch", "version", "help"} {
+	for _, group := range []string{"doctor", "agents", "agent", "workflow", "init", "git", "open", "watch", "advise", "version", "help"} {
 		if !strings.Contains(want, "\n  "+group+" ") && !strings.Contains(want, "\n  "+group+"\n") {
 			t.Fatalf("help does not list the %q group:\n%s", group, want)
 		}
@@ -105,7 +105,7 @@ func TestHelpCommandsAreRouted(t *testing.T) {
 func TestTopLevelUsageNamesEveryGroup(t *testing.T) {
 	for _, args := range [][]string{nil, {"bogus"}, {"--bogus"}} {
 		code, stdout, stderr, _, _ := runTopLevel(t, args...)
-		if code != 2 || stdout != "" || stderr != "Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|version|help|completion> [options]\n" {
+		if code != 2 || stdout != "" || stderr != "Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|version|help|completion> [options]\n" {
 			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 		}
 	}
@@ -336,6 +336,43 @@ func TestOpenHelp(t *testing.T) {
 			!strings.HasPrefix(stdout, "ai-dev open: Open a project file at a line in Neovim\n\n"+openUsage+"\n") ||
 			!strings.Contains(stdout, "Changes: nothing in the project; opens the file in Neovim\n") {
 			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)
+		}
+	}
+}
+
+// ai-dev help advise and ai-dev advise --help print the same help, for the
+// group and each subcommand, and start nothing (F016-FR-026).
+func TestAdviseHelp(t *testing.T) {
+	for _, test := range []struct {
+		path  []string
+		usage string
+	}{
+		{[]string{"advise"}, adviseUsage},
+		{[]string{"advise", "capabilities"}, adviseCapabilitiesUsage},
+		{[]string{"advise", "plan"}, advisePlanUsage},
+		{[]string{"advise", "apply"}, adviseApplyUsage},
+	} {
+		code, want, stderr, executor, launcher := runTopLevel(t, append([]string{"help"}, test.path...)...)
+		if code != 0 || stderr != "" || !strings.HasPrefix(want, "ai-dev "+strings.Join(test.path, " ")+": ") || !strings.Contains(want, "\n"+test.usage+"\n") {
+			t.Fatalf("help %v: exit=%d stdout=%q stderr=%q", test.path, code, want, stderr)
+		}
+		if executor.lookups != 0 || executor.runs != 0 || launcher.launches != 0 {
+			t.Fatalf("help %v reached a process boundary", test.path)
+		}
+		for _, flag := range []string{"--help", "-h"} {
+			code, stdout, stderr, executor, launcher := runTopLevel(t, append(slices.Clone(test.path), flag)...)
+			if code != 0 || stderr != "" || stdout != want {
+				t.Fatalf("%v %s: exit=%d stdout=%q stderr=%q", test.path, flag, code, stdout, stderr)
+			}
+			if executor.lookups != 0 || executor.runs != 0 || launcher.launches != 0 {
+				t.Fatalf("%v %s reached a process boundary", test.path, flag)
+			}
+		}
+	}
+	_, group, _, _, _ := runTopLevel(t, "help", "advise")
+	for _, sub := range []string{"advise capabilities", "advise plan", "advise apply"} {
+		if !strings.Contains(group, "\n  "+sub+" ") {
+			t.Errorf("help advise does not list %q:\n%s", sub, group)
 		}
 	}
 }

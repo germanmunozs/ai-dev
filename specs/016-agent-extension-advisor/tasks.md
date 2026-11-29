@@ -317,12 +317,19 @@ Notes for review:
 
 ## Phase 8: Help, completion and usage (A2, A3)
 
-- [ ] T043 [P] Tests first, in `internal/app/catalog_test.go`, `help_test.go` and `completion_test.go` (F016-FR-026):
+- [X] T043 [P] Tests first, in `internal/app/catalog_test.go`, `help_test.go` and `completion_test.go` (F016-FR-026):
   - the catalog has `advise`, `advise capabilities`, `advise plan` and `advise apply` with their options;
   - `--agent` and `--ask` complete the catalog identifiers; `--kind` completes the five kinds; `--format` completes `text` and `json`; `--select`, `--output`, `--plan` and `--confirm-plan` complete nothing;
   - `ai-dev help advise` and `ai-dev advise --help` print the help.
-- [ ] T044 Add the four catalog entries, their help and completion in `internal/app/catalog.go`, `help.go` and `completion.go`.
-- [ ] T045 Change the top-level usage line to `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|version|help|completion> [options]` and add `advise` after `watch` in the general help, in `internal/app/app.go` and `help.go`. Update exactly the expectations T001 listed, and no other.
+- [X] T044 Add the four catalog entries, their help and completion in `internal/app/catalog.go`, `help.go` and `completion.go`.
+- [X] T045 Change the top-level usage line to `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|version|help|completion> [options]` and add `advise` after `watch` in the general help, in `internal/app/app.go` and `help.go`. Update exactly the expectations T001 listed, and no other.
+
+**Result (2026-11-28):** `gofmt -l .` empty; `go vet ./...`, `GOOS=linux go vet ./...` and `GOOS=windows go vet ./internal/app/` ok; `go test ./...` exit 0, every package ok; `-race` ok for the `app` catalog, help, completion and advise tests; builds for linux, windows, freebsd and `CGO_ENABLED=0`; `go.mod` and `go.sum` unchanged.
+
+Notes for review:
+- Completion comes from the catalog alone, so `completion.go` needed no change: the four entries give `--agent` and `--ask` the catalog identifiers, `--kind` the five kinds (from `advise.Kinds`), `--format` text and json, and `--select`, `--output`, `--plan` and `--confirm-plan` free text that offers nothing. `ai-dev help advise …` and `ai-dev advise … --help` come from the same catalog lookup, so they print the same help and start nothing.
+- `advise apply`'s help states its own exit codes, since an interrupted apply exits 2 (contracts/advise.md).
+- Pinned expectations changed: exactly the eleven locations T001 listed, plus the catalog's group list in the same test as `catalog_test.go:50` (`TestCatalogCoversRoutedPaths`), which gains `advise` because `advise` now has subcommands. T001's grep did not match that line, as it names no `watch`.
 
 ## Phase 9: End-to-end and polish
 

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/germanmunozs/ai-dev/internal/advise"
 	"github.com/germanmunozs/ai-dev/internal/agent"
 	"github.com/germanmunozs/ai-dev/internal/projectconfig"
 )
@@ -66,7 +67,25 @@ var (
 	roleValues      = roleNames()
 	roleAgentValues = roleAgentPairs()
 	shellValues     = []string{"bash", "zsh"}
+	// The extension kinds come from the advisor (F016-FR-001, FR-026).
+	kindValues = adviseKindValues()
 )
+
+func adviseKindValues() []string {
+	var values []string
+	for _, k := range advise.Kinds {
+		values = append(values, string(k))
+	}
+	return values
+}
+
+func kindOption() optionSpec {
+	return optionSpec{name: "kind", value: "KIND", values: kindValues, description: "Only this extension kind"}
+}
+
+func adviseAgentOption() optionSpec {
+	return optionSpec{name: "agent", value: "ID", values: agentValues, description: "Only this catalog agent, whatever the project configuration"}
+}
 
 func catalogAgentValues() []string {
 	var values []string
@@ -254,6 +273,32 @@ var catalog = []commandSpec{
 			boolOption("once", "Emit the snapshot only, then exit"),
 		},
 		changes: "nothing; reads the project and reports its changes", exitCodes: exitCodesDomain},
+	{path: []string{"advise"}, description: "Recommend agent extensions for this project, read-only", usage: adviseUsage,
+		options: []optionSpec{
+			formatOption(),
+			kindOption(),
+			adviseAgentOption(),
+			{name: "ask", value: "ID", values: agentValues, description: "Then ask this agent for further ideas (text format only)"},
+		},
+		changes: "nothing; --ask runs the agent, which may change whatever it does under its own sandbox", exitCodes: exitCodesDomain},
+	{path: []string{"advise", "capabilities"}, description: "Show which extension kinds each agent supports, and where", usage: adviseCapabilitiesUsage,
+		options: []optionSpec{formatOption(), adviseAgentOption(), kindOption()},
+		changes: changesNothing, exitCodes: exitCodesDomain},
+	{path: []string{"advise", "plan"}, description: "Write a plan of the chosen extensions, outside the project", usage: advisePlanUsage,
+		options: []optionSpec{
+			{name: "select", value: "ID", repeatable: true, description: "A recommendation, as RULE/AGENT"},
+			textOption("output", "FILE", "Where to write the plan; must be outside the project"),
+			formatOption(),
+		},
+		changes: changesPlanFile, exitCodes: exitCodesDomain},
+	{path: []string{"advise", "apply"}, description: "Write a confirmed extension plan into the project", usage: adviseApplyUsage,
+		options: []optionSpec{
+			textOption("plan", "FILE", "The plan file"),
+			textOption("confirm-plan", "sha256:DIGEST", "The plan digest, as printed by advise plan"),
+			formatOption(),
+		},
+		changes:   "the plan's files in the project, only after the plan digest is confirmed; nothing is staged",
+		exitCodes: "0 applied, already applied or completed, 1 refused, 2 usage failure or an interrupted apply."},
 	{path: []string{"version"}, description: "Print which build of ai-dev is running", usage: versionUsage,
 		options: []optionSpec{formatOption()}, changes: changesNothing, exitCodes: exitCodesPlain},
 	{path: []string{"help"}, description: "Print this help, or one command's help", usage: helpUsage,
