@@ -42,7 +42,7 @@
   - **Real toolchains:** SC-002 is the owner's manual verification, quickstart step 6, recorded in the tasks (spec Clarifications 2026-11-30).
 - **Target platforms:** macOS and Linux. Elsewhere `new apply` and the assistant's apply refuse with `platform_unsupported`; `new options` and `new plan` work.
 - **Project type:** CLI.
-- **Performance:** no target in the spec. Each generator step has a 10-minute limit (R-08); planning reads nothing from disk except the target check.
+- **Performance:** no target in the spec. Each generator step has a 10-minute limit (R-08); planning reads only the target check, looks up each generator on `PATH`, and runs the language's read-only version command for the `language_version_missing` notice (contracts/new.md).
 - **Constraints:**
   - Existing commands, outputs and cockpit behaviour are unchanged except A1–A3.
   - No real generator or coding agent runs in tests, and tests need no network (SC-007).
@@ -76,7 +76,7 @@ Post-design re-check: PASS. Changes to existing code:
   - `agents.go`: the synthetic tree and the call into 016 (R-07).
   - `plan.go`: `BuildPlan(choices) (Plan, *Refusal)`, the canonical encoding and digest, `ParsePlan(bytes)`, `Reproduces(plan) bool`, and the text renderer.
   - `options.go`: the `ai-dev.new-options/v1` document.
-- **`internal/stackapply`** (new; the only writer): `Apply(ctx, plan, launcher) Result`, with the target checks, staging, the steps through `system.Launcher` with `Spec.Env` and a per-step time limit, the verification walk, the harness writes in an `os.Root`, the rename and cleanup (R-08). `apply_posix.go` / `apply_other.go` as in `adviseapply`.
+- **`internal/stackapply`** (new; the only writer): `CheckTarget`, `MissingProgram` and `LanguageNotice` (read-only, used when planning); `Apply(ctx, plan, launcher) Result`, with the target checks, staging, the steps through `system.Launcher` with `Spec.Env` and a per-step time limit, the verification walk, the harness writes in an `os.Root`, the rename and cleanup (R-08). `apply_posix.go` / `apply_other.go` as in `adviseapply`.
 - **`internal/system`:** `Spec.Env`; `OSLauncher` sets `cmd.Env` from the parent's environment with those entries added or replaced.
 - **`internal/app/new.go`** (new): `RunNew(ctx, args, deps)`: options, the assistant (R-11), `planoutput.Write` with the prohibited areas of R-09, `stackapply.Apply`, rendering and exit codes, and the offers of `init` and `setup` through the launcher.
 - **`internal/app/{app,catalog,help,completion}.go`:** route `new`; the four catalog entries with completion from the stack catalog (R-12); `new` in the usage line and the general help after `advise`.

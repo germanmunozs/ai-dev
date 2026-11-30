@@ -7,7 +7,7 @@ Validation scenarios for the owner. Steps 1 to 5 use fake generators only, so th
 ## Prerequisites
 
 - macOS or Linux; Go 1.27.4; this branch built with `go build -o /tmp/ai-dev-017 ./cmd/ai-dev`.
-- A fake tools directory, `/tmp/new-fakes`, with executables named `spring`, `gradle`, `mvn`, `go`, `uv`, `uvx`, `npm` and `specify`. Each appends its arguments to `/tmp/new-fakes/calls.log` and writes a small fixed tree into its current directory. The tasks provide these fakes as test fixtures; copy them from `internal/stackapply/testdata/fakes/`.
+- A fake tools directory, `/tmp/new-fakes`, with executables named `spring`, `gradle`, `mvn`, `go`, `uv`, `uvx`, `npm`, `specify`, `java` and `node`. Each appends its arguments to `/tmp/new-fakes/calls.log` and writes a small fixed tree into its current directory. The tasks provide these fakes as test fixtures; copy them from `internal/stackapply/testdata/fakes/`.
 - A shell with `PATH=/tmp/new-fakes:/usr/bin:/bin` for steps 1 to 5.
 
 ## 1. The catalog (US3, F017-FR-018)

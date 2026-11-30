@@ -20,7 +20,7 @@ All entities live in memory in `internal/stack`, except the Project Plan, which 
 | `id` | identifier | |
 | `versions[]` | string | ascending; `default` is one of them |
 | `frameworks[]` | Framework | the first is `none` |
-| `version_command` | argument vector | read-only, for the `language_version_missing` notice: `java -version`, `go version`, `uv python find {version}`, `node --version` |
+| `version_command` | argument vector per OS | read-only, for the `language_version_missing` notice. Java and Kotlin: `/usr/libexec/java_home -v {version}` on macOS (never `/usr/bin/java`, a stub that can open an install dialog), `java -version` on Linux; Go: `go version`; Python: `uv python find {version}`; TypeScript and JavaScript: `node --version` |
 | `source`, `version_verified`, `verified_on` | string, string, date | F017-FR-001 |
 
 ### Framework
@@ -46,6 +46,7 @@ All entities live in memory in `internal/stack`, except the Project Plan, which 
 | `third_party_code` | bool | downloads and runs code at run time |
 | `auto_accept` | string or empty | only the package manager's download prompt (F017-FR-022) |
 | `pins` | list | what the invocation pins (versions) |
+| `generator_pinned` | bool | the generator itself is pinned (`create-vite@9.4.0`, `django==6.1.3` through `uvx`, Maven's plugin and archetype); `false` gives the plan warning `generator_unpinned` |
 | `unavoidable` | list of `vcs_init`, `installs_dependencies`, `prompts` | empty for every admitted generator in R-03 |
 
 ### Compatibility Rule

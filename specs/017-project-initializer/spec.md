@@ -127,7 +127,7 @@ After the project is created, the assistant offers the next existing steps: init
 - The target's parent does not exist, or is on a different filesystem from where the staging folder can be made: refused before any generator runs.
 - The platform is neither macOS nor Linux: `new apply` and the assistant's apply are refused with `platform_unsupported`; `new options` and `new plan` still work.
 - No network: generators that need it fail and are reported as in the failure case; the catalog marks which generators need the network.
-- The chosen language version is not installed locally: the plan warns that the project's own commands will need it; it does not block creation, because the generator may not need it.
+- The chosen language version is not installed locally: ai-dev warns, when the plan is shown, that the project's own commands will need it; it does not block creation, because the generator may not need it.
 
 ## Requirements *(mandatory)*
 
