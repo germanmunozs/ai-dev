@@ -13,6 +13,10 @@ type Spec struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
+	// Env holds NAME=value entries added to, or replacing, the parent's
+	// environment. When empty, the process inherits the parent's
+	// environment unchanged.
+	Env []string
 }
 
 // ExitStatus distinguishes a normal process exit from signal termination.

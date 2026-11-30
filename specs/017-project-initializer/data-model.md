@@ -42,6 +42,8 @@ All entities live in memory in `internal/stack`, except the Project Plan, which 
 | `install_reference` | URL | shown when the program is missing |
 | `steps[]` | argument vector with placeholders | fixed words plus `{name}`, `{group}`, `{artifact}`, `{package}`, `{module}`, `{version}`, `{framework_version}`, `{dir}`, `{deps}` (R-03) |
 | `env[]` | `NAME=value` | fixed (R-05) |
+| `workdir` (per step) | `staging` \| `project` | `staging` for steps that create the project directory (`spring init --extract`, create-vite, Maven's archetype); `project` otherwise |
+| `project_dir` | string | the directory the steps produce in staging: `project`, or `{artifact}` for Maven |
 | `network` | bool | |
 | `third_party_code` | bool | downloads and runs code at run time |
 | `auto_accept` | string or empty | only the package manager's download prompt (F017-FR-022) |

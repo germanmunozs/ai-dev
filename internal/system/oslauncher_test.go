@@ -230,3 +230,54 @@ func requirePOSIXShell(t *testing.T) {
 		t.Skip("POSIX shell fixture")
 	}
 }
+
+// F017-FR-007: Env adds or replaces entries in the parent's environment;
+// its zero value keeps the parent's environment exactly.
+func TestOSLauncherEnv(t *testing.T) {
+	requirePOSIXShell(t)
+	t.Setenv("AI_DEV_T_INHERITED", "parent")
+	t.Setenv("AI_DEV_T_REPLACED", "parent")
+
+	run := func(env []string) []string {
+		t.Helper()
+		var stdout bytes.Buffer
+		handle, err := (OSLauncher{}).Launch(context.Background(), Spec{Name: "/usr/bin/env", Env: env, Stdout: &stdout})
+		if err != nil {
+			t.Fatalf("Launch() error = %v", err)
+		}
+		if status, err := handle.Wait(); err != nil || status.ExitCode != 0 {
+			t.Fatalf("Wait() = %#v, %v", status, err)
+		}
+		return strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
+	}
+	count := func(lines []string, prefix string) (n int, last string) {
+		for _, line := range lines {
+			if strings.HasPrefix(line, prefix) {
+				n, last = n+1, line
+			}
+		}
+		return n, last
+	}
+
+	got := run([]string{"AI_DEV_T=1", "AI_DEV_T_REPLACED=child"})
+	if n, line := count(got, "AI_DEV_T="); n != 1 || line != "AI_DEV_T=1" {
+		t.Errorf("added entry: %d, %q", n, line)
+	}
+	if n, line := count(got, "AI_DEV_T_REPLACED="); n != 1 || line != "AI_DEV_T_REPLACED=child" {
+		t.Errorf("replaced entry: %d, %q", n, line)
+	}
+	if n, line := count(got, "AI_DEV_T_INHERITED="); n != 1 || line != "AI_DEV_T_INHERITED=parent" {
+		t.Errorf("inherited entry: %d, %q", n, line)
+	}
+
+	got = run(nil)
+	if n, line := count(got, "PATH="); n != 1 || line != "PATH="+os.Getenv("PATH") {
+		t.Errorf("zero Env PATH: %d, %q", n, line)
+	}
+	if n, _ := count(got, "AI_DEV_T="); n != 0 {
+		t.Errorf("zero Env added AI_DEV_T")
+	}
+	if n, line := count(got, "AI_DEV_T_REPLACED="); n != 1 || line != "AI_DEV_T_REPLACED=parent" {
+		t.Errorf("zero Env: %d, %q", n, line)
+	}
+}

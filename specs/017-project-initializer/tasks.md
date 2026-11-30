@@ -49,7 +49,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm the baseline on `feature/017-project-initializer`: run `gofmt -l .`, `go vet ./...`, `GOOS=linux go vet ./...` and `go test ./...`, and record the result here.
+- [X] T001 Confirm the baseline on `feature/017-project-initializer`: run `gofmt -l .`, `go vet ./...`, `GOOS=linux go vet ./...` and `go test ./...`, and record the result here.
   - List every test that pins the top-level usage line, the general help's command list or the completion command list, with `git grep -n -E 'advise\|version|"advise", "version"' -- '*_test.go'`. At planning time these were:
     - `cmd/ai-dev/workflowguide_test.go:180`
     - `internal/app/completion_test.go:75,84`
@@ -60,23 +60,25 @@
   - Also list `internal/app/catalog_test.go:51,63` (`TestCatalogCoversRoutedPaths`): the command list, which gains `new`, `new options`, `new plan` and `new apply`, and the group list, which gains `new` because `new` has subcommands.
   - Record both lists here. Only these expectations may change (A1–A3, SC-008).
 
+  **Result (2026-11-30):** `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `go test ./...` exit 0, every package ok. The pinned usage and command-list expectations are exactly the ten locations listed above, plus `internal/app/catalog_test.go:51,63`. The checklist `checklists/requirements.md` is 16 of 16.
+
 ## Phase 2: Foundational (blocks every story)
 
 **The process environment (R-05)**
 
-- [ ] T002 [P] Tests in `internal/system/oslauncher_test.go`, before T003 (F017-FR-007):
+- [X] T002 [P] Tests in `internal/system/oslauncher_test.go`, before T003 (F017-FR-007):
   - a `Spec` with `Env: []string{"AI_DEV_T=1"}` gives the child the parent's environment plus `AI_DEV_T=1`;
   - an entry whose name the parent already has replaces it, and the child sees exactly one entry of that name;
   - the zero value of `Env` keeps the parent's environment exactly, as today.
-- [ ] T003 Add `Env []string` to `system.Spec` in `internal/system/launcher.go`, and in `internal/system/oslauncher.go` set `cmd.Env` only when `Env` is not empty: `os.Environ()` with each `NAME=value` entry added or replacing the entry of the same name. Every existing caller is unchanged.
+- [X] T003 Add `Env []string` to `system.Spec` in `internal/system/launcher.go`, and in `internal/system/oslauncher.go` set `cmd.Env` only when `Env` is not empty: `os.Environ()` with each `NAME=value` entry added or replacing the entry of the same name. Every existing caller is unchanged.
 
 **The shared template deny list (SC-005)**
 
-- [ ] T004 [P] Move the forbidden strings and the two regular expressions of `TestTemplatesNeverRelax` (`internal/advise/templates_test.go`) into `internal/testutil/templatecheck/templatecheck.go`, unchanged in content, exporting `CheckNeverRelaxes(t *testing.T, texts map[string]string)`. `TestTemplatesNeverRelax` calls it with the same texts and its own `len(texts) < 60` guard; `go test ./internal/advise/ ./internal/testutil/...` passes with the same result.
+- [X] T004 [P] Move the forbidden strings and the two regular expressions of `TestTemplatesNeverRelax` (`internal/advise/templates_test.go`) into `internal/testutil/templatecheck/templatecheck.go`, unchanged in content, exporting `CheckNeverRelaxes(t *testing.T, texts map[string]string)`. `TestTemplatesNeverRelax` calls it with the same texts and its own `len(texts) < 60` guard; `go test ./internal/advise/ ./internal/testutil/...` passes with the same result.
 
 **The stack catalog (R-02, R-03, R-05)**
 
-- [ ] T005 [P] Tests `internal/stack/catalog_test.go`, before T006 and T007 (F017-FR-001, FR-002, FR-003, FR-004, FR-022):
+- [X] T005 [P] Tests `internal/stack/catalog_test.go`, before T006 and T007 (F017-FR-001, FR-002, FR-003, FR-004, FR-022):
   - `version` is `stack-catalog/1`; the languages are exactly, in order, `java`, `kotlin`, `go`, `python`, `typescript`, `javascript`, each with its versions ascending and its default among them (R-02: Java and Kotlin 21, **25**; Go 1.26, **1.27**; Python 3.14, **3.15**; TypeScript and JavaScript 22, **24**, 26);
   - every language's first framework is `none`; frameworks are exactly those of R-02 (Spring Boot 4.2.0 for Java and Kotlin, Django 6.1.3 for Python, React for TypeScript and JavaScript with create-vite 9.4.0); no `fastapi`;
   - every language, framework and generator entry has a non-empty `source`, `version_verified` and a `verified_on` date in `YYYY-MM-DD` (F017-FR-001);
@@ -89,26 +91,40 @@
   - every step whose program is downloaded at run time (`npm exec`, `uvx`, Maven's plugin and archetype) names an exact version (`create-vite@9.4.0`, `django==6.1.3`, `maven-archetype-plugin:3.4.1`, `archetypeVersion=1.5`) (F017-FR-022);
   - the create-vite templates are exactly `vanilla`, `vanilla-ts`, `react`, `react-ts` (R-03 note);
   - the Gradle and Maven entries carry `network: true` (owner decision 10).
-- [ ] T006 [P] Tests `internal/stack/rules_test.go`, before T007 (F017-FR-003, US3 scenario 1): each rule of R-02 accepted and refused, the refusal naming exactly its identifier: `spring-boot-java`, `kotlin-gradle-only` (Kotlin with Maven), `django-python`, `vite-node`, `framework-build` (for example Django with npm). An unknown language, version, framework, framework version or build tool is a usage refusal, distinct from a rule refusal. `Compatible(partial choices)` lists, for each next step, only the options that some complete combination accepts (US1 scenario 1).
-- [ ] T007 Implement `internal/stack/catalog.go`: the types of data-model.md ("Stack Catalog", "Language", "Framework", "Generator Entry", "Compatibility Rule"), the catalog as Go data with R-02's and R-03's sources, versions and dates, the rules, and `Compatible`. Generator argument vectors are fixed words plus the placeholders `{name}`, `{group}`, `{artifact}`, `{package}`, `{module}`, `{version}`, `{framework_version}`, `{dir}`, `{deps}` only.
+- [X] T006 [P] Tests `internal/stack/rules_test.go`, before T007 (F017-FR-003, US3 scenario 1): each rule of R-02 accepted and refused, the refusal naming exactly its identifier: `spring-boot-java`, `kotlin-gradle-only` (Kotlin with Maven), `django-python`, `vite-node`, `framework-build` (for example Django with npm). An unknown language, version, framework, framework version or build tool is a usage refusal, distinct from a rule refusal. `Compatible(partial choices)` lists, for each next step, only the options that some complete combination accepts (US1 scenario 1).
+- [X] T007 Implement `internal/stack/catalog.go`: the types of data-model.md ("Stack Catalog", "Language", "Framework", "Generator Entry", "Compatibility Rule"), the catalog as Go data with R-02's and R-03's sources, versions and dates, the rules, and `Compatible`. Generator argument vectors are fixed words plus the placeholders `{name}`, `{group}`, `{artifact}`, `{package}`, `{module}`, `{version}`, `{framework_version}`, `{dir}`, `{deps}` only.
 
 **Metadata (R-04)**
 
-- [ ] T008 [P] Tests `internal/stack/metadata_test.go`, before T009 (F017-FR-005, SC-003):
+- [X] T008 [P] Tests `internal/stack/metadata_test.go`, before T009 (F017-FR-005, SC-003):
   - each pattern of R-04 accepts its valid examples and refuses, for every field: a leading `-` (`-rf`, `--help`), a space, `'`, `"`, `=`, `\`, `$`, `$(id)`, `` ` ``, `..`, `/` (except in `module`), a NUL, a newline and other control characters, a non-ASCII letter, an empty value and an over-long value (`module` over 200 bytes);
   - defaults: `name` is the target's base name when it matches `^[a-z][a-z0-9-]{0,62}$`, otherwise a usage refusal asking for `--name`; a JVM `package` defaults to `{group}.{artifact with - removed}`; `artifact` defaults to `name`; Go's `module` defaults to `name`; `group` has the default `com.example`;
   - a field the chosen stack does not use is refused (contract: "one the stack does not use is a usage error").
-- [ ] T009 Implement `internal/stack/metadata.go`.
+- [X] T009 Implement `internal/stack/metadata.go`.
 
 **Boundaries (R-13, SC-006)**
 
-- [ ] T010 [P] Structural tests `internal/stack/deps_test.go`: `go list -deps ./internal/stack` contains no `os/exec`, `internal/system`, `internal/gitmanager`, `internal/gitprocess`, `internal/gitstore`, `internal/configstore`, `internal/gatestore`, `internal/workflow`; its non-standard imports are only `internal/advise` and what `internal/advise` imports; and `sourcecheck.CheckPackageWritesNothing(t, ".")` passes.
+- [X] T010 [P] Structural tests `internal/stack/deps_test.go`: `go list -deps ./internal/stack` contains no `os/exec`, `internal/system`, `internal/gitmanager`, `internal/gitprocess`, `internal/gitstore`, `internal/configstore`, `internal/gatestore`, `internal/workflow`; its non-standard imports are only `internal/advise` and what `internal/advise` imports; and `sourcecheck.CheckPackageWritesNothing(t, ".")` passes.
 
 **Fake generators (SC-007)**
 
-- [ ] T011 [P] Create `internal/stackapply/testdata/fakes/` with POSIX `sh` scripts named `spring`, `gradle`, `mvn`, `go`, `uv`, `uvx`, `npm`, `specify`, `java` and `node` (the last two only answer their version command, for quickstart runs on Linux; the unit tests of the notice use a recording launcher). Each appends one line `<program> <args joined with NUL-safe quoting>` and one line with the values of `NO_COLOR`, `UV_PYTHON_DOWNLOADS` and `npm_config_fund` to `$AI_DEV_FAKE_LOG`, then writes a small fixed tree into its working directory (or `{dir}`) matching the real generator's manifest (`build.gradle.kts`, `pom.xml`, `go.mod`, `pyproject.toml`, `package.json`, `manage.py`, `.specify/…`). Behaviour switches read from `$AI_DEV_FAKE_MODE` (`exit3`, `symlink`, `dotgit`, `fifo`, `big`, `sleep`, `prettierrc`, `constitution`, `escape`), so one fake set covers every refusal test. `specify` keeps an existing `.specify/memory/constitution.md` and otherwise writes a placeholder one, as the real one does (R-08). Add `internal/stackapply/fakes_test.go` with a helper `fakePATH(t) (dir, log string)` that copies the scripts with mode 0755 into `t.TempDir()`. Copy them for quickstart step 1 as its prerequisites say.
+- [X] T011 [P] Create `internal/stackapply/testdata/fakes/` with POSIX `sh` scripts named `spring`, `gradle`, `mvn`, `go`, `uv`, `uvx`, `npm`, `specify`, `java` and `node` (the last two only answer their version command, for quickstart runs on Linux; the unit tests of the notice use a recording launcher). Each appends one line `<program> <args joined with NUL-safe quoting>` and one line with the values of `NO_COLOR`, `UV_PYTHON_DOWNLOADS` and `npm_config_fund` to `$AI_DEV_FAKE_LOG`, then writes a small fixed tree into its working directory (or `{dir}`) matching the real generator's manifest (`build.gradle.kts`, `pom.xml`, `go.mod`, `pyproject.toml`, `package.json`, `manage.py`, `.specify/…`). Behaviour switches read from `$AI_DEV_FAKE_MODE` (`exit3`, `symlink`, `dotgit`, `fifo`, `big`, `sleep`, `prettierrc`, `constitution`, `escape`), so one fake set covers every refusal test. `specify` keeps an existing `.specify/memory/constitution.md` and otherwise writes a placeholder one, as the real one does (R-08). Add `internal/stackapply/fakes_test.go` with a helper `fakePATH(t) (dir, log string)` that copies the scripts with mode 0755 into `t.TempDir()`. Copy them for quickstart step 1 as its prerequisites say.
 
 **Checkpoint:** catalog, rules, metadata, environment and fakes ready.
+
+**Result of Phase 2 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...`, `GOOS=linux go vet ./...` and `GOOS=windows go vet` of `stack`, `advise` and `templatecheck` ok.
+- `go test -race ./...` exit 0, every package ok.
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- Each new test was seen failing (missing code) before its implementation; the fake tests run only the scripts of `testdata/fakes`.
+- Every source and installation URL of the catalog answered HTTP 200 on 2026-11-30 (`curl -I`, read-only).
+
+Notes for review:
+- **Where steps run.** Spring Boot (`--extract {dir}`), create-vite (`{dir}`) and Maven's archetype create the project directory themselves; the other steps run inside it. Each step template has `Workdir` (`staging` or `project`) and each generator `ProjectDir` (`project`, or `{artifact}` for Maven, whose archetype names the directory after the artifact). data-model.md records both. US1 (T022) moves `staging/<ProjectDir>` onto the target.
+- **Spec Kit placeholder.** The Spec Kit steps use `{agent}`, filled with the integration key (R-03's "`{first}`" and "`{key}`").
+- **Rule order.** `framework-build` is checked before `vite-node`, so Python with npm is refused as `framework-build`, not by a Node version rule that does not concern it.
+- **Not verified here:** whether `gradle init --test-framework junit-jupiter` is accepted for `kotlin-application` (R-03 gives it for both types); the owner's SC-002 run (T050) will show it.
+- `templatecheck.Violations` returns the reasons, and `CheckNeverRelaxes` reports them; `TestTemplatesNeverRelax` keeps its guard of at least 60 texts.
 
 ## Phase 3: User Story 1 — Create a new project by choosing its stack step by step (Priority: P1) 🎯 MVP
 
