@@ -50,7 +50,7 @@
 
 ### User Story 1 - Create a new project by choosing its stack step by step (Priority: P1)
 
-A developer runs `ai-dev new` and the assistant asks for the target folder, or takes `--project-dir`. It then asks, in order, for the language (for example Java, Kotlin, Go, Python, TypeScript or JavaScript), the language version, the framework and its version (for example Spring Boot for Java, FastAPI for Python, React with Vite for TypeScript, or none), the build tool, the project metadata and any initial dependencies. Each step offers only the options compatible with the previous choices. It then shows the plan: the exact generator command, every harness file, and the plan's digest. After the developer confirms, the project is created.
+A developer runs `ai-dev new` and the assistant asks for the target folder, or takes `--project-dir`. It then asks, in order, for the language (for example Java, Kotlin, Go, Python, TypeScript or JavaScript), the language version, the framework and its version (for example Spring Boot for Java, Django for Python, React with Vite for TypeScript, or none), the build tool, the project metadata and any initial dependencies. Each step offers only the options compatible with the previous choices. It then shows the plan: the exact generator command, every harness file, and the plan's digest. After the developer confirms, the project is created.
 
 **Why this priority**: This is the capability the owner asked for. A project skeleton chosen step by step is valuable on its own, even without the harness.
 

@@ -7,16 +7,20 @@
 ```text
 ai-dev new [--project-dir PATH]
 ai-dev new options [--format text|json]
-ai-dev new plan --project-dir PATH --lang LANG --version V [--framework F] [--framework-version FV] --build B
+ai-dev new plan [--project-dir PATH] --lang LANG --version V [--framework F] [--framework-version FV] --build B
                 [--name N] [--group G] [--artifact A] [--package P] [--module M] [--dependency D]...
                 [--harness COMPONENT]... [--agent ID]... --output FILE [--format text|json]
 ai-dev new apply --plan FILE --confirm-plan sha256:DIGEST [--format text|json]
 ```
 
 - **`ai-dev new`:** the assistant (F017-FR-017). It needs a terminal on stdin and stdout; otherwise exit 2. Its text is in R-11 of the research.
+- **`--project-dir`:** default `.`, as in `ai-dev init` (008) (F017-FR-016). The assistant asks for it when it is not given.
 - **`--framework`:** default `none`. **`--framework-version`:** required when the framework has versions.
 - **`--harness`:** `tests-lint-format`, `ci-commands`, `agent-harness`, `speckit-constitution`; repeatable; none by default.
 - **`--agent`:** catalog identifiers; repeatable. Default, when `agent-harness` or `speckit-constitution` is chosen: the 003 built-in assignment's agents, `claude-code` and `codex-cli`.
+- **`--dependency`:** from the closed Spring Boot list; repeatable.
+- **CI hosting:** `ci-commands` targets GitHub Actions only in this version (F017-FR-011 "at least GitHub Actions"); there is no hosting option.
+- **Language notice:** `new plan` and the assistant run the language's read-only version command from the catalog (`java -version`, `go version`, `uv python find VERSION`, `node --version`). When it is missing, fails or reports another major version, they show the notice `language_version_missing` (spec Edge Cases). It never blocks, and it is outside the plan and its digest, so the same plan applies on any machine.
 - **Metadata:** each is validated against R-04; a missing one takes its default; one the stack does not use is a usage error.
 - **`--output`:** under the rules of `ai-dev init plan --output` (008), through `planoutput`; never inside the target.
 - **`--confirm-plan`:** `sha256:` and 64 lower-case hexadecimal digits.
@@ -35,6 +39,8 @@ ai-dev new apply --plan FILE --confirm-plan sha256:DIGEST [--format text|json]
 | any | usage error; the assistant without a terminal; the assistant cancelled (`cancelled`, nothing written) | 2 |
 
 For every outcome other than `created`, nothing reaches the target and no staging directory remains (SC-004).
+
+Exit 2 also covers the plan-output refusals, `internal_failure` and `cancelled`, beyond F017-FR-020's usage and no-terminal cases. This follows `ai-dev init plan` (008) and `advise plan`/`advise apply` (016).
 
 ## `ai-dev.new-options/v1`
 
@@ -78,9 +84,10 @@ Canonical: fixed member order as above, compact, one final newline. It contains 
 ```json
 {"schema_version":"ai-dev.new-result/v1","outcome":"created","plan_digest":"sha256:…","output":null,
  "target":"/Users/ana/dev/shop","steps":[{"program":"npm","exit_code":0},{"program":"npm","exit_code":0}],
- "reason":null,"subject":null}
+ "reason":null,"subject":null,"notices":[]}
 ```
 
+- **`notices`:** sorted; only `language_version_missing` in this version; never part of the plan.
 - **`steps`:** the steps that ran, with their exit codes; empty for refusals before any step.
 - **`reason` and `subject`:** for a refusal or failure, its detail code and the rule, path or program it concerns; otherwise `null`. Generator output is passed through to the terminal in text format and never parsed; in JSON format it goes to standard error.
 

@@ -20,6 +20,7 @@ All entities live in memory in `internal/stack`, except the Project Plan, which 
 | `id` | identifier | |
 | `versions[]` | string | ascending; `default` is one of them |
 | `frameworks[]` | Framework | the first is `none` |
+| `version_command` | argument vector | read-only, for the `language_version_missing` notice: `java -version`, `go version`, `uv python find {version}`, `node --version` |
 | `source`, `version_verified`, `verified_on` | string, string, date | F017-FR-001 |
 
 ### Framework
@@ -64,7 +65,7 @@ All entities live in memory in `internal/stack`, except the Project Plan, which 
 | `name`, `group`, `artifact`, `package`, `module` | strings | the patterns of R-04; only those the stack uses |
 | `dependencies[]` | catalog ids | sorted, unique; Spring Boot only |
 | `components[]` | component ids | sorted, unique |
-| `agents[]` | catalog agent ids | catalog order, unique; required when `agent-harness` or `speckit-constitution` is chosen |
+| `agents[]` | catalog agent ids | catalog order, unique; when `agent-harness` or `speckit-constitution` is chosen, at least one, by default the 003 built-in assignment's agents (`claude-code`, `codex-cli`); empty otherwise |
 
 ## Project Plan (`ai-dev.new-plan/v1`)
 
@@ -76,7 +77,9 @@ All entities live in memory in `internal/stack`, except the Project Plan, which 
 | `plan.choices` | Choices | |
 | `plan.steps[]` | Step | in run order |
 | `plan.harness[]` | Harness File | sorted by `path` |
-| `plan.warnings[]` | closed codes | `network`, `third_party_code`, `auto_accept`, `generator_unpinned`, `language_version_missing`, `runs_with_your_permissions` |
+| `plan.warnings[]` | closed codes | `network`, `third_party_code`, `auto_accept`, `generator_unpinned`, `runs_with_your_permissions`; sorted |
+
+The `language_version_missing` notice depends on the machine, so it is not in the plan: it is shown with the plan and returned in the result's `notices` (contracts/new.md).
 
 ### Step
 
@@ -137,3 +140,4 @@ created ── steps run ──▶ generated ── verified ──▶ verified 
 | `target` | physical path or null | |
 | `steps[]` | `{program, exit_code}` | the steps run, in order |
 | `reason`, `subject` | string or null | a refusal's detail code and the path, rule or program it concerns |
+| `notices[]` | closed codes | `language_version_missing`; sorted |

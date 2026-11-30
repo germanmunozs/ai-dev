@@ -21,6 +21,22 @@
 9. `new apply` re-derives the plan and refuses with `plan_not_reproduced` otherwise.
 10. Gradle and Maven stacks carry the `network` warning.
 
+**After `/speckit-analyze`** (2026-11-30, "si, aplícalos directamente y haz el commit"):
+- **I1:** `--project-dir` defaults to `.` in `new plan` too.
+- **U1:** the language-version check is a notice outside the plan and its digest.
+- **A1:** T005 has closed lists of prompt-disabling and accepting options.
+- **C1:** `gradle init --use-defaults` and `mvn -B` are prompt-disabling options under F017-FR-004, not automatic acceptances (R-03).
+- **I2:** R-09 follows the contract's plan shape.
+- **I3:** `q` cancels and an empty line takes the default.
+- **U2:** no `.ai-dev-new-*` prohibited area.
+- **I4:** the contract notes its exit-2 cases follow 008 and 016.
+- **U3:** the CI hosting is GitHub Actions only.
+- **I5:** agents default to 003's assignment.
+- **G1:** T001 lists `catalog_test.go:51`.
+- **S1:** the assistant applies its plan in memory.
+- **T1:** the spec's example is Django.
+- **G2:** `--dependency` completes the closed list.
+
 **Story order**: US1's generator steps, plan and apply are the engine every other story uses, so US1 comes first and builds plans without harness files. US2 adds the harness to the same plan and apply. US3 exposes the engine without the assistant. US4 adds the offers. The MVP is US1 and US2 together (both P1).
 
 ## Phase 1: Setup
@@ -33,7 +49,7 @@
     - `internal/app/help_test.go:61,108`
     - `internal/app/workflowguide_test.go:197-198`
     - `internal/app/workflowstate_test.go:268`
-  - Also list the catalog's group list in `internal/app/catalog_test.go` (`TestCatalogCoversRoutedPaths`), which gains `new` because `new` has subcommands.
+  - Also list `internal/app/catalog_test.go:51,63` (`TestCatalogCoversRoutedPaths`): the command list, which gains `new`, `new options`, `new plan` and `new apply`, and the group list, which gains `new` because `new` has subcommands.
   - Record both lists here. Only these expectations may change (A1–A3, SC-008).
 
 ## Phase 2: Foundational (blocks every story)
@@ -59,7 +75,8 @@
   - every generator entry has a `program`, an `install_reference` starting with `https://`, at least one step, and `unavoidable` empty (R-03);
   - the closed dependency list is exactly `actuator`, `data-jpa`, `devtools`, `security`, `validation`, `web`, `webflux`, and only Spring Boot has one;
   - the fixed environment per step is exactly R-05's: `NO_COLOR=1` for all; `UV_PYTHON_DOWNLOADS=never`, `UV_NO_PROGRESS=1` for `uv` and `uvx`; `npm_config_update_notifier=false`, `npm_config_fund=false`, `npm_config_audit=false` for `npm`;
-  - exactly one step in the whole catalog has a non-empty `auto_accept`, the `npm exec --yes --package=create-vite@9.4.0` step, and no other step's argument vector contains `--yes`, `-y`, `--assume-yes` or `--non-interactive` with an acceptance meaning (F017-FR-022);
+  - exactly one step in the whole catalog has a non-empty `auto_accept`, the `npm exec --yes --package=create-vite@9.4.0` step; no step's argument vector contains any of the accepting options `--yes`, `-y`, `--assume-yes`, `--force`, `-f`, except that one `--yes` (F017-FR-022);
+  - the only prompt-disabling options in the catalog are exactly `--non-interactive` (`specify`), `--no-interactive` (`create-vite`), `-B` (`mvn`), `--use-defaults` and `--console=plain` (`gradle`), each only on its own program (F017-FR-004, R-03);
   - every step whose program is downloaded at run time (`npm exec`, `uvx`, Maven's plugin and archetype) names an exact version (`create-vite@9.4.0`, `django==6.1.3`, `maven-archetype-plugin:3.4.1`, `archetypeVersion=1.5`) (F017-FR-022);
   - the create-vite templates are exactly `vanilla`, `vanilla-ts`, `react`, `react-ts` (R-03 note);
   - the Gradle and Maven entries carry `network: true` (owner decision 10).
@@ -80,7 +97,7 @@
 
 **Fake generators (SC-007)**
 
-- [ ] T011 [P] Create `internal/stackapply/testdata/fakes/` with POSIX `sh` scripts named `spring`, `gradle`, `mvn`, `go`, `uv`, `uvx`, `npm` and `specify`. Each appends one line `<program> <args joined with NUL-safe quoting>` and one line with the values of `NO_COLOR`, `UV_PYTHON_DOWNLOADS` and `npm_config_fund` to `$AI_DEV_FAKE_LOG`, then writes a small fixed tree into its working directory (or `{dir}`) matching the real generator's manifest (`build.gradle.kts`, `pom.xml`, `go.mod`, `pyproject.toml`, `package.json`, `manage.py`, `.specify/…`). Behaviour switches read from `$AI_DEV_FAKE_MODE` (`exit3`, `symlink`, `dotgit`, `fifo`, `big`, `sleep`, `prettierrc`, `constitution`, `escape`), so one fake set covers every refusal test. `specify` keeps an existing `.specify/memory/constitution.md` and otherwise writes a placeholder one, as the real one does (R-08). Add `internal/stackapply/fakes_test.go` with a helper `fakePATH(t) (dir, log string)` that copies the scripts with mode 0755 into `t.TempDir()`. Copy them for quickstart step 1 as its prerequisites say.
+- [ ] T011 [P] Create `internal/stackapply/testdata/fakes/` with POSIX `sh` scripts named `spring`, `gradle`, `mvn`, `go`, `uv`, `uvx`, `npm`, `specify`, `java` and `node` (the last two only answer their version command). Each appends one line `<program> <args joined with NUL-safe quoting>` and one line with the values of `NO_COLOR`, `UV_PYTHON_DOWNLOADS` and `npm_config_fund` to `$AI_DEV_FAKE_LOG`, then writes a small fixed tree into its working directory (or `{dir}`) matching the real generator's manifest (`build.gradle.kts`, `pom.xml`, `go.mod`, `pyproject.toml`, `package.json`, `manage.py`, `.specify/…`). Behaviour switches read from `$AI_DEV_FAKE_MODE` (`exit3`, `symlink`, `dotgit`, `fifo`, `big`, `sleep`, `prettierrc`, `constitution`, `escape`), so one fake set covers every refusal test. `specify` keeps an existing `.specify/memory/constitution.md` and otherwise writes a placeholder one, as the real one does (R-08). Add `internal/stackapply/fakes_test.go` with a helper `fakePATH(t) (dir, log string)` that copies the scripts with mode 0755 into `t.TempDir()`. Copy them for quickstart step 1 as its prerequisites say.
 
 **Checkpoint:** catalog, rules, metadata, environment and fakes ready.
 
@@ -95,12 +112,12 @@
 - [ ] T012 [P] [US1] Tests `internal/stack/steps_test.go` (SC-003, F017-FR-005, FR-007, FR-022): for every catalog combination (language × version × framework × framework version × build tool), the filled steps equal, byte for byte, a golden table written from R-03's argument vectors, with `program`, `argv`, `env`, `network`, `third_party_code`, `auto_accept` and `kind` `generate`. In particular: Spring Boot uses `--type=gradle-project-kotlin` or `--type=maven-project`, `--language=java|kotlin` and `--dependencies=` with the chosen dependencies sorted and comma-joined (the option omitted when none); Go is `go mod init {module}` then `go mod edit -go={version}`; Django is the three steps `uv init --bare …`, `uvx --from django==6.1.3 django-admin startproject {package} .`, `uv add --frozen django==6.1.3`; create-vite's `{dir}` is `.`. Every metadata value is its own argument or follows a fixed `--option=`, so none can be read as an option.
 - [ ] T013 [P] [US1] Tests `internal/stack/plan_test.go` (F017-FR-015, R-09, data-model "Project Plan"):
   - `BuildPlan(choices)` for every combination twice gives identical canonical bytes; the encoding has the member order of contracts/new.md, is compact and ends with one newline; `plan_digest` is `sha256:` plus the SHA-256 of the canonical bytes of `plan`;
-  - `plan.warnings` is sorted and uses only `network`, `third_party_code`, `auto_accept`, `generator_unpinned`, `language_version_missing`, `runs_with_your_permissions`; `runs_with_your_permissions` is always present; `auto_accept` exactly for create-vite; `generator_unpinned` for `spring`, `gradle` and `specify` (R-03 note);
+  - `plan.warnings` is sorted and uses only `network`, `third_party_code`, `auto_accept`, `generator_unpinned`, `runs_with_your_permissions` (never `language_version_missing`, which is a notice outside the plan); `runs_with_your_permissions` is always present; `auto_accept` exactly for create-vite; `generator_unpinned` for `spring`, `gradle` and `specify` (R-03 note);
   - `choices.dependencies` and `choices.components` are "sorted, unique"; `choices.agents` is in "catalog order, unique";
   - `ParsePlan` returns `plan_modified` for any changed, added or removed byte (including a trailing space and a missing final newline), `plan_invalid` for another `schema_version` or `catalog_version`, a relative or unclean `target`, or a `plan_digest` that is not `sha256:` and 64 lower-case hexadecimal digits;
   - `Reproduces(plan)` is true for a built plan and false when any step, environment entry, warning or harness file differs, even with a recomputed digest (owner decision 9);
   - an incompatible combination returns the rule's refusal and no plan.
-- [ ] T014 [P] [US1] Tests `internal/stackapply/target_test.go` (R-08 step 1, US1 scenario 4, spec Edge Cases): `CheckTarget(path)` resolves to an absolute physical path; accepts an absent target and an empty directory; refuses a directory with any entry, including only `.git` (`target_not_empty`); refuses a missing parent or a parent that is a file (`target_parent_missing`); refuses a target that is a file or a symbolic link (`target_not_empty`). `MissingProgram(plan, lookPath)` returns the first step program that `lookPath` cannot find with its catalog `install_reference` (`generator_missing`, US1 scenario 5).
+- [ ] T014 [P] [US1] Tests `internal/stackapply/target_test.go` (R-08 step 1, US1 scenario 4, spec Edge Cases): `CheckTarget(path)` resolves to an absolute physical path; accepts an absent target and an empty directory; refuses a directory with any entry, including only `.git` (`target_not_empty`); refuses a missing parent or a parent that is a file (`target_parent_missing`); refuses a target that is a file or a symbolic link (`target_not_empty`). `MissingProgram(plan, lookPath)` returns the first step program that `lookPath` cannot find with its catalog `install_reference` (`generator_missing`, US1 scenario 5). `LanguageNotice(choices, launcher)` runs only the language's read-only version command of the catalog (`java -version`, `go version`, `uv python find {version}`, `node --version`) with the fakes, and returns `language_version_missing` when the program is missing, fails, or reports another major version; it never blocks (spec Edge Cases).
 - [ ] T015 [P] [US1] Tests `internal/stackapply/apply_test.go`, with the fakes of T011 and a recording of the parent before and after (SC-004, F017-FR-007, FR-008, FR-016, R-08):
   - success: the steps run in plan order, each with working directory `<staging>/project`, exactly the plan's `argv` and its `env` entries visible to the child; the target then holds exactly the fake tree; no `.ai-dev-new-*` entry remains in the parent; the result is `created` with each step's exit code;
   - both an absent target and an empty directory target succeed;
@@ -113,7 +130,8 @@
 - [ ] T018 [P] [US1] Tests `internal/app/new_wizard_test.go`, with scripted input lines and a fake launcher over the fakes of T011 (F017-FR-017, US1 scenarios 1–5):
   - after `kotlin`, the build step offers only `gradle`; after `java` `21`, the framework step offers `none` and `spring-boot`; Spring Boot asks the closed dependency list; Go asks no framework version and no dependencies; options are numbered and accept the number or the identifier; an unknown answer asks again;
   - the questions come in the order target (unless `--project-dir`), language, language version, framework, framework version, build tool, metadata with defaults, dependencies, harness components, agents;
-  - an empty line or `q` at each step cancels with `cancelled`, exit 2, and nothing is written; a typed digest that differs cancels the same way;
+  - `q` at each step cancels with `cancelled`, exit 2, and nothing is written; an empty line takes the step's default (metadata, agents) or asks again where there is none; a typed digest that differs cancels like `q`;
+  - a `language_version_missing` notice is shown with the plan and does not change its digest;
   - a non-empty target is refused before the language question, explaining it must be absent or empty;
   - a missing generator names the program and its installation reference and creates nothing;
   - the plan text shows the target, the choices, each step as a quoted command line with its warnings ("uses the network", "downloads and runs third-party code", "accepts the package manager's download prompt automatically"), every harness file and the digest, before "Type the plan digest to create the project:";
@@ -124,9 +142,9 @@
 
 - [ ] T020 [US1] Implement `internal/stack/steps.go`: fill the catalog's argument vectors from validated choices only, in the order `generate`, `edit_manifest`, `speckit`.
 - [ ] T021 [US1] Implement `internal/stack/plan.go`: `Choices`, `Step`, `HarnessFile`, `Plan` as in data-model.md; `BuildPlan(choices) (Plan, *Refusal)`; the canonical encoding and `Digest` (reuse `advise.Digest`); `ParsePlan(bytes)`; `Reproduces(plan)`. Harness files stay empty until US2.
-- [ ] T022 [US1] Implement `internal/stackapply/target.go` (`CheckTarget`, `MissingProgram`) and `internal/stackapply/apply.go`, `apply_posix.go`, `apply_other.go` (build tags as in `internal/adviseapply`): `Apply(ctx, plan, launcher, options) Result` with the re-check of the target, `os.MkdirTemp(parent, ".ai-dev-new-*")`, the steps through `system.Launcher` with `Spec.Env` and a 10-minute limit per step, the verification walk with `Lstat` in an `os.Root` (20,000 entries, 256 MiB, 64 MiB per file, no `.git`, no symbolic link, device, socket or FIFO), `os.Rename(staging/project, target)` mapping `ENOTEMPTY`/`EEXIST` to `target_not_empty`, and `os.RemoveAll` of the staging path only, on every path out. Options inject the limits, the timeout and the pre-rename hook for tests only.
+- [ ] T022 [US1] Implement `internal/stackapply/target.go` (`CheckTarget`, `MissingProgram`, `LanguageNotice`) and `internal/stackapply/apply.go`, `apply_posix.go`, `apply_other.go` (build tags as in `internal/adviseapply`): `Apply(ctx, plan, launcher, options) Result` with the re-check of the target, `os.MkdirTemp(parent, ".ai-dev-new-*")`, the steps through `system.Launcher` with `Spec.Env` and a 10-minute limit per step, the verification walk with `Lstat` in an `os.Root` (20,000 entries, 256 MiB, 64 MiB per file, no `.git`, no symbolic link, device, socket or FIFO), `os.Rename(staging/project, target)` mapping `ENOTEMPTY`/`EEXIST` to `target_not_empty`, and `os.RemoveAll` of the staging path only, on every path out. Options inject the limits, the timeout and the pre-rename hook for tests only.
 - [ ] T023 [US1] Implement `internal/app/new_render.go`: the plan text of contracts/new.md, quoting every developer or generator value with `report.ShellInertQuote`.
-- [ ] T024 [US1] Implement `internal/app/new_wizard.go` and the routing of `new` in `internal/app/app.go` (without changing the usage line, which is T044): the line-based assistant of R-11 on the pattern of `internal/app/setup_wizard.go`; it builds the plan with `stack.BuildPlan`, writes it to a private temporary file outside the target, shows it, asks for the whole digest, applies with `stackapply.Apply` and removes the temporary file.
+- [ ] T024 [US1] Implement `internal/app/new_wizard.go` and the routing of `new` in `internal/app/app.go` (without changing the usage line, which is T044): the line-based assistant of R-11 on the pattern of `internal/app/setup_wizard.go`; it builds the plan with `stack.BuildPlan`, shows it with any notice, asks for the whole digest and applies the same in-memory plan with `stackapply.Apply`; it writes no plan file.
 
 **Checkpoint:** US1 works with the fakes: quickstart steps 2.2 and 4 (without harness) pass.
 
@@ -184,9 +202,11 @@
 - [ ] T033 [P] [US3] Tests `internal/stack/options_test.go` (F017-FR-018, US3 scenario 3): `ai-dev.new-options/v1` lists every language, version, framework, framework version, build tool, dependency, rule, component and generator with `network`, `third_party_code`, `auto_accept` and `install_reference`; member order as in contracts/new.md; compact with one final newline; no time; deterministic.
 - [ ] T034 [P] [US3] Tests `internal/app/new_test.go` for `new options` and `new plan` (F017-FR-015, FR-020, contracts/new.md):
   - `new options` text and `--format json`, exit 0, `report_produced`;
-  - `new plan` usage errors, exit 2: a missing `--project-dir`, `--lang`, `--version`, `--build` or `--output`; an unknown option; a hostile metadata value (`--name -rf`, `--group 'a b'`); a metadata option the stack does not use; `--framework-version` missing where required; `--format` other than `text` or `json`;
+  - `--project-dir` defaults to `.` (F017-FR-016): with the working directory as an empty target and `--output` a sibling file, `plan_written` with that target; with `--output plan.json` (inside the target) `unsafe_output_path`;
+  - a `language_version_missing` notice appears in the text and in the result's `notices`, and the plan file and digest are the same with and without it;
+  - `new plan` usage errors, exit 2: a missing `--lang`, `--version`, `--build` or `--output`; an unknown option; a hostile metadata value (`--name -rf`, `--group 'a b'`); a metadata option the stack does not use; `--framework-version` missing where required; `--format` other than `text` or `json`;
   - exit 1 with no plan file: `incompatible` with `reason` the rule identifier; `generator_missing` with `subject` the program; `target_not_empty`; `target_parent_missing`;
-  - exit 2: `output_exists`; `unsafe_output_path` for an output inside the target, inside a `.ai-dev-new-*` entry of the parent, or inside the target's Git work tree areas when the target is inside one (R-09);
+  - exit 2: `output_exists`; `unsafe_output_path` for an output inside the target, or inside the Git areas of the work tree that contains the target, when there is one (R-09);
   - exit 0, `plan_written`: the file is the canonical plan, mode 0600; the JSON result is `ai-dev.new-result/v1` with `output` and `plan_digest`; the text lists the plan as T018 checks; `--agent` defaults to `claude-code` and `codex-cli` when `agent-harness` or `speckit-constitution` is chosen.
 - [ ] T035 [P] [US3] Tests `internal/app/new_apply_test.go` for `new apply` with the fakes (F017-FR-016, FR-020, US3 scenario 2, SC-004): every outcome of the contract table with its exit code: `created` (0); `digest_mismatch`, `plan_modified`, `plan_invalid`, `plan_not_reproduced` (a hand-edited step with a recomputed digest), `target_not_empty`, `target_parent_missing`, `generator_missing`, `generator_failed`, `generator_timeout`, `unsafe_output`, `output_too_large`, `harness_collision` (1); `internal_failure` (2, a staging creation failure injected); a malformed `--confirm-plan` (2). Each non-`created` outcome leaves the target and parent unchanged and no staging. In JSON, generator output goes to standard error and the JSON alone to standard output.
 - [ ] T036 [P] [US3] Test in `internal/app/new_wizard_test.go` (F017-FR-017, US3 Independent Test): for the same target and choices, the assistant's plan digest equals `new plan`'s, and both applies give the same tree with the same fakes.
@@ -194,7 +214,7 @@
 ### Implementation for User Story 3
 
 - [ ] T037 [US3] Implement `internal/stack/options.go`: the `ai-dev.new-options/v1` document and its text form.
-- [ ] T038 [US3] Implement `internal/app/new.go`: `RunNew(ctx, args, deps)` with `options`, `plan` and `apply`; the plan written with `planoutput.Write` and the prohibited areas of R-09 (the target, the parent's `.ai-dev-new-*`, and 008's Git areas read as `advise plan` reads them); `stackapply.Apply`; the `ai-dev.new-result/v1` document; the exit codes of contracts/new.md. The assistant of T024 shares the same functions.
+- [ ] T038 [US3] Implement `internal/app/new.go`: `RunNew(ctx, args, deps)` with `options`, `plan` and `apply`; `--project-dir` defaulting to `.`; the plan written with `planoutput.Write` and the prohibited areas of R-09 (the target, and 008's Git areas read as `advise plan` reads them); the `language_version_missing` notice in the text and the result's `notices`; `stackapply.Apply`; the `ai-dev.new-result/v1` document; the exit codes of contracts/new.md. The assistant of T024 shares the same functions.
 
 **Checkpoint:** quickstart steps 1–3 pass.
 
@@ -222,7 +242,7 @@
 
 - [ ] T042 [P] Tests first, in `internal/app/catalog_test.go`, `help_test.go` and `completion_test.go` (F017-FR-021, R-12):
   - the catalog has `new`, `new options`, `new plan` and `new apply` with their options;
-  - `--lang` completes the six languages; `--framework` and `--build` complete every framework and build tool; `--harness` completes the four components; `--agent` completes the agent catalog; `--format` completes `text` and `json`; `--project-dir`, `--output` and `--plan` complete file names; `--confirm-plan`, `--version`, `--framework-version`, `--name`, `--group`, `--artifact`, `--package`, `--module` and `--dependency` complete nothing;
+  - `--lang` completes the six languages; `--framework` and `--build` complete every framework and build tool; `--harness` completes the four components; `--agent` completes the agent catalog; `--format` completes `text` and `json`; `--project-dir`, `--output` and `--plan` complete file names; `--dependency` completes the closed Spring Boot list; `--confirm-plan`, `--version`, `--framework-version`, `--name`, `--group`, `--artifact`, `--package` and `--module` complete nothing;
   - `ai-dev help new` and `ai-dev new plan --help` print the help and start nothing.
 - [ ] T043 Add the four catalog entries, their help and completion in `internal/app/catalog.go` (and `help.go`, `completion.go` only if the catalog does not cover them), with the value lists taken from `internal/stack`.
 - [ ] T044 Change the top-level usage line to `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|version|help|completion> [options]` and add `new` after `advise` in the general help, in `internal/app/app.go` and `help.go`. Update exactly the expectations T001 listed, and no other.

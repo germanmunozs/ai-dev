@@ -82,6 +82,7 @@ Notes:
 - `--yes` on `npm exec` accepts only npm's prompt to download the pinned `create-vite@9.4.0` (npm-exec docs: "a prompt is printed, which can be suppressed by providing either `--yes` or `--no`"; when stdin is not a TTY `--yes` is assumed anyway). It is the only automatic acceptance in the catalog (F017-FR-022), and the plan shows it with its warning.
 - `gradle init` and `spring init` cannot pin the generator itself: they are the developer's installed tools. The plan records the step and the warning "uses the installed Gradle" or "uses the installed Spring Boot CLI and start.spring.io"; what they pin is the project's versions (`--java-version`, `--boot-version`).
 - Spec Kit's version is the developer's installed `specify`; the plan says so. Its integration keys for the catalog agents, from `specify integration list`: `claude`, `codex`, `droid`, `gemini`, `kiro-cli`, `vibe`, `opencode`, `qwen`, all "Multi-install Safe: yes".
+- **Prompt-disabling options are not automatic acceptances** (after `/speckit-analyze`, 2026-11-30). `gradle init --use-defaults` and `mvn -B` make the tool use defaults instead of asking. Every option relevant to the project is passed explicitly, so a default applies only to what the catalog does not choose. They are how F017-FR-004's "without asking questions" is met, as `--non-interactive` (`specify`) and `--no-interactive` (`create-vite`) are. F017-FR-022 forbids options that answer "yes" to a prompt: `--yes`, `-y`, `--assume-yes`, `--force`. The only such option is `npm exec --yes`, for npm's download prompt.
 - Django's `startproject` formats generated files with `black` when it is on `PATH` (Django 6.1 docs); this changes only generated content, which the digest does not cover (spec Edge Cases).
 
 **Initial dependencies:** only Spring Boot takes them, through `--dependencies`, from a closed list of start.spring.io identifiers in the catalog: `web`, `webflux`, `data-jpa`, `validation`, `actuator`, `security`, `devtools`. Other stacks offer none in this version; the developer adds them with the project's own tools afterwards.
@@ -142,7 +143,7 @@ None of the catalog's generators documents telemetry, so no telemetry variable i
 | TypeScript, JavaScript | Vitest | oxlint (template's, or added) | Prettier | `.prettierrc.json`, `src/example.test.{ts,js}` |
 
   The tool versions (Vitest, Prettier, oxlint, pytest, ruff, Spotless, google-java-format, ktlint, fmt-maven-plugin, Checkstyle and the CI setup actions) are not fixed here. Each is verified from its official source when the tasks build the catalog, and recorded there with the date, like every catalog entry.
-- **CI and command file (component (b)):** `.github/workflows/ci.yml`, one job on `ubuntu-latest` that installs the chosen language version with the official setup action (`actions/setup-java`, `actions/setup-go`, `astral-sh/setup-uv`, `actions/setup-node`), each pinned to a full commit SHA, and runs build, test and lint; and a `Makefile` with the targets `build`, `test`, `lint` and `format`. `make` is present on macOS and Linux.
+- **CI and command file (component (b)):** the hosting is GitHub Actions only in this version (F017-FR-011 asks for at least it); there is no hosting choice. `.github/workflows/ci.yml`, one job on `ubuntu-latest` that installs the chosen language version with the official setup action (`actions/setup-java`, `actions/setup-go`, `astral-sh/setup-uv`, `actions/setup-node`), each pinned to a full commit SHA, and runs build, test and lint; and a `Makefile` with the targets `build`, `test`, `lint` and `format`. `make` is present on macOS and Linux.
 
 **Rationale:** the developer's own tools edit their own files, the digest covers every command, and ai-dev writes only files that did not exist. The init script and fully qualified goals are documented Gradle and Maven mechanisms.
 
@@ -183,10 +184,10 @@ Other platforms: `new apply` and the assistant's apply refuse with `platform_uns
 ## R-09: Plan file, digest and location (F017-FR-015)
 
 **Decision:** the plan file is `ai-dev.new-plan/v1`, written as one canonical JSON line plus a newline, like `ai-dev.advise-plan/v1`:
-- `plan`: `catalog_version`, `target` (absolute physical path), the choices, `steps[]` (each with `program`, `argv`, `env`, `network`, `third_party_code`, `auto_accept`, `warnings`), `harness[]` (each with `path`, `component`, `content`, `content_digest`), `agents`, `warnings`;
+- `plan`: `catalog_version`; `choices` (with the `target`, an absolute physical path, and the `agents`); `steps[]` (each with `kind`, `program`, `argv`, `env`, `network`, `third_party_code`, `auto_accept`); `harness[]` (each with `path`, `component`, `content`, `content_digest`, `before_generators`); and `warnings`, as in [contracts/new.md](contracts/new.md);
 - `plan_digest`: the SHA-256 of the canonical bytes of `plan`.
 
-The file is written with `planoutput.Write` (016), whose prohibited areas are the target and the staging parent's `.ai-dev-new-*` entries; when the target is inside a Git work tree, the 008 Git areas are prohibited too, read with the same `git rev-parse` and `git worktree list --porcelain` as `advise plan`. The assistant writes its plan to a private temporary file outside the target, shows it, and removes it after the apply.
+The file is written with `planoutput.Write` (016), whose prohibited area is the target. When the target is inside a Git work tree, the 008 Git areas are prohibited too, read with the same `git rev-parse` and `git worktree list --porcelain` as `advise plan`. No staging area is prohibited: staging does not exist when planning, and apply creates a fresh one with `os.MkdirTemp`. The assistant writes no plan file: it shows the plan and applies the same plan from memory.
 
 Apply re-derives the plan from its choices against the built-in catalog and refuses with `plan_not_reproduced` unless every step and harness file is identical, as `advise apply` does since its review (016 H1). So a plan file can only run what the catalog would plan.
 
@@ -209,7 +210,7 @@ The text format quotes every value that comes from the developer or a generator 
 
 ## R-12: Help, completion and usage (A1–A3)
 
-**Decision:** catalog entries `new`, `new options`, `new plan`, `new apply`. Completion offers `--lang` from the catalog's languages, `--framework` and `--build` from all frameworks and build tools, `--harness` from `tests-lint-format`, `ci-commands`, `agent-harness`, `speckit-constitution`, `--agent` from the agent catalog, `--format` text and json; `--project-dir`, `--output` and `--plan` complete file names; `--confirm-plan`, `--version`, `--framework-version`, `--name`, `--group`, `--artifact`, `--package` and `--module` complete nothing. The usage line gains `new` after `advise`, and the general help lists it after `advise`.
+**Decision:** catalog entries `new`, `new options`, `new plan`, `new apply`. Completion offers `--lang` from the catalog's languages, `--framework` and `--build` from all frameworks and build tools, `--harness` from `tests-lint-format`, `ci-commands`, `agent-harness`, `speckit-constitution`, `--agent` from the agent catalog, `--dependency` from the closed Spring Boot list, `--format` text and json; `--project-dir`, `--output` and `--plan` complete file names; `--confirm-plan`, `--version`, `--framework-version`, `--name`, `--group`, `--artifact`, `--package` and `--module` complete nothing. The usage line gains `new` after `advise`, and the general help lists it after `advise`.
 
 ## R-13: Packages and boundaries
 
