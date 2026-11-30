@@ -8,7 +8,14 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/stack"
 )
+
+// choice builds a stack choice from its five values in order.
+func choice(language, version, framework, frameworkVersion, build string) stack.Choice {
+	return stack.Choice{Language: language, LanguageVersion: version, Framework: framework, FrameworkVersion: frameworkVersion, Build: build}
+}
 
 // fakePrograms are the fake generators of testdata/fakes (SC-007).
 var fakePrograms = []string{"spring", "gradle", "mvn", "go", "uv", "uvx", "npm", "specify", "java", "node"}

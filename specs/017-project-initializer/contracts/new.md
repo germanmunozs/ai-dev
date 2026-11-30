@@ -35,7 +35,7 @@ ai-dev new apply --plan FILE --confirm-plan sha256:DIGEST [--format text|json]
 | `new plan` | `output_exists`, `unsafe_output_path`, `output_failed` | 2 |
 | `new apply`, assistant | `created` | 0 |
 | `new apply`, assistant | `digest_mismatch`, `plan_modified`, `plan_invalid`, `plan_not_reproduced`, `target_not_empty`, `target_parent_missing`, `generator_missing`, `generator_failed` (subject: the program), `generator_timeout`, `unsafe_output`, `output_too_large`, `harness_collision`, `platform_unsupported` | 1 |
-| `new apply`, assistant | `internal_failure` (staging or rename failed for another reason) | 2 |
+| `new apply`, assistant | `internal_failure` (staging or rename failed for another reason), `cancelled` (interrupted during a step) | 2 |
 | any | usage error; the assistant without a terminal; the assistant cancelled (`cancelled`, nothing written) | 2 |
 
 For every outcome other than `created`, nothing reaches the target and no staging directory remains (SC-004).
@@ -67,15 +67,17 @@ Canonical: fixed member order as above, compact, one final newline. It contains 
   "choices":{"target":"/Users/ana/dev/shop","language":"typescript","language_version":"24","framework":"react",
              "framework_version":"9.4.0","build":"npm","name":"shop","group":"","artifact":"","package":"","module":"",
              "dependencies":[],"components":["agent-harness","tests-lint-format"],"agents":["claude-code","codex-cli"]},
+  "project_dir":"project",
   "steps":[{"kind":"generate","program":"npm",
             "argv":["exec","--yes","--package=create-vite@9.4.0","--","create-vite","project","--template","react-ts","--no-interactive","--no-immediate"],
             "env":["NO_COLOR=1","npm_config_audit=false","npm_config_fund=false","npm_config_update_notifier=false"],
-            "network":true,"third_party_code":true,"auto_accept":"npm exec --yes: download create-vite@9.4.0"}],
+            "workdir":"staging","network":true,"third_party_code":true,"auto_accept":"npm exec --yes: download create-vite@9.4.0"}],
   "harness":[{"path":".prettierrc.json","component":"tests-lint-format","content":"…","content_digest":"sha256:…","before_generators":false}],
   "warnings":["auto_accept","network","runs_with_your_permissions","third_party_code"]}}
 ```
 
 - One canonical line plus a newline; any other byte is `plan_modified`.
+- **`project_dir`:** the directory the steps produce in staging, moved onto the target: `project`, or the artifact for Maven's archetype. **`workdir`:** where a step runs, `staging` (steps that create the project directory) or `project`.
 - `plan_digest` covers the target, the choices, every step and every harness file, not the generated content (spec Edge Cases).
 - The text form shows, in order: the target; the choices; each step as a quoted command line with its warnings ("uses the network", "downloads and runs third-party code", "accepts the package manager's download prompt automatically"); each harness file with its full content; the digest.
 

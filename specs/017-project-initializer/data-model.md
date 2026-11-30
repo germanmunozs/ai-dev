@@ -78,6 +78,7 @@ All entities live in memory in `internal/stack`, except the Project Plan, which 
 | `plan_digest` | `sha256:<64 hex>` | SHA-256 of the canonical bytes of `plan` |
 | `plan.catalog_version` | string | `stack-catalog/1` |
 | `plan.choices` | Choices | |
+| `plan.project_dir` | path segment | the directory the steps produce in staging (Generator Entry `project_dir`, filled) |
 | `plan.steps[]` | Step | in run order |
 | `plan.harness[]` | Harness File | sorted by `path` |
 | `plan.warnings[]` | closed codes | `network`, `third_party_code`, `auto_accept`, `generator_unpinned`, `runs_with_your_permissions`; sorted |
@@ -94,6 +95,7 @@ The `language_version_missing` notice depends on the machine, so it is not in th
 | `network`, `third_party_code` | bool | |
 | `auto_accept` | string or empty | |
 | `kind` | `generate` \| `edit_manifest` \| `speckit` | order: `generate`, `edit_manifest`, `speckit` (R-06, R-08) |
+| `workdir` | `staging` \| `project` | where the step runs |
 
 ### Harness File
 
