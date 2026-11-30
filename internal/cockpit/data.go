@@ -47,6 +47,16 @@ type Source interface {
 	LoadEnvironment(ctx context.Context) ([]Text, error)
 	LoadAgents(ctx context.Context) ([]Text, error)
 	LoadRepository(ctx context.Context) ([]Text, error)
+	LoadAdvisor(ctx context.Context) (AdvisorView, error)
+}
+
+// AdvisorView is the Advisor area (016 A1, R-13): the text of "ai-dev
+// advise", the count of missing recommendations by priority for the
+// Dashboard, and the catalog agents the ask action may name.
+type AdvisorView struct {
+	Lines             []Text
+	High, Medium, Low int
+	Agents            []string
 }
 
 // Runner hands the terminal to an ai-dev command (F012-FR-008).
@@ -96,7 +106,8 @@ func (s loadStatus) String() string {
 	}
 }
 
-// area is one line-oriented view: Environment, Agents or Repository.
+// area is one line-oriented view: Environment, Agents, Repository or
+// Advisor.
 type area struct {
 	status loadStatus
 	lines  []Text

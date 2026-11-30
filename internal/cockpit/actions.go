@@ -20,6 +20,9 @@ const (
 	OpenPlan       ActionID = "open-plan"
 	OpenTasks      ActionID = "open-tasks"
 	OpenFile       ActionID = "open-file"
+	AdvisePlan     ActionID = "advise-plan"
+	AdviseApply    ActionID = "advise-apply"
+	AdviseAsk      ActionID = "advise-ask"
 )
 
 // Field is one value the person types; none is ever prefilled
@@ -70,6 +73,20 @@ var actions = []Action{
 	{ID: OpenTasks, Title: "Open tasks", Feature: true, Changes: changesOpen},
 	{ID: OpenFile, Title: "Open file…", Feature: true, Changes: changesOpen,
 		Fields: []Field{{Label: "file", Required: true}}},
+	// The Advisor actions run ai-dev advise (Feature 016, A1). The digest
+	// is typed by the person, never filled in (owner decision 3).
+	{ID: AdvisePlan, Title: "Plan extensions", Changes: "nothing in the project; writes the plan file you name, outside the project",
+		Fields: []Field{
+			{Label: "selection", Required: true, Hint: "recommendation identifiers, such as review-subagent/claude-code, separated by spaces"},
+			{Label: "output file", Required: true, Hint: "outside the project, and not an existing file"},
+		}},
+	{ID: AdviseApply, Title: "Apply an extension plan", Changes: "the project files the plan lists, after the plan and its digest are checked",
+		Fields: []Field{
+			{Label: "plan file", Required: true},
+			{Label: "digest", Required: true, Hint: "sha256:… as advise plan printed it; type it yourself"},
+		}},
+	{ID: AdviseAsk, Title: "Ask an agent for ideas", Changes: "starts the agent with a fixed instruction; whatever the agent does, under its own sandbox",
+		Fields: []Field{{Label: "agent", Required: true}}},
 }
 
 const changesOpen = "nothing in the project; opens the file in Neovim"
@@ -153,6 +170,9 @@ func (a Action) ValidateFor(row FeatureRow, values []string) string {
 	if a.ID == OpenFile && !slices.Contains(row.Files, values[0]) {
 		return "not a file of this feature"
 	}
+	if a.ID == AdvisePlan && len(strings.Fields(values[0])) == 0 {
+		return "the selection names no recommendation"
+	}
 	return ""
 }
 
@@ -205,6 +225,16 @@ func (a Action) Argv(row FeatureRow, values []string) []string {
 		return []string{"open", "--", "specs/" + row.ID + "/" + openFiles[a.ID]}
 	case OpenFile:
 		return []string{"open", "--", "specs/" + row.ID + "/" + value(0)}
+	case AdvisePlan:
+		args := []string{"advise", "plan"}
+		for _, id := range strings.Fields(value(0)) {
+			args = append(args, "--select="+id)
+		}
+		return append(args, "--output="+value(1))
+	case AdviseApply:
+		return []string{"advise", "apply", "--plan=" + value(0), "--confirm-plan=" + value(1)}
+	case AdviseAsk:
+		return []string{"advise", "--ask=" + value(0)}
 	}
 	panic("cockpit: unknown action " + string(a.ID))
 }

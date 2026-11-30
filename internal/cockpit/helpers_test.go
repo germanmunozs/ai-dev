@@ -21,6 +21,9 @@ type fakeSource struct {
 	agentsErr, repoErr     error
 	featureLoads, envLoads int
 	agentLoads, repoLoads  int
+	advisor                AdvisorView
+	advisorErr             error
+	advisorLoads           int
 }
 
 func (s *fakeSource) LoadFeatures(context.Context) ([]FeatureRow, error) {
@@ -38,6 +41,10 @@ func (s *fakeSource) LoadAgents(context.Context) ([]Text, error) {
 func (s *fakeSource) LoadRepository(context.Context) ([]Text, error) {
 	s.repoLoads++
 	return s.repo, s.repoErr
+}
+func (s *fakeSource) LoadAdvisor(context.Context) (AdvisorView, error) {
+	s.advisorLoads++
+	return s.advisor, s.advisorErr
 }
 
 // fakeRunner records every command the model asks for. It never runs one.
@@ -82,6 +89,11 @@ func defaultSource() *fakeSource {
 		env:    lines("Environment", "  [PASS] Git", "", "Overall: Ready"),
 		agents: lines("ai-dev: outcome=not_configured source=built_in", "  agent claude-code availability=available chosen=no"),
 		repo:   lines("project:        /tmp/p", "repository:     normal"),
+		advisor: AdvisorView{
+			Lines: lines("Recommendations (targets: claude-code codex-cli, from the built-in assignment)",
+				"[high] guard-authority-files/claude-code  hook  create  missing", "[medium] tests-skill/codex-cli  skill  create  present"),
+			High: 1, Agents: []string{"claude-code", "codex-cli", "opencode"},
+		},
 	}
 }
 

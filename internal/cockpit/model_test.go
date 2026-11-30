@@ -7,7 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-var areaOrder = []string{"Dashboard", "Features", "Environment", "Agents", "Repository", "Help"}
+var areaOrder = []string{"Dashboard", "Features", "Environment", "Agents", "Repository", "Advisor", "Help"}
 
 // TestTabCyclesEveryArea proves F012-FR-004 and FR-013: Tab and Shift-Tab
 // visit the six areas in order and wrap.

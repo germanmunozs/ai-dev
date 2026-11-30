@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/germanmunozs/ai-dev/internal/advise"
 	"github.com/germanmunozs/ai-dev/internal/agent"
 	"github.com/germanmunozs/ai-dev/internal/projectconfig"
 )
@@ -27,7 +28,8 @@ type optionSpec struct {
 	name        string
 	value       string // placeholder; empty for a boolean option
 	values      []string
-	file        bool // the value is a file or directory
+	valuesHelp  string // states values in help instead of listing them; completion keeps values
+	file        bool   // the value is a file or directory
 	repeatable  bool
 	description string
 }
@@ -65,7 +67,25 @@ var (
 	roleValues      = roleNames()
 	roleAgentValues = roleAgentPairs()
 	shellValues     = []string{"bash", "zsh"}
+	// The extension kinds come from the advisor (F016-FR-001, FR-026).
+	kindValues = adviseKindValues()
 )
+
+func adviseKindValues() []string {
+	var values []string
+	for _, k := range advise.Kinds {
+		values = append(values, string(k))
+	}
+	return values
+}
+
+func kindOption() optionSpec {
+	return optionSpec{name: "kind", value: "KIND", values: kindValues, description: "Only this extension kind"}
+}
+
+func adviseAgentOption() optionSpec {
+	return optionSpec{name: "agent", value: "ID", values: agentValues, description: "Only this catalog agent, whatever the project configuration"}
+}
 
 func catalogAgentValues() []string {
 	var values []string
@@ -92,6 +112,12 @@ func roleAgentPairs() []string {
 		}
 	}
 	return values
+}
+
+// roleAgentHelp states the ROLE=AGENT values in help as the roles and the
+// agents, once each, instead of every pair (Feature 010, Amendment 2).
+func roleAgentHelp() string {
+	return "ROLE: " + strings.Join(roleNames(), "|") + "; AGENT: " + strings.Join(catalogAgentValues(), "|")
 }
 
 func formatOption() optionSpec {
@@ -222,7 +248,7 @@ var catalog = []commandSpec{
 	{path: []string{"setup", "apply"}, description: "Write the project's agents and role assignment from options", usage: setupApplyUsage,
 		options: []optionSpec{
 			{name: "agent", value: "AGENT", values: agentValues, repeatable: true, description: "An agent the project works with"},
-			{name: "role", value: "ROLE=AGENT", values: roleAgentValues, repeatable: true, description: "The agent for one role; give all five"},
+			{name: "role", value: "ROLE=AGENT", values: roleAgentValues, valuesHelp: roleAgentHelp(), repeatable: true, description: "The agent for one role; give all five"},
 			boolOption("replace", "Replace an existing, different configuration"),
 			formatOption(),
 		},
@@ -237,6 +263,42 @@ var catalog = []commandSpec{
 			textOption("column", "N", "Column to open, from 1 (default 1)"),
 		},
 		changes: "nothing in the project; opens the file in Neovim", exitCodes: exitCodesDomain},
+	{path: []string{"watch"}, description: "Report project changes as they happen, read-only", usage: watchUsage,
+		options: []optionSpec{
+			formatOption(),
+			{name: "feature", value: "ID", repeatable: true, description: "Report only this feature"},
+			textOption("debounce", "DURATION", "Group changes within this time, 50ms to 5s (default 250ms)"),
+			textOption("heartbeat", "DURATION", "Emit a heartbeat this often, 5s to 300s (default 15s)"),
+			textOption("environment-interval", "DURATION", "Check the environment again this often, 5s to 3600s, or 0 for never (default 60s)"),
+			boolOption("once", "Emit the snapshot only, then exit"),
+		},
+		changes: "nothing; reads the project and reports its changes", exitCodes: exitCodesDomain},
+	{path: []string{"advise"}, description: "Recommend agent extensions for this project, read-only", usage: adviseUsage,
+		options: []optionSpec{
+			formatOption(),
+			kindOption(),
+			adviseAgentOption(),
+			{name: "ask", value: "ID", values: agentValues, description: "Then ask this agent for further ideas (text format only)"},
+		},
+		changes: "nothing; --ask runs the agent, which may change whatever it does under its own sandbox", exitCodes: exitCodesDomain},
+	{path: []string{"advise", "capabilities"}, description: "Show which extension kinds each agent supports, and where", usage: adviseCapabilitiesUsage,
+		options: []optionSpec{formatOption(), adviseAgentOption(), kindOption()},
+		changes: changesNothing, exitCodes: exitCodesDomain},
+	{path: []string{"advise", "plan"}, description: "Write a plan of the chosen extensions, outside the project", usage: advisePlanUsage,
+		options: []optionSpec{
+			{name: "select", value: "ID", repeatable: true, description: "A recommendation, as RULE/AGENT"},
+			textOption("output", "FILE", "Where to write the plan; must be outside the project"),
+			formatOption(),
+		},
+		changes: changesPlanFile, exitCodes: exitCodesDomain},
+	{path: []string{"advise", "apply"}, description: "Write a confirmed extension plan into the project", usage: adviseApplyUsage,
+		options: []optionSpec{
+			textOption("plan", "FILE", "The plan file"),
+			textOption("confirm-plan", "sha256:DIGEST", "The plan digest, as printed by advise plan"),
+			formatOption(),
+		},
+		changes:   "the plan's files in the project, only after the plan digest is confirmed; nothing is staged",
+		exitCodes: "0 applied, already applied or completed, 1 refused, 2 usage failure or an interrupted apply."},
 	{path: []string{"version"}, description: "Print which build of ai-dev is running", usage: versionUsage,
 		options: []optionSpec{formatOption()}, changes: changesNothing, exitCodes: exitCodesPlain},
 	{path: []string{"help"}, description: "Print this help, or one command's help", usage: helpUsage,

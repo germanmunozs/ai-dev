@@ -30,6 +30,8 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
    - [011 · Agent Detection and Role Configuration](#011--agent-detection-and-role-configuration)
    - [012 · Terminal Cockpit](#012--terminal-cockpit)
    - [014 · Neovim Integration](#014--neovim-integration)
+   - [015 · Project Event Watch](#015--project-event-watch)
+   - [016 · Agent Extension Advisor](#016--agent-extension-advisor)
 6. [Modelo de seguridad](#modelo-de-seguridad)
 7. [Persistencia](#persistencia)
 8. [Desarrollo y calidad](#desarrollo-y-calidad)
@@ -56,6 +58,8 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
 | 011 Agent Detection and Role Configuration | `ai-dev setup`, `ai-dev setup show`, `ai-dev setup apply` | Implementada |
 | 012 Terminal Cockpit | `ai-dev tui` | Implementada |
 | 014 Neovim Integration | `ai-dev open`, plugin de Neovim en `nvim/` | Implementada |
+| 015 Project Event Watch | `ai-dev watch` | Implementada |
+| 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implementada |
 
 Cada feature tiene su especificación, plan, contratos, modelo de datos y tareas en [`specs/`](specs/).
 
@@ -78,7 +82,7 @@ Cada feature tiene su especificación, plan, contratos, modelo de datos y tareas
 curl -fsSLO https://raw.githubusercontent.com/germanmunozs/ai-dev/main/scripts/install.sh
 less install.sh                          # léelo antes de ejecutarlo
 sh install.sh                            # último release, en ~/.local/bin
-sh install.sh --version v0.2.1           # un release concreto
+sh install.sh --version v0.3.0           # un release concreto
 sh install.sh --prefix /opt/ai-dev/bin   # otro destino
 sh install.sh --uninstall                # quita el binario, solo si es ai-dev
 ```
@@ -99,7 +103,7 @@ go build -o ai-dev ./cmd/ai-dev
 
 ### Instalar una versión de desarrollo para probar
 
-Para probar cambios que aún no están en un release, [`scripts/install-dev.sh`](scripts/install-dev.sh) compila este checkout y deja el binario en `~/.local/bin/ai-dev`. Marca la versión como `v0.2.2-dev+<commit>`, con `.dirty` si hay cambios sin commit. No edita archivos de arranque del shell, configuración ni credenciales: si `~/.local/bin` no está en el `PATH`, indica qué añadir.
+Para probar cambios que aún no están en un release, [`scripts/install-dev.sh`](scripts/install-dev.sh) compila este checkout y deja el binario en `~/.local/bin/ai-dev`. Marca la versión como `v0.3.1-dev+<commit>`, con `.dirty` si hay cambios sin commit. No edita archivos de arranque del shell, configuración ni credenciales: si `~/.local/bin` no está en el `PATH`, indica qué añadir.
 
 ```sh
 scripts/install-dev.sh                      # compilar e instalar (--prefix DIR para otro destino)
@@ -115,14 +119,14 @@ El sandbox es un repositorio git con una feature (`specs/001-demo`) y unos `clau
 Un build local informa de la versión que Go le asigna y de su commit. Para un release se fija la versión al enlazar:
 
 ```sh
-go build -ldflags "-X github.com/germanmunozs/ai-dev/internal/version.Version=v0.2.1" -o ai-dev ./cmd/ai-dev
+go build -ldflags "-X github.com/germanmunozs/ai-dev/internal/version.Version=v0.3.0" -o ai-dev ./cmd/ai-dev
 ```
 
 También se puede instalar con `go install github.com/germanmunozs/ai-dev/cmd/ai-dev@latest`, o descargar un binario de [Releases](https://github.com/germanmunozs/ai-dev/releases). Cada release trae un archivo por plataforma (macOS y Linux, amd64 y arm64), `SHA256SUMS` y una attestation de procedencia firmada. Para verificarlo antes de usarlo:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing
-gh attestation verify ai-dev_v0.2.1_darwin_arm64.tar.gz --repo germanmunozs/ai-dev
+gh attestation verify ai-dev_v0.3.0_darwin_arm64.tar.gz --repo germanmunozs/ai-dev
 ```
 
 **Publicar un release** (responsable del proyecto):
@@ -165,6 +169,11 @@ Todos los comandos aceptan `--format text|json`. El texto es para humanos; el JS
 | `ai-dev setup apply --agent A… --role ROL=AGENTE… [--replace]` | Escribe la misma configuración sin preguntar | Sí: `.ai-dev/agents.json` |
 | `ai-dev tui` | Cockpit interactivo de terminal (requiere TTY): estado de las features, entorno, agentes y repositorio, y lanzamiento de las acciones | Nada por sí mismo; cada acción ejecuta su propio comando tras confirmarla |
 | `ai-dev open [--line N] [--column N] -- <ruta>` | Abre un archivo del proyecto en una línea en Neovim: en el Neovim padre dentro de una de sus terminales, si no en primer plano | Nada en el proyecto |
+| `ai-dev watch [--feature ID]… [--once]` | Informa de cada cambio del proyecto en cuanto ocurre: estado, artefactos y siguiente paso de los features, agentes y entorno (NDJSON con `--format json`) | No |
+| `ai-dev advise [--kind K] [--agent ID] [--ask ID]` | Recomienda hooks, subagentes, skills, servidores MCP y archivos de instrucciones para los agentes del proyecto, con la evidencia de cada uno | No; `--ask` ejecuta el agente, bajo su propio sandbox |
+| `ai-dev advise capabilities [--agent ID] [--kind K]` | Muestra qué tipos de extensión admite cada agente del catálogo, dónde los lee y la fuente oficial | No |
+| `ai-dev advise plan --select ID… --output FILE` | Escribe fuera del proyecto un plan de las recomendaciones elegidas, con el contenido completo de cada archivo | Solo el archivo del plan |
+| `ai-dev advise apply --plan FILE --confirm-plan sha256:…` | Escribe en el proyecto los archivos del plan confirmado, de forma atómica por archivo | Sí: los archivos del plan, sin añadir nada al índice |
 
 `--help` y `-h` solo se reconocen justo después del comando: `ai-dev agent run claude-code --help` envía `--help` como instrucción, sin mostrar la ayuda.
 
@@ -296,6 +305,11 @@ internal/
   configstore/           011 — escritura atómica de .ai-dev/agents.json
   cockpit/               012 — presentación del cockpit (Bubble Tea), sin autoridad ni dominio
   editor/                014 — validación de rutas, comprobación de $NVIM y cliente msgpack-RPC de ai-dev open
+  watch/                 015 — bucle de eventos, comparación y cola de ai-dev watch; no escribe nada
+  fswatch/               015 — adaptadores kqueue (macOS) e inotify (Linux) de ai-dev watch
+  advise/                016 — matriz de capacidades, señales, inventario, reglas y plantillas; solo lee
+  adviseapply/           016 — el único que escribe, en ai-dev advise apply, dentro de un os.Root
+  planoutput/            008, 016 — dónde se puede escribir un archivo de plan (fuera del proyecto)
   workflow/              004 — estados, reglas de transición, registro
   sdd/                   005 — recomendación del siguiente paso
   gate/ gatestore/       006 — decisiones humanas y su persistencia atómica
@@ -881,6 +895,69 @@ Una opción desconocida o un valor no válido se avisa con una advertencia, y se
 - **Problemas:** `:checkhealth ai-dev` informa de las versiones de Neovim y de ai-dev y de si son compatibles. Si `ai-dev open` informa `editor_refused`, `$NVIM` no nombra un socket de Neovim tuyo que funcione: ejecútalo desde una terminal del Neovim que quieras, o sin `$NVIM`.
 - **Eliminación:** quita la especificación y reinicia Neovim. No queda nada, porque el plugin define su comando, autocomandos y mapeos solo en `setup()`.
 
+### 015 · Project Event Watch
+
+**`ai-dev watch [--format text|json] [--feature ID]… [--debounce D] [--heartbeat D] [--environment-interval D] [--once]`** observa el proyecto e informa de cada cambio en cuanto ocurre. Es de solo lectura y sigue en marcha hasta que se le detiene. Un cliente gráfico, un editor o un script lo mantiene en marcha en lugar de consultar los otros comandos cada cierto tiempo.
+
+- **El primer evento es una foto completa** (`snapshot`): cada feature con su estado, artefactos y siguiente paso, los agentes y la asignación de roles, y los checks del entorno. Sus objetos `state`, `next`, `setup` y `environment` son exactamente lo que imprimen `workflow state`, `workflow next`, `setup show` y `doctor` con `--format json`.
+- **Después, un evento por cada resultado que cambia,** tras un debounce de `--debounce` (250 ms por defecto, de 50 ms a 5 s) que empieza con el primer cambio:
+  - `workflow_state_changed`, `artifacts_changed` y `next_step_changed`, para un feature;
+  - `feature_added` y `feature_removed`, para un directorio de `specs/`;
+  - `agents_config_changed`, cuando cambia `.ai-dev/agents.json` o la disponibilidad de un agente;
+  - `environment_changed`, solo con los checks que cambiaron, evaluados de nuevo cada `--environment-interval` (60 s por defecto; `0` nunca);
+  - `heartbeat`, cada `--heartbeat` (15 s por defecto).
+- **Los eventos informan; nunca aprueban.** `workflow_state_changed` informa del nuevo estado con el resultado de `workflow state`, nunca con el de una Human Gate. Lleva la decisión tal como está registrada (`human_gate`) solo si apareció una entrada nueva en el historial y lleva a ese estado. Un estado cambiado a mano, con `git checkout` o con `git pull` lleva `"human_gate": null`.
+- **Contrato `ai-dev.watch/v1`:** un objeto JSON por línea, con `schema_version`, `seq` (1, 2, 3… por cada evento emitido), `type`, `time` (UTC), `project` y `data`. Dentro de v1 se pueden añadir miembros y tipos de evento nuevos, y los clientes deben ignorar lo que no conozcan. El contrato completo está en [`specs/015-watch/contracts/watch.md`](specs/015-watch/contracts/watch.md).
+
+  ```json
+  {"schema_version":"ai-dev.watch/v1","seq":3,"type":"workflow_state_changed","time":"2026-11-26T10:02:08.120Z","project":"/Users/ana/dev/app","data":{"feature":"004-login","from":"implemented","to":"approved","outcome":"state_reported","state":{"feature_id":"004-login","state":"approved","terminal":true,"outcome":"state_reported"},"human_gate":{"decision":"approval","approver":"ana@example.com","from_state":"implemented","to_state":"approved","decided_at":"2026-11-25T14:32:07Z","reason":"Revisado"}}}
+  ```
+
+- **Recuperación:** tras `resync_required`, o al arrancar `watch` de nuevo, sustituye todo el estado que tengas por la foto completa que llega a continuación. Mientras el cliente no lee, esperan como máximo 1.000 eventos; a partir de ahí se descartan, y cuando vuelve a leer llegan `resync_required` y una foto completa nueva.
+- **Detectar si está disponible:** `ai-dev watch --help` solo funciona en las versiones que incluyen la Feature 015 (`ai-dev version`). Con versiones anteriores, los clientes siguen consultando.
+- **Terminación:**
+
+  | Evento o caso | Código de salida |
+  |---|---|
+  | `SIGINT` o `SIGTERM`: `watch_stopped` con `signal` (espera como máximo 2 s a un cliente que no lee) | 0 |
+  | `--once`: solo la foto completa, en cualquier plataforma | 0 |
+  | `watch_stopped` con `project_gone` (el directorio del proyecto se borró o se movió) o `watch_unavailable` | 1 |
+  | `watch_stopped` con `internal_error`; salida estándar cerrada | 2 |
+
+- **Plataformas y límites:** kqueue en macOS e inotify en Linux, con la biblioteca estándar de Go; en otras plataformas responde `watch_unavailable`. Si se alcanza `fs.inotify.max_user_watches` o `fs.inotify.max_user_instances` en Linux, o el límite de archivos abiertos en macOS, `watch_stopped` nombra el límite y cómo ampliarlo.
+- **Solo lectura:** `watch` no escribe, bloquea ni renombra nada, y el único proceso que arranca es el `git rev-parse --is-inside-work-tree` del check de `doctor`. Los eventos solo llevan metadatos (presencia, tamaño y fecha de modificación), nunca el contenido de un artefacto. En formato texto, cada nombre que viene del proyecto va entrecomillado como en los demás informes.
+
+### 016 · Agent Extension Advisor
+
+**`ai-dev advise [--format text|json] [--kind KIND] [--agent ID] [--ask ID]`** lee el proyecto y recomienda extensiones para sus agentes de programación: hooks, subagentes, skills, servidores MCP y archivos de instrucciones. Cada recomendación nombra las señales que la activaron (un archivo y una línea, un manifiesto, el alojamiento de Git), su prioridad y si está `missing`, `present` o `unknown`. Los agentes son los de la configuración del proyecto (011) o la asignación integrada (claude-code y codex-cli); `--agent` nombra un agente del catálogo, diga lo que diga la configuración. El contrato completo está en [`specs/016-agent-extension-advisor/contracts/advise.md`](specs/016-agent-extension-advisor/contracts/advise.md).
+
+- **Matriz de capacidades (`advise capabilities`):** para cada uno de los ocho agentes del catálogo y cada tipo, si es `supported`, `unsupported` o `unverified`, la ubicación en el proyecto y el formato que lee el agente, la fuente oficial y la versión del agente con la que se verificó. Todos los agentes admiten skills y archivos de instrucciones. Hay dos excepciones: OpenCode no tiene hook de proyecto en su configuración, y la configuración MCP de Mistral Vibe está sin verificar. Los formatos que ai-dev no puede leer de forma estricta con la biblioteca estándar (TOML, JSONC) dejan el inventario en `unknown`, y se rechaza añadir entradas a esos archivos.
+- **Las ocho reglas (`advise-rules/1`):**
+
+  | Regla | Tipo | Cuándo | Prioridad |
+  |---|---|---|---|
+  | `guard-authority-files` | hook | siempre: rechaza las herramientas de edición del agente sobre `workflow-state.json`, `.ai-dev/agents.json` y `.ai-dev/config.json` | alta |
+  | `review-subagent` | subagent | la constitución dice "cross-agent review" | alta |
+  | `format-on-edit` | hook | un proyecto Go, Rust, Ruff o Prettier: ejecuta el formateador tras cada edición | media |
+  | `tests-skill` | skill | un proyecto Go, Rust o Node: indica al agente que ejecute los tests antes de dar el trabajo por terminado | media |
+  | `speckit-skills` | skill | el proyecto usa Spec Kit: adoptar la integración propia de Spec Kit, que ai-dev no instala | media |
+  | `instructions-file` | instructions | siempre: el flujo de ai-dev, que las Human Gates son del desarrollador, y los comandos de formato y de tests | media |
+  | `commit-message-skill` | skill | un repositorio Git: comprobar cada mensaje con `ai-dev git commit validate` | baja |
+  | `hosting-mcp` | mcp-server | el remoto está en GitHub: el servidor MCP remoto de GitHub, para los agentes que lo admiten; GitLab y Bitbucket solo reciben un consejo | baja |
+
+  Las plantillas solo aceptan parámetros cerrados, no copian texto del proyecto y no añaden ninguna opción que relaje los permisos de un agente. El servidor de GitHub es el oficial alojado, con su fuente citada; no se descarga nada sin fijar versión y nada se acepta automáticamente. De la URL de un remoto solo se deduce el alojamiento (`github`, `gitlab`, `bitbucket` u `other`): la URL y cualquier credencial que lleve nunca se muestran ni se guardan.
+- **Plan y apply:** `advise plan --select REGLA/AGENTE … --output FILE` escribe un plan canónico fuera del proyecto, con las mismas reglas de ubicación que `init plan --output` (`unsafe_output_path`, `output_exists`). Contiene el contenido completo de cada archivo, lo que ejecuta cada uno, las variables que hay que definir y su digest. `advise apply --plan FILE --confirm-plan sha256:DIGEST` comprueba el plan y el digest, valida todos los destinos antes de escribir ninguno, y escribe cada archivo de forma atómica sin seguir enlaces simbólicos, nunca dentro de `.git`, y sin añadir nada al índice. Un destino que cambió desde el plan es `stale`; volver a aplicar solo completa los destinos que siguen en su estado planificado. Un plan solo se aplica en el directorio donde se hizo (`project_mismatch`), y antes de escribir apply vuelve a planificar la selección: un destino que las reglas integradas no producirían ahora para el proyecto es `stale` con `not_reproduced`, así que un archivo de plan de otra procedencia no puede escribir nada distinto.
+
+  | Resultado | Código de salida |
+  |---|---|
+  | `report_produced`, `plan_written`, `applied`, `already_applied`, `partially_applied` (completado) | 0 |
+  | `configuration_invalid`; `selection_refused`; `digest_mismatch`, `plan_modified`, `plan_invalid`, `project_mismatch`, `stale`, `unsafe_target`, `platform_unsupported`; un agente de `--ask` que falla | 1 |
+  | error de uso; `output_exists`, `unsafe_output_path`, `output_failed`; `partially_applied` interrumpido por un fallo de escritura; `write_failed` antes de escribir ningún archivo | 2 |
+
+- **Qué envía `--ask`:** después del informe, `--ask ID` ejecuta ese agente con la misma ejecución que `agent run`, con una instrucción fija que no contiene texto del proyecto: sugerir extensiones para este repositorio, sin cambiar, instalar ni ejecutar nada. Su respuesta va tras la línea "Agent opinion (…): suggestions only, not evidence; ai-dev does not check what the agent does." `--ask` solo funciona con `--format text`.
+- **Confianza y permisos:** un hook o una entrada MCP creados se ejecutan con tus permisos, cada vez que el agente los activa. Lee el plan antes de confirmar su digest. El hook de los archivos de autoridad protege las herramientas de edición del agente; no es una garantía y no cubre los comandos de shell que ejecute el agente. Un agente consultado con `--ask` actúa bajo su propio sandbox; ai-dev no comprueba lo que hace.
+- **En el cockpit:** la zona Advisor, entre Repository y Help, muestra el mismo informe. Sus acciones planifican, aplican y consultan tras la revisión y la confirmación de siempre; el digest se escribe a mano, nunca se rellena.
+
 ## Modelo de seguridad
 
 ```mermaid
@@ -909,6 +986,8 @@ flowchart TB
 - **Informes que se pueden pegar sin riesgo:** los valores suministrados en los informes de texto de 004–007 (identificador, aprobador, motivo, destino) van entre comillas dobles, con `$`, las comillas invertidas y `!` escapados (004 FR-028, enmienda 5). Pegar una línea de informe en un shell no ejecuta ni expande nada de lo que contenga.
 - **Rutas literales:** se rechazan rutas no literales y enlaces simbólicos. Cada componente se abre con `O_NOFOLLOW` y se vuelve a comprobar su identidad tras la lectura.
 - **Fallo cerrado:** plataformas o filesystems no soportados (tmpfs, remotos, de solo lectura) devuelven un refusal tipado y nunca un éxito parcial supuesto.
+- **Vigilar solo informa (015):** `ai-dev watch` no puede escribir estado, cosa que impone un test estructural, y ninguno de sus eventos lleva el resultado de una Human Gate. Una decisión registrada se muestra tal como está registrada, y solo para el cambio que causó.
+- **Aconsejar solo informa (016):** `ai-dev advise` solo lee, cosa que impone un test estructural, y no concede autoridad de Workflow ni de Human Gate. Solo `advise apply` escribe, y solo los archivos de un plan cuyo digest has confirmado, hecho para este directorio, y que las reglas integradas vuelven a planificar para el proyecto tal como está. Lo que crea se ejecuta con tus permisos.
 
 ---
 

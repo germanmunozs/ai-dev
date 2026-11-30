@@ -20,11 +20,12 @@ func TestOpenActionsFollowTheExistingOnes(t *testing.T) {
 	for _, action := range Actions() {
 		ids = append(ids, action.ID)
 	}
-	want := []ActionID{RunAgent, Approve, Abandon, Setup, Init, CommitValidate, OpenSpec, OpenPlan, OpenTasks, OpenFile}
+	// Feature 016's Advisor actions (A1) follow the open actions.
+	want := []ActionID{RunAgent, Approve, Abandon, Setup, Init, CommitValidate, OpenSpec, OpenPlan, OpenTasks, OpenFile, AdvisePlan, AdviseApply, AdviseAsk}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("actions %v, want %v", ids, want)
 	}
-	for _, id := range want[6:] {
+	for _, id := range want[6:10] {
 		action := ActionByID(id)
 		if !action.Feature || action.Changes != "nothing in the project; opens the file in Neovim" {
 			t.Errorf("%s: %+v", id, action)

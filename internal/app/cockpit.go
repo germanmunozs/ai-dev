@@ -15,6 +15,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/germanmunozs/ai-dev/internal/advise"
 	"github.com/germanmunozs/ai-dev/internal/agent"
 	"github.com/germanmunozs/ai-dev/internal/cockpit"
 	"github.com/germanmunozs/ai-dev/internal/guide"
@@ -159,25 +160,39 @@ type cockpitSource struct {
 // LoadFeatures lists specs/* as Features 004 and 005 recognize them, in
 // name order, each with the state and guide reports.
 func (s cockpitSource) LoadFeatures(context.Context) ([]cockpit.FeatureRow, error) {
-	if _, err := fs.Stat(s.root, "."); err != nil {
+	ids, err := listFeatures(s.root)
+	if err != nil {
+		return nil, err
+	}
+	assignment, _, _, _ := loadAssignment(s.root)
+	selector := selection.NewSelectorFor(agent.NewRegistry(s.executor), assignment)
+	var rows []cockpit.FeatureRow
+	for _, id := range ids {
+		rows = append(rows, featureRow(s.root, id, selector))
+	}
+	return rows, nil
+}
+
+// listFeatures lists specs/* as Feature 004 recognizes them, in name order;
+// the cockpit and ai-dev watch share it.
+func listFeatures(root fs.FS) ([]string, error) {
+	if _, err := fs.Stat(root, "."); err != nil {
 		return nil, fmt.Errorf("the project directory cannot be read: %v", err)
 	}
-	entries, err := fs.ReadDir(s.root, "specs")
+	entries, err := fs.ReadDir(root, "specs")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("specs cannot be read: %v", err)
 	}
-	assignment, _, _, _ := loadAssignment(s.root)
-	selector := selection.NewSelectorFor(agent.NewRegistry(s.executor), assignment)
-	var rows []cockpit.FeatureRow
+	var ids []string
 	for _, entry := range entries {
-		if workflow.FeatureExists(s.root, entry.Name()) {
-			rows = append(rows, featureRow(s.root, entry.Name(), selector))
+		if workflow.FeatureExists(root, entry.Name()) {
+			ids = append(ids, entry.Name())
 		}
 	}
-	return rows, nil
+	return ids, nil
 }
 
 func featureRow(root fs.FS, featureID string, selector guide.Selector) cockpit.FeatureRow {
@@ -263,6 +278,30 @@ func (s cockpitSource) LoadRepository(ctx context.Context) ([]cockpit.Text, erro
 		return nil, err
 	}
 	return cockpit.SanitizeLines(out.String()), nil
+}
+
+// LoadAdvisor is the text of "ai-dev advise", from the same evaluation as
+// advise --format json (016 A1, R-13); it starts only the remote read.
+func (s cockpitSource) LoadAdvisor(ctx context.Context) (cockpit.AdvisorView, error) {
+	result := evaluateAdvice(ctx, s.root, s.executor, advise.Filters{})
+	view := cockpit.AdvisorView{Lines: cockpit.SanitizeLines(string(advise.RenderReportText(result, report.ShellInertQuote)))}
+	for _, rec := range result.Recommendations {
+		if rec.Status != advise.Missing {
+			continue
+		}
+		switch rec.Priority {
+		case "high":
+			view.High++
+		case "medium":
+			view.Medium++
+		case "low":
+			view.Low++
+		}
+	}
+	for _, a := range agent.Catalog() {
+		view.Agents = append(view.Agents, string(a.ID))
+	}
+	return view, nil
 }
 
 // cockpitRunner runs this ai-dev binary with an action's argument vector,

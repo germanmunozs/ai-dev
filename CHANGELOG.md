@@ -10,6 +10,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-28
+
+### Added
+
+- **015 Project Event Watch:** `ai-dev watch [--format text|json] [--feature ID]… [--debounce D] [--heartbeat D] [--environment-interval D] [--once]` observes the project and reports each change as it happens, read-only.
+  - The first event is a snapshot whose objects are exactly the JSON of `workflow state`, `workflow next`, `setup show` and `doctor`. Then one event for each result that changes: feature state, artifacts and next step, features added and removed, agent configuration, environment checks, and heartbeats.
+  - Events are NDJSON in the versioned contract `ai-dev.watch/v1`. A state change carries the recorded Human Gate decision only when a new history entry leads to that state, and never a gate outcome.
+  - At most 1,000 events wait for a client that does not read; beyond that `resync_required` and a new snapshot follow.
+  - It uses kqueue on macOS and inotify on Linux, through the standard library, with no new dependency; other platforms report `watch_unavailable`. `--once` prints the snapshot alone on any platform.
+- **016 Agent Extension Advisor:** `ai-dev advise [--format text|json] [--kind KIND] [--agent ID] [--ask ID]` recommends hooks, subagents, skills, MCP servers and instruction files for the project's agents, read-only, with the evidence for each.
+  - `ai-dev advise capabilities` shows the capability matrix of the eight catalog agents and five kinds, with the project location, format, official source and verified version of each entry.
+  - Eight rules (`advise-rules/1`) with closed-table templates: they copy no project text and add no option that relaxes an agent's permissions. Third-party MCP servers cite their official source and are never fetched unpinned or auto-accepted. Of a Git remote only the hosting is derived; its URL is never shown or stored.
+  - `ai-dev advise plan --select ID… --output FILE` writes a canonical plan outside the project, under the location rules of `init plan --output`; `ai-dev advise apply --plan FILE --confirm-plan sha256:DIGEST` writes the confirmed plan's files atomically per file, inside the project, without following links, never in `.git`, and stages nothing. Changed targets are `stale`, and an interrupted apply is `partially_applied` with exit 2. A plan records its project directory and applies nowhere else, and apply writes a target only if the built-in rules plan exactly that target for the project again.
+  - `--ask ID` then runs that agent, as `agent run` does, with a fixed instruction that holds no project text and asks it to change, install or run nothing.
+  - The JSON contracts are `ai-dev.advise/v1`, `ai-dev.advise-capabilities/v1`, `ai-dev.advise-plan/v1` and `ai-dev.advise-apply/v1`. No new dependency.
+  - The cockpit gains an Advisor area, between Repository and Help, with plan, apply and ask actions under the usual review and confirmation; the digest is typed, never filled in.
+
+### Changed
+
+- The top-level usage, the general help and shell completion list `watch`, and then `advise`.
+- `init plan --output` (008) also refuses a destination inside the project or a Git directory typed in another letter case on a case-insensitive filesystem, such as APFS. The check now compares directory identity as well as the path.
+- `scripts/install-dev.sh` marks development builds as `v0.3.1-dev+<commit>` instead of `v0.2.2-dev+<commit>`.
+- The help of `setup apply --role` lists the roles and the agents once each (`[values: ROLE: …; AGENT: …]`) instead of all 40 `ROLE=AGENT` pairs. Shell completion still offers every pair.
+
 ## [0.3.0] - 2026-11-25
 
 ### Added
@@ -77,7 +101,8 @@ First release.
 - `scripts/install-dev.sh` builds and installs a development version (`v0.1.0-dev+<commit>`) for manual testing, and creates a sandbox project with fake agents.
 - Releases with archives for macOS and Linux (amd64 and arm64), `SHA256SUMS` and a signed SLSA provenance attestation for each archive.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.3.0...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...dev
+[0.4.0]: https://github.com/germanmunozs/ai-dev/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/germanmunozs/ai-dev/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/germanmunozs/ai-dev/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/germanmunozs/ai-dev/compare/v0.1.1...v0.2.0

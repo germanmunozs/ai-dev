@@ -58,7 +58,7 @@ func TestHelpCommand(t *testing.T) {
 			t.Fatalf("%v: help reached a process boundary", args)
 		}
 	}
-	for _, group := range []string{"doctor", "agents", "agent", "workflow", "init", "git", "open", "version", "help"} {
+	for _, group := range []string{"doctor", "agents", "agent", "workflow", "init", "git", "open", "watch", "advise", "version", "help"} {
 		if !strings.Contains(want, "\n  "+group+" ") && !strings.Contains(want, "\n  "+group+"\n") {
 			t.Fatalf("help does not list the %q group:\n%s", group, want)
 		}
@@ -86,7 +86,13 @@ func TestHelpCommandsAreRouted(t *testing.T) {
 		if command.usage == "" {
 			continue
 		}
-		_, stdout, stderr, _, launcher := runTopLevel(t, command.path...)
+		args := command.path
+		if args[0] == "watch" {
+			// watch runs until stopped; --once still proves the routing
+			// and returns (F015-FR-014).
+			args = []string{"watch", "--once"}
+		}
+		_, stdout, stderr, _, launcher := runTopLevel(t, args...)
 		if reachedNoCommand(stdout + stderr) {
 			t.Fatalf("%v is listed in the help but not routed:\nstdout=%q\nstderr=%q", command.path, stdout, stderr)
 		}
@@ -99,7 +105,7 @@ func TestHelpCommandsAreRouted(t *testing.T) {
 func TestTopLevelUsageNamesEveryGroup(t *testing.T) {
 	for _, args := range [][]string{nil, {"bogus"}, {"--bogus"}} {
 		code, stdout, stderr, _, _ := runTopLevel(t, args...)
-		if code != 2 || stdout != "" || stderr != "Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|version|help|completion> [options]\n" {
+		if code != 2 || stdout != "" || stderr != "Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|version|help|completion> [options]\n" {
 			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 		}
 	}
@@ -191,7 +197,12 @@ func TestEveryPathAnswersHelp(t *testing.T) {
 				if !strings.Contains(want, "  --"+option.name) {
 					t.Errorf("%v help lacks --%s", path, option.name)
 				}
-				for _, value := range option.values {
+				values := option.values
+				if option.valuesHelp != "" {
+					// Compound values are stated as their parts (010 Amendment 2).
+					values = []string{"[values: " + option.valuesHelp + "]"}
+				}
+				for _, value := range values {
 					if !strings.Contains(want, value) {
 						t.Errorf("%v help lacks value %q of --%s", path, value, option.name)
 					}
@@ -302,6 +313,21 @@ func TestHelpListsTheAgentCatalog(t *testing.T) {
 	}
 }
 
+// The --role help states the roles and the agents once each instead of every
+// ROLE=AGENT pair, so it grows by one value per agent (Feature 010,
+// Amendment 2); completion still offers every pair.
+func TestHelpStatesRolePairsCompactly(t *testing.T) {
+	want := "  --role ROLE=AGENT  The agent for one role; give all five [values: ROLE: " +
+		strings.Join(roleNames(), "|") + "; AGENT: " + strings.Join(catalogIDs, "|") + "] [repeatable]\n"
+	code, stdout, stderr, _, _ := runTopLevel(t, "help", "setup", "apply")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, want) || strings.Contains(stdout, "specification=") {
+		t.Fatalf("exit %d, stderr %q, want line %q in:\n%s", code, stderr, want, stdout)
+	}
+	if len(roleAgentValues) != len(roleNames())*len(catalogIDs) {
+		t.Fatalf("completion lost ROLE=AGENT pairs: %d", len(roleAgentValues))
+	}
+}
+
 // F014-FR-026: open has its own help, from the catalog.
 func TestOpenHelp(t *testing.T) {
 	for _, args := range [][]string{{"help", "open"}, {"open", "--help"}, {"open", "-h"}} {
@@ -310,6 +336,43 @@ func TestOpenHelp(t *testing.T) {
 			!strings.HasPrefix(stdout, "ai-dev open: Open a project file at a line in Neovim\n\n"+openUsage+"\n") ||
 			!strings.Contains(stdout, "Changes: nothing in the project; opens the file in Neovim\n") {
 			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)
+		}
+	}
+}
+
+// ai-dev help advise and ai-dev advise --help print the same help, for the
+// group and each subcommand, and start nothing (F016-FR-026).
+func TestAdviseHelp(t *testing.T) {
+	for _, test := range []struct {
+		path  []string
+		usage string
+	}{
+		{[]string{"advise"}, adviseUsage},
+		{[]string{"advise", "capabilities"}, adviseCapabilitiesUsage},
+		{[]string{"advise", "plan"}, advisePlanUsage},
+		{[]string{"advise", "apply"}, adviseApplyUsage},
+	} {
+		code, want, stderr, executor, launcher := runTopLevel(t, append([]string{"help"}, test.path...)...)
+		if code != 0 || stderr != "" || !strings.HasPrefix(want, "ai-dev "+strings.Join(test.path, " ")+": ") || !strings.Contains(want, "\n"+test.usage+"\n") {
+			t.Fatalf("help %v: exit=%d stdout=%q stderr=%q", test.path, code, want, stderr)
+		}
+		if executor.lookups != 0 || executor.runs != 0 || launcher.launches != 0 {
+			t.Fatalf("help %v reached a process boundary", test.path)
+		}
+		for _, flag := range []string{"--help", "-h"} {
+			code, stdout, stderr, executor, launcher := runTopLevel(t, append(slices.Clone(test.path), flag)...)
+			if code != 0 || stderr != "" || stdout != want {
+				t.Fatalf("%v %s: exit=%d stdout=%q stderr=%q", test.path, flag, code, stdout, stderr)
+			}
+			if executor.lookups != 0 || executor.runs != 0 || launcher.launches != 0 {
+				t.Fatalf("%v %s reached a process boundary", test.path, flag)
+			}
+		}
+	}
+	_, group, _, _, _ := runTopLevel(t, "help", "advise")
+	for _, sub := range []string{"advise capabilities", "advise plan", "advise apply"} {
+		if !strings.Contains(group, "\n  "+sub+" ") {
+			t.Errorf("help advise does not list %q:\n%s", sub, group)
 		}
 	}
 }
