@@ -13,6 +13,15 @@ type Spec struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
+	// Env holds NAME=value entries added to, or replacing, the parent's
+	// environment. When empty, the process inherits the parent's
+	// environment unchanged.
+	Env []string
+	// ProcessGroup starts the process in its own process group. Cancelling
+	// it signals the whole group, and when it ends any process left in the
+	// group is killed, so no descendant outlives it (Feature 017 review M1).
+	// It has effect on Unix systems only.
+	ProcessGroup bool
 }
 
 // ExitStatus distinguishes a normal process exit from signal termination.

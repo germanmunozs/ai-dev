@@ -10,6 +10,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+
+- **017 Project Initializer:** `ai-dev new [--project-dir PATH]` creates a project from a stack chosen step by step, through each ecosystem's official generator, and adds a harness from built-in templates. Nothing is written until the plan's digest is typed.
+  - The stack catalog `stack-catalog/1` (`ai-dev new options`) offers Java and Kotlin (none or Spring Boot 4.2.0, Gradle; Maven for Java), Go, Python (none or Django 6.1.3, uv) and TypeScript and JavaScript (Vite's vanilla template or React, create-vite 9.4.0, npm). Each entry records its official source, the version verified and the date. Each step offers only options compatible with the earlier ones, and an incompatible combination is refused with the rule it breaks.
+  - Four harness components, chosen per project: tests, linting and formatting; a `Makefile` and a GitHub Actions workflow with actions pinned to commits; the agent harness from 016's rules and templates; and Spec Kit with a base constitution that passes `ai-dev doctor`. `make lint` runs a linter, never a format check. Manifests are edited only with the ecosystems' own commands, shown in the plan, and no build file is edited.
+  - `ai-dev new plan … --output FILE` writes a canonical plan outside the target and its Git work tree; `ai-dev new apply --plan FILE --confirm-plan sha256:DIGEST` plans the choices again, runs the generators in a hidden staging folder next to the target, verifies their output, adds the harness without replacing any generated file, and moves the result onto the absent or empty target with one rename. On any other outcome nothing reaches the target. macOS and Linux only.
+  - The plan states, per step, network use, third-party code and automatic acceptance. Only two are admitted: npm's download prompt for the pinned create-vite, and Spec Kit's not-empty confirmation in its own staging folder. A notice says when the chosen language version does not seem installed.
+  - After creating the project, the assistant offers `ai-dev init` and `ai-dev setup`, each run only on acceptance. `ai-dev new` itself creates no repository, writes no agent configuration and records no Workflow state.
+  - The JSON contracts are `ai-dev.new-options/v1`, `ai-dev.new-plan/v1` and `ai-dev.new-result/v1`. No new dependency.
+
+### Changed
+
+- The top-level usage, the general help and shell completion list `new`.
+- `system.Spec` gains `Env`, entries added to or replacing the parent's environment, and `ProcessGroup`, which starts the process in its own group, signals the group on cancellation and kills what it leaves when it ends (Unix only); their zero values keep today's behaviour.
+- `scripts/install-dev.sh` marks development builds as `v0.4.1-dev+<commit>` instead of `v0.3.1-dev+<commit>`.
+
 ## [0.4.0] - 2026-11-28
 
 ### Added
@@ -101,7 +119,8 @@ First release.
 - `scripts/install-dev.sh` builds and installs a development version (`v0.1.0-dev+<commit>`) for manual testing, and creates a sandbox project with fake agents.
 - Releases with archives for macOS and Linux (amd64 and arm64), `SHA256SUMS` and a signed SLSA provenance attestation for each archive.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...dev
+[0.5.0]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/germanmunozs/ai-dev/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/germanmunozs/ai-dev/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/germanmunozs/ai-dev/compare/v0.2.0...v0.2.1

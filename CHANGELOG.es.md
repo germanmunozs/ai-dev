@@ -10,6 +10,24 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+
+- **017 Project Initializer:** `ai-dev new [--project-dir PATH]` crea un proyecto a partir de una pila elegida paso a paso, mediante el generador oficial de cada ecosistema, y añade un arnés desde plantillas integradas. No se escribe nada hasta que se escribe el digest del plan.
+  - El catálogo de pilas `stack-catalog/1` (`ai-dev new options`) ofrece Java y Kotlin (sin framework o Spring Boot 4.2.0, con Gradle; Maven para Java), Go, Python (sin framework o Django 6.1.3, con uv) y TypeScript y JavaScript (plantilla vanilla de Vite o React, create-vite 9.4.0, con npm). Cada entrada registra su fuente oficial, la versión verificada y la fecha. Cada paso ofrece solo las opciones compatibles con las anteriores, y una combinación incompatible se rechaza con la regla que rompe.
+  - Cuatro componentes del arnés, elegidos por proyecto: tests, linting y formato; un `Makefile` y un workflow de GitHub Actions con las acciones fijadas por commit; el arnés de agentes de las reglas y plantillas de 016; y Spec Kit con una constitución base que pasa `ai-dev doctor`. `make lint` ejecuta un linter, nunca un chequeo de formato. Los manifiestos solo se editan con los comandos propios de cada ecosistema, que el plan muestra, y no se edita ningún archivo de build.
+  - `ai-dev new plan … --output FILE` escribe un plan canónico fuera del destino y de su work tree de Git; `ai-dev new apply --plan FILE --confirm-plan sha256:DIGEST` vuelve a planificar las elecciones, ejecuta los generadores en una carpeta de staging oculta junto al destino, verifica su salida, añade el arnés sin sustituir ningún archivo generado y mueve el resultado al destino ausente o vacío con un único rename. Con cualquier otro resultado no llega nada al destino. Solo macOS y Linux.
+  - El plan indica, por paso, el uso de la red, el código de terceros y la aceptación automática. Solo se admiten dos: la pregunta de descarga de npm para create-vite, fijado, y la confirmación de carpeta no vacía de Spec Kit en su propia carpeta de staging. Un aviso indica cuándo la versión elegida del lenguaje no parece instalada.
+  - Al crear el proyecto, el asistente ofrece `ai-dev init` y `ai-dev setup`, y cada uno se ejecuta solo si se acepta. `ai-dev new` no crea por sí mismo ningún repositorio, no escribe configuración de agentes y no registra estado de Workflow.
+  - Los contratos JSON son `ai-dev.new-options/v1`, `ai-dev.new-plan/v1` y `ai-dev.new-result/v1`. Sin dependencias nuevas.
+
+### Changed
+
+- La línea de uso general, la ayuda general y el autocompletado de la shell incluyen `new`.
+- `system.Spec` añade `Env`, entradas que se añaden al entorno del proceso padre o lo sustituyen, y `ProcessGroup`, que arranca el proceso en su propio grupo, señala al grupo al cancelar y mata lo que deje al terminar (solo Unix); sus valores cero mantienen el comportamiento actual.
+- `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.4.1-dev+<commit>` en lugar de `v0.3.1-dev+<commit>`.
+
 ## [0.4.0] - 2026-11-28
 
 ### Added
@@ -101,7 +119,8 @@ Primera versión.
 - `scripts/install-dev.sh` compila e instala una versión de desarrollo (`v0.1.0-dev+<commit>`) para pruebas manuales, y crea un proyecto sandbox con agentes falsos.
 - Releases con archivos para macOS y Linux (amd64 y arm64), `SHA256SUMS` y una attestation de procedencia SLSA firmada para cada archivo.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...dev
+[0.5.0]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/germanmunozs/ai-dev/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/germanmunozs/ai-dev/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/germanmunozs/ai-dev/compare/v0.2.0...v0.2.1

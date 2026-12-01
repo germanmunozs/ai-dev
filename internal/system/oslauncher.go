@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -19,9 +20,17 @@ func (OSLauncher) Launch(ctx context.Context, spec Spec) (Handle, error) {
 	cmd.Stdin = spec.Stdin
 	cmd.Stdout = spec.Stdout
 	cmd.Stderr = spec.Stderr
-	handle := &osHandle{cmd: cmd}
+	if len(spec.Env) > 0 {
+		cmd.Env = mergeEnv(os.Environ(), spec.Env)
+	}
+	handle := &osHandle{cmd: cmd, group: spec.ProcessGroup && setProcessGroup(cmd)}
 	cmd.Cancel = func() error {
-		err := cmd.Process.Signal(os.Interrupt)
+		var err error
+		if handle.group {
+			err = signalGroup(cmd.Process.Pid, os.Interrupt)
+		} else {
+			err = cmd.Process.Signal(os.Interrupt)
+		}
 		if err == nil {
 			handle.canceled.Store(true)
 		}
@@ -40,10 +49,15 @@ func (OSLauncher) Launch(ctx context.Context, spec Spec) (Handle, error) {
 type osHandle struct {
 	cmd      *exec.Cmd
 	canceled atomic.Bool
+	group    bool
 }
 
 func (h *osHandle) Wait() (ExitStatus, error) {
 	err := h.cmd.Wait()
+	if h.group {
+		// Whatever the process left running in its group goes with it.
+		killGroup(h.cmd.Process.Pid)
+	}
 	if h.cmd.ProcessState == nil {
 		return ExitStatus{}, err
 	}
@@ -52,4 +66,22 @@ func (h *osHandle) Wait() (ExitStatus, error) {
 		ExitCode: h.cmd.ProcessState.ExitCode(),
 		Canceled: h.canceled.Load(),
 	}, err
+}
+
+// mergeEnv returns base with each NAME=value entry of extra added, or
+// replacing every base entry of the same name.
+func mergeEnv(base, extra []string) []string {
+	replaced := map[string]bool{}
+	for _, entry := range extra {
+		name, _, _ := strings.Cut(entry, "=")
+		replaced[name] = true
+	}
+	merged := make([]string, 0, len(base)+len(extra))
+	for _, entry := range base {
+		name, _, _ := strings.Cut(entry, "=")
+		if !replaced[name] {
+			merged = append(merged, entry)
+		}
+	}
+	return append(merged, extra...)
 }
