@@ -1,9 +1,10 @@
 package advise
 
 import (
-	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/templatecheck"
 )
 
 // templateTexts returns every text a template can produce, for every agent,
@@ -54,42 +55,11 @@ func templateTexts(t *testing.T) map[string]string {
 // F016-FR-011, F016-FR-020, SC-004: no template relaxes a permission,
 // accepts automatically or fetches an unpinned package.
 func TestTemplatesNeverRelax(t *testing.T) {
-	forbidden := []string{
-		"npx -y", "npx --yes", " -y ", "--yes", "trust: true", `"trust":true`, `"trust": true`, "autoApprove", "allowed-tools", "allowedTools",
-		"permissionMode", `permission = "always"`, `"allow"`, "bypassPermissions", "acceptEdits", "yolo", "dangerously", "uvx", "pipx run", "docker run",
-	}
-	allowValue := regexp.MustCompile(`(?im)(decision|permission|edit|bash|write)"?\s*[:=]\s*"?allow`)
-	approval := regexp.MustCompile(`approvalMode"?\s*[:=]\s*"?([A-Za-z-]+)`)
 	texts := templateTexts(t)
 	if len(texts) < 60 {
 		t.Fatalf("only %d texts", len(texts))
 	}
-	for name, text := range texts {
-		lower := strings.ToLower(text)
-		for _, f := range forbidden {
-			if strings.Contains(lower, strings.ToLower(f)) {
-				t.Errorf("%s contains %q", name, f)
-			}
-		}
-		if allowValue.MatchString(text) {
-			t.Errorf("%s grants a permission: %q", name, allowValue.FindString(text))
-		}
-		for _, m := range approval.FindAllStringSubmatch(text, -1) {
-			if m[1] != "plan" {
-				t.Errorf("%s: approvalMode %s", name, m[1])
-			}
-		}
-		for rest := text; ; {
-			i := strings.Index(rest, "npx ")
-			if i < 0 {
-				break
-			}
-			rest = rest[i+len("npx "):]
-			if !strings.HasPrefix(rest, "--no-install ") {
-				t.Errorf("%s: npx without --no-install", name)
-			}
-		}
-	}
+	templatecheck.CheckNeverRelaxes(t, texts)
 }
 
 // Every third-party MCP template names a server of the rule data, which

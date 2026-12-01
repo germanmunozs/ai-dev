@@ -1,0 +1,401 @@
+# Tasks: Project Initializer
+
+**Input**: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/new.md` and `quickstart.md` in this directory.
+
+**Tests**: mandatory (constitution IV), written before the code they cover; each must be seen failing before its implementation. Each test task names the requirement or success criterion it proves.
+
+- **No test may start a real generator or a real coding agent, or need the network** (SC-007). Every generator (`spring`, `gradle`, `mvn`, `go`, `uv`, `uvx`, `npm`, `specify`) is a fake shell script from `internal/stackapply/testdata/fakes/`, on a private `PATH` built like `makeFakePATH` in `cmd/ai-dev/main_test.go`. A test that needs the real `go` binary for building ai-dev itself never puts it on the fakes' `PATH`.
+- **`internal/stack` tests** are pure: no file system except `fstest.MapFS` and the embedded templates.
+- **`internal/stackapply`, `internal/app` and end-to-end tests** use the real file system in `t.TempDir()`.
+
+**Owner decisions applied** (plan.md, confirmed 2026-11-30, "si, confirmo las diez"):
+
+1. "Official generator" includes the build tool's own initializer: `uv init`, `gradle init`, Maven's archetype, `create-vite`, besides `spring init`, `django-admin` and `specify`.
+2. The catalog of research R-02, without FastAPI; initial dependencies only for Spring Boot, from the closed list of R-03.
+3. Edits to generated manifests are `edit_manifest` steps (`npm pkg set`, `uv add --dev --frozen`), in the plan and its digest; ai-dev writes no generated file.
+4. JVM lint and format need no build-file edit: a Gradle init script from the harness, and fully qualified, pinned Maven goals.
+5. The base constitution is written before `specify init` and checked byte for byte afterwards.
+6. The agent harness follows 016 as published (no JVM format or tests extensions; no hosting MCP, no commit skill).
+7. SC-002 includes the project's own dependency install (`npm install`, `uv sync`).
+8. The assistant is line-based and asks for the whole plan digest typed.
+9. `new apply` re-derives the plan and refuses with `plan_not_reproduced` otherwise.
+10. Gradle and Maven stacks carry the `network` warning.
+
+**After `/speckit-analyze`** (2026-11-30, "si, aplícalos directamente y haz el commit"):
+- **I1:** `--project-dir` defaults to `.` in `new plan` too.
+- **U1:** the language-version check is a notice outside the plan and its digest.
+- **A1:** T005 has closed lists of prompt-disabling and accepting options.
+- **C1:** `gradle init --use-defaults` and `mvn -B` are prompt-disabling options under F017-FR-004, not automatic acceptances (R-03).
+- **I2:** R-09 follows the contract's plan shape.
+- **I3:** `q` cancels and an empty line takes the default.
+- **U2:** no `.ai-dev-new-*` prohibited area.
+- **I4:** the contract notes its exit-2 cases follow 008 and 016.
+- **U3:** the CI hosting is GitHub Actions only.
+- **I5:** agents default to 003's assignment.
+- **G1:** T001 lists `catalog_test.go:51`.
+- **S1:** the assistant applies its plan in memory.
+- **T1:** the spec's example is Django.
+- **G2:** `--dependency` completes the closed list.
+
+**After the second `/speckit-analyze`** (2026-11-30, "si, aplícalos directamente y haz el commit"):
+- **U4:** on macOS the Java check uses `/usr/libexec/java_home`, never the `/usr/bin/java` stub; the notice tests use a recording launcher; the quickstart fakes include `java` and `node`.
+- **A2:** `generator_unpinned` derives from the catalog field `generator_pinned`.
+- **I6:** plan.md says planning runs the read-only lookups.
+- **A3:** `--console=plain` is an output option.
+- **U5:** each language's version command is named.
+- **T2:** the spec's edge case says the warning is shown with the plan.
+
+**Story order**: US1's generator steps, plan and apply are the engine every other story uses, so US1 comes first and builds plans without harness files. US2 adds the harness to the same plan and apply. US3 exposes the engine without the assistant. US4 adds the offers. The MVP is US1 and US2 together (both P1).
+
+## Phase 1: Setup
+
+- [X] T001 Confirm the baseline on `feature/017-project-initializer`: run `gofmt -l .`, `go vet ./...`, `GOOS=linux go vet ./...` and `go test ./...`, and record the result here.
+  - List every test that pins the top-level usage line, the general help's command list or the completion command list, with `git grep -n -E 'advise\|version|"advise", "version"' -- '*_test.go'`. At planning time these were:
+    - `cmd/ai-dev/workflowguide_test.go:180`
+    - `internal/app/completion_test.go:75,84`
+    - `internal/app/gitmanagement_regression_test.go:35-36`
+    - `internal/app/help_test.go:61,108`
+    - `internal/app/workflowguide_test.go:197-198`
+    - `internal/app/workflowstate_test.go:268`
+  - Also list `internal/app/catalog_test.go:51,63` (`TestCatalogCoversRoutedPaths`): the command list, which gains `new`, `new options`, `new plan` and `new apply`, and the group list, which gains `new` because `new` has subcommands.
+  - Record both lists here. Only these expectations may change (A1–A3, SC-008).
+
+  **Result (2026-11-30):** `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `go test ./...` exit 0, every package ok. The pinned usage and command-list expectations are exactly the ten locations listed above, plus `internal/app/catalog_test.go:51,63`. The checklist `checklists/requirements.md` is 16 of 16.
+
+## Phase 2: Foundational (blocks every story)
+
+**The process environment (R-05)**
+
+- [X] T002 [P] Tests in `internal/system/oslauncher_test.go`, before T003 (F017-FR-007):
+  - a `Spec` with `Env: []string{"AI_DEV_T=1"}` gives the child the parent's environment plus `AI_DEV_T=1`;
+  - an entry whose name the parent already has replaces it, and the child sees exactly one entry of that name;
+  - the zero value of `Env` keeps the parent's environment exactly, as today.
+- [X] T003 Add `Env []string` to `system.Spec` in `internal/system/launcher.go`, and in `internal/system/oslauncher.go` set `cmd.Env` only when `Env` is not empty: `os.Environ()` with each `NAME=value` entry added or replacing the entry of the same name. Every existing caller is unchanged.
+
+**The shared template deny list (SC-005)**
+
+- [X] T004 [P] Move the forbidden strings and the two regular expressions of `TestTemplatesNeverRelax` (`internal/advise/templates_test.go`) into `internal/testutil/templatecheck/templatecheck.go`, unchanged in content, exporting `CheckNeverRelaxes(t *testing.T, texts map[string]string)`. `TestTemplatesNeverRelax` calls it with the same texts and its own `len(texts) < 60` guard; `go test ./internal/advise/ ./internal/testutil/...` passes with the same result.
+
+**The stack catalog (R-02, R-03, R-05)**
+
+- [X] T005 [P] Tests `internal/stack/catalog_test.go`, before T006 and T007 (F017-FR-001, FR-002, FR-003, FR-004, FR-022):
+  - `version` is `stack-catalog/1`; the languages are exactly, in order, `java`, `kotlin`, `go`, `python`, `typescript`, `javascript`, each with its versions ascending and its default among them (R-02: Java and Kotlin 21, **25**; Go 1.26, **1.27**; Python 3.14, **3.15**; TypeScript and JavaScript 22, **24**, 26);
+  - every language's first framework is `none`; frameworks are exactly those of R-02 (Spring Boot 4.2.0 for Java and Kotlin, Django 6.1.3 for Python, React for TypeScript and JavaScript with create-vite 9.4.0); no `fastapi`;
+  - every language, framework and generator entry has a non-empty `source`, `version_verified` and a `verified_on` date in `YYYY-MM-DD` (F017-FR-001);
+  - every generator entry has a `program`, an `install_reference` starting with `https://`, at least one step, and `unavoidable` empty (R-03);
+  - the closed dependency list is exactly `actuator`, `data-jpa`, `devtools`, `security`, `validation`, `web`, `webflux`, and only Spring Boot has one;
+  - the fixed environment per step is exactly R-05's: `NO_COLOR=1` for all; `UV_PYTHON_DOWNLOADS=never`, `UV_NO_PROGRESS=1` for `uv` and `uvx`; `npm_config_update_notifier=false`, `npm_config_fund=false`, `npm_config_audit=false` for `npm`;
+  - exactly one step in the whole catalog has a non-empty `auto_accept`, the `npm exec --yes --package=create-vite@9.4.0` step; no step's argument vector contains any of the accepting options `--yes`, `-y`, `--assume-yes`, `--force`, `-f`, except that one `--yes` (F017-FR-022);
+  - the only prompt-disabling options in the catalog are exactly `--non-interactive` (`specify`), `--no-interactive` (`create-vite`), `-B` (`mvn`) and `--use-defaults` (`gradle`), each only on its own program (F017-FR-004, R-03); `--console=plain`, `-ntp` and `NO_COLOR` only change output;
+  - `generator_pinned` is `true` exactly for the create-vite step, the `uvx` Django step and the Maven archetype step, and `false` for `spring`, `gradle init`, `go mod init`/`go mod edit`, `uv init` and `specify`; `edit_manifest` steps (`npm pkg set`, `uv add`) are not generators and carry no `generator_pinned` (data-model "Generator Entry");
+  - every step whose program is downloaded at run time (`npm exec`, `uvx`, Maven's plugin and archetype) names an exact version (`create-vite@9.4.0`, `django==6.1.3`, `maven-archetype-plugin:3.4.1`, `archetypeVersion=1.5`) (F017-FR-022);
+  - the create-vite templates are exactly `vanilla`, `vanilla-ts`, `react`, `react-ts` (R-03 note);
+  - the Gradle and Maven entries carry `network: true` (owner decision 10).
+- [X] T006 [P] Tests `internal/stack/rules_test.go`, before T007 (F017-FR-003, US3 scenario 1): each rule of R-02 accepted and refused, the refusal naming exactly its identifier: `spring-boot-java`, `kotlin-gradle-only` (Kotlin with Maven), `django-python`, `vite-node`, `framework-build` (for example Django with npm). An unknown language, version, framework, framework version or build tool is a usage refusal, distinct from a rule refusal. `Compatible(partial choices)` lists, for each next step, only the options that some complete combination accepts (US1 scenario 1).
+- [X] T007 Implement `internal/stack/catalog.go`: the types of data-model.md ("Stack Catalog", "Language", "Framework", "Generator Entry", "Compatibility Rule"), the catalog as Go data with R-02's and R-03's sources, versions and dates, the rules, and `Compatible`. Generator argument vectors are fixed words plus the placeholders `{name}`, `{group}`, `{artifact}`, `{package}`, `{module}`, `{version}`, `{framework_version}`, `{dir}`, `{deps}` only.
+
+**Metadata (R-04)**
+
+- [X] T008 [P] Tests `internal/stack/metadata_test.go`, before T009 (F017-FR-005, SC-003):
+  - each pattern of R-04 accepts its valid examples and refuses, for every field: a leading `-` (`-rf`, `--help`), a space, `'`, `"`, `=`, `\`, `$`, `$(id)`, `` ` ``, `..`, `/` (except in `module`), a NUL, a newline and other control characters, a non-ASCII letter, an empty value and an over-long value (`module` over 200 bytes);
+  - defaults: `name` is the target's base name when it matches `^[a-z][a-z0-9-]{0,62}$`, otherwise a usage refusal asking for `--name`; a JVM `package` defaults to `{group}.{artifact with - removed}`; `artifact` defaults to `name`; Go's `module` defaults to `name`; `group` has the default `com.example`;
+  - a field the chosen stack does not use is refused (contract: "one the stack does not use is a usage error").
+- [X] T009 Implement `internal/stack/metadata.go`.
+
+**Boundaries (R-13, SC-006)**
+
+- [X] T010 [P] Structural tests `internal/stack/deps_test.go`: `go list -deps ./internal/stack` contains no `os/exec`, `internal/system`, `internal/gitmanager`, `internal/gitprocess`, `internal/gitstore`, `internal/configstore`, `internal/gatestore`, `internal/workflow`; its non-standard imports are only `internal/advise` and what `internal/advise` imports; and `sourcecheck.CheckPackageWritesNothing(t, ".")` passes.
+
+**Fake generators (SC-007)**
+
+- [X] T011 [P] Create `internal/stackapply/testdata/fakes/` with POSIX `sh` scripts named `spring`, `gradle`, `mvn`, `go`, `uv`, `uvx`, `npm`, `specify`, `java` and `node` (the last two only answer their version command, for quickstart runs on Linux; the unit tests of the notice use a recording launcher). Each appends one line `<program> <args joined with NUL-safe quoting>` and one line with the values of `NO_COLOR`, `UV_PYTHON_DOWNLOADS` and `npm_config_fund` to `$AI_DEV_FAKE_LOG`, then writes a small fixed tree into its working directory (or `{dir}`) matching the real generator's manifest (`build.gradle.kts`, `pom.xml`, `go.mod`, `pyproject.toml`, `package.json`, `manage.py`, `.specify/…`). Behaviour switches read from `$AI_DEV_FAKE_MODE` (`exit3`, `symlink`, `dotgit`, `fifo`, `big`, `sleep`, `prettierrc`, `constitution`, `escape`), so one fake set covers every refusal test. `specify` keeps an existing `.specify/memory/constitution.md` and otherwise writes a placeholder one, as the real one does (R-08). Add `internal/stackapply/fakes_test.go` with a helper `fakePATH(t) (dir, log string)` that copies the scripts with mode 0755 into `t.TempDir()`. Copy them for quickstart step 1 as its prerequisites say.
+
+**Checkpoint:** catalog, rules, metadata, environment and fakes ready.
+
+**Result of Phase 2 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...`, `GOOS=linux go vet ./...` and `GOOS=windows go vet` of `stack`, `advise` and `templatecheck` ok.
+- `go test -race ./...` exit 0, every package ok.
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- Each new test was seen failing (missing code) before its implementation; the fake tests run only the scripts of `testdata/fakes`.
+- Every source and installation URL of the catalog answered HTTP 200 on 2026-11-30 (`curl -I`, read-only).
+
+Notes for review:
+- **Where steps run.** Spring Boot (`--extract {dir}`), create-vite (`{dir}`) and Maven's archetype create the project directory themselves; the other steps run inside it. Each step template has `Workdir` (`staging` or `project`) and each generator `ProjectDir` (`project`, or `{artifact}` for Maven, whose archetype names the directory after the artifact). data-model.md records both. US1 (T022) moves `staging/<ProjectDir>` onto the target.
+- **Spec Kit placeholder.** The Spec Kit steps use `{agent}`, filled with the integration key (R-03's "`{first}`" and "`{key}`").
+- **Rule order.** `framework-build` is checked before `vite-node`, so Python with npm is refused as `framework-build`, not by a Node version rule that does not concern it.
+- **Not verified here:** whether `gradle init --test-framework junit-jupiter` is accepted for `kotlin-application` (R-03 gives it for both types); the owner's SC-002 run (T050) will show it.
+- `templatecheck.Violations` returns the reasons, and `CheckNeverRelaxes` reports them; `TestTemplatesNeverRelax` keeps its guard of at least 60 texts.
+
+## Phase 3: User Story 1 — Create a new project by choosing its stack step by step (Priority: P1) 🎯 MVP
+
+**Goal**: the assistant asks the stack step by step, shows the plan with its exact generator commands and digest, and creates the skeleton through the official generator only after the typed digest.
+
+**Independent Test**: with the fakes on `PATH`, drive `ai-dev new` through a pseudo-terminal choosing Java 25, Spring Boot 4.2.0 and Gradle: the fake `spring` receives exactly the catalog's vector, the target holds exactly the fake tree, and nothing exists before the digest is typed.
+
+### Tests for User Story 1
+
+- [X] T012 [P] [US1] Tests `internal/stack/steps_test.go` (SC-003, F017-FR-005, FR-007, FR-022): for every catalog combination (language × version × framework × framework version × build tool), the filled steps equal, byte for byte, a golden table written from R-03's argument vectors, with `program`, `argv`, `env`, `network`, `third_party_code`, `auto_accept` and `kind` `generate`. In particular: Spring Boot uses `--type=gradle-project-kotlin` or `--type=maven-project`, `--language=java|kotlin` and `--dependencies=` with the chosen dependencies sorted and comma-joined (the option omitted when none); Go is `go mod init {module}` then `go mod edit -go={version}`; Django is the three steps `uv init --bare …`, `uvx --from django==6.1.3 django-admin startproject {package} .`, `uv add --frozen django==6.1.3`; create-vite's `{dir}` is `.`. Every metadata value is its own argument or follows a fixed `--option=`, so none can be read as an option.
+- [X] T013 [P] [US1] Tests `internal/stack/plan_test.go` (F017-FR-015, R-09, data-model "Project Plan"):
+  - `BuildPlan(choices)` for every combination twice gives identical canonical bytes; the encoding has the member order of contracts/new.md, is compact and ends with one newline; `plan_digest` is `sha256:` plus the SHA-256 of the canonical bytes of `plan`;
+  - `plan.warnings` is sorted and uses only `network`, `third_party_code`, `auto_accept`, `generator_unpinned`, `runs_with_your_permissions` (never `language_version_missing`, which is a notice outside the plan); `runs_with_your_permissions` is always present; `auto_accept` exactly for create-vite; `generator_unpinned` exactly when some `generate` or `speckit` step has `generator_pinned` `false` (so for every stack except TypeScript and JavaScript without `speckit-constitution`, and Java with Maven without it);
+  - `choices.dependencies` and `choices.components` are "sorted, unique"; `choices.agents` is in "catalog order, unique";
+  - `ParsePlan` returns `plan_modified` for any changed, added or removed byte (including a trailing space and a missing final newline), `plan_invalid` for another `schema_version` or `catalog_version`, a relative or unclean `target`, or a `plan_digest` that is not `sha256:` and 64 lower-case hexadecimal digits;
+  - `Reproduces(plan)` is true for a built plan and false when any step, environment entry, warning or harness file differs, even with a recomputed digest (owner decision 9);
+  - an incompatible combination returns the rule's refusal and no plan.
+- [X] T014 [P] [US1] Tests `internal/stackapply/target_test.go` (R-08 step 1, US1 scenario 4, spec Edge Cases): `CheckTarget(path)` resolves to an absolute physical path; accepts an absent target and an empty directory; refuses a directory with any entry, including only `.git` (`target_not_empty`); refuses a missing parent or a parent that is a file (`target_parent_missing`); refuses a target that is a file or a symbolic link (`target_not_empty`). `MissingProgram(plan, lookPath)` returns the first step program that `lookPath` cannot find with its catalog `install_reference` (`generator_missing`, US1 scenario 5). `LanguageNotice(choices, goos, launcher)` runs only the language's read-only version command of the catalog for that OS (Java and Kotlin: `/usr/libexec/java_home -v {version}` on `darwin`, never `/usr/bin/java`, and `java -version` on `linux`; Go: `go version`; Python: `uv python find {version}`; TypeScript and JavaScript: `node --version`) through a recording launcher, never the real program, and returns `language_version_missing` when the program is missing, fails, or reports another major version; it never blocks (spec Edge Cases).
+- [X] T015 [P] [US1] Tests `internal/stackapply/apply_test.go`, with the fakes of T011 and a recording of the parent before and after (SC-004, F017-FR-007, FR-008, FR-016, R-08):
+  - success: the steps run in plan order, each with working directory `<staging>/project`, exactly the plan's `argv` and its `env` entries visible to the child; the target then holds exactly the fake tree; no `.ai-dev-new-*` entry remains in the parent; the result is `created` with each step's exit code;
+  - both an absent target and an empty directory target succeed;
+  - refusals and failures, each with the parent's listing and the target unchanged and no staging left: `target_not_empty` (a file created after planning), `target_parent_missing`, `generator_missing`, `generator_failed` (fake exits 3; `subject` is the program, and its exit code is in `steps`), `generator_timeout` (a short limit injected through an option), `unsafe_output` with the path (a symbolic link, a `.git` directory two levels down, a FIFO), `output_too_large` (limits injected low: entries, total size, one file);
+  - the target filled between the checks and the rename (injected hook before the rename) gives `target_not_empty` and leaves the other process's file untouched;
+  - a cancelled context during a step interrupts it and removes the staging;
+  - staging is created with mode 0700 in the target's parent.
+- [X] T016 [P] [US1] Test `internal/stackapply/apply_other_test.go` with build tag `!darwin && !linux`: `Apply` returns `platform_unsupported` and starts nothing (F017-FR-016). Run it with `GOOS=windows go vet ./internal/stackapply/` and `GOOS=freebsd go test -c`.
+- [X] T017 [P] [US1] Structural test `internal/stackapply/deps_test.go` (R-13, SC-006): the non-standard imports of `internal/stackapply` are only `internal/stack`, `internal/system` and what they import; none of `internal/gitmanager`, `internal/gitprocess`, `internal/gitstore`, `internal/configstore`, `internal/gatestore`, `internal/workflow`.
+- [X] T018 [P] [US1] Tests `internal/app/new_wizard_test.go`, with scripted input lines and a fake launcher over the fakes of T011 (F017-FR-017, US1 scenarios 1–5):
+  - after `kotlin`, the build step offers only `gradle`; after `java` `21`, the framework step offers `none` and `spring-boot`; Spring Boot asks the closed dependency list; Go asks no framework version and no dependencies; options are numbered and accept the number or the identifier; an unknown answer asks again;
+  - the questions come in the order target (unless `--project-dir`), language, language version, framework, framework version, build tool, metadata with defaults, dependencies, harness components, agents;
+  - `q` at each step cancels with `cancelled`, exit 2, and nothing is written; an empty line takes the step's default (metadata, agents) or asks again where there is none; a typed digest that differs cancels like `q`;
+  - a `language_version_missing` notice is shown with the plan and does not change its digest;
+  - a non-empty target is refused before the language question, explaining it must be absent or empty;
+  - a missing generator names the program and its installation reference and creates nothing;
+  - the plan text shows the target, the choices, each step as a quoted command line with its warnings ("uses the network", "downloads and runs third-party code", "accepts the package manager's download prompt automatically"), every harness file and the digest, before "Type the plan digest to create the project:";
+  - without a terminal on stdin or stdout: exit 2 and nothing asked.
+- [X] T019 [P] [US1] Test `internal/app/new_wizard_pty_test.go`, on the pattern of `internal/app/setup_wizard_pty_test.go` (SC-001, US1 Independent Test): the whole run for Java 25, Spring Boot 4.2.0, Gradle in a pseudo-terminal; the fake log shows exactly the catalog's `spring init` vector; the target does not exist before the digest is typed and holds exactly the fake tree after.
+
+### Implementation for User Story 1
+
+- [X] T020 [US1] Implement `internal/stack/steps.go`: fill the catalog's argument vectors from validated choices only, in the order `generate`, `edit_manifest`, `speckit`.
+- [X] T021 [US1] Implement `internal/stack/plan.go`: `Choices`, `Step`, `HarnessFile`, `Plan` as in data-model.md; `BuildPlan(choices) (Plan, *Refusal)`; the canonical encoding and `Digest` (reuse `advise.Digest`); `ParsePlan(bytes)`; `Reproduces(plan)`. Harness files stay empty until US2.
+- [X] T022 [US1] Implement `internal/stackapply/target.go` (`CheckTarget`, `MissingProgram`, `LanguageNotice`) and `internal/stackapply/apply.go`, `apply_posix.go`, `apply_other.go` (build tags as in `internal/adviseapply`): `Apply(ctx, plan, launcher, options) Result` with the re-check of the target, `os.MkdirTemp(parent, ".ai-dev-new-*")`, the steps through `system.Launcher` with `Spec.Env` and a 10-minute limit per step, the verification walk with `Lstat` in an `os.Root` (20,000 entries, 256 MiB, 64 MiB per file, no `.git`, no symbolic link, device, socket or FIFO), `os.Rename(staging/project, target)` mapping `ENOTEMPTY`/`EEXIST` to `target_not_empty`, and `os.RemoveAll` of the staging path only, on every path out. Options inject the limits, the timeout and the pre-rename hook for tests only.
+- [X] T023 [US1] Implement `internal/app/new_render.go`: the plan text of contracts/new.md, quoting every developer or generator value with `report.ShellInertQuote`.
+- [X] T024 [US1] Implement `internal/app/new_wizard.go` and the routing of `new` in `internal/app/app.go` (without changing the usage line, which is T044): the line-based assistant of R-11 on the pattern of `internal/app/setup_wizard.go`; it builds the plan with `stack.BuildPlan`, shows it with any notice, asks for the whole digest and applies the same in-memory plan with `stackapply.Apply`; it writes no plan file.
+
+**Checkpoint:** US1 works with the fakes: quickstart steps 2.2 and 4 (without harness) pass.
+
+**Result of Phase 3 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack` and `stackapply` ok.
+- `go test -race ./...` exit 0, every package ok, including the pseudo-terminal test of T019, which runs the built binary with only the fakes on `PATH`.
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- Each new test was seen failing before its implementation; no real generator or agent ran.
+
+Notes for review:
+- **The rename uses `syscall.Rename`.** Go's `os.Rename` refuses any existing destination directory, even an empty one, before calling `rename(2)`. `apply_posix.go` therefore calls `rename(2)` directly, which replaces an empty directory and fails with `ENOTEMPTY`, `EEXIST` or `ENOTDIR` otherwise (R-08 step 6). Tested on macOS here; Linux runs in CI.
+- **`project_dir` and `workdir` are in the plan.** Apply needs them, and the digest covers them; contracts/new.md and data-model.md record both. `Apply` accepts only a single path segment as `project_dir`.
+- **An interrupted apply is `cancelled`, exit 2** (contracts/new.md).
+- **The plan text** quotes every word of a command and every metadata value with `report.ShellInertQuote`; harness file lines are shown with the same escaping, without the surrounding quotes.
+- **`GOOS=windows go vet ./internal/system/`** still fails on the existing `syscall.Kill` in `oslauncher_test.go`, as it did before this feature (checked with the changes stashed); the new packages pass.
+- **On macOS, T019 runs the real `/usr/libexec/java_home -v 25`** for the language notice. It only reads, opens no dialog, and is not a generator; the notice is not asserted there. The unit tests of the notice use a recording launcher.
+- In the assistant, `q` cancels, an empty line takes the shown default, and harness components default to all four (SC-001). Components are recorded in the plan; their files and steps come with US2.
+
+## Phase 4: User Story 2 — Get a ready harness with the project (Priority: P1)
+
+**Goal**: the four harness components, from built-in templates, without touching generated files.
+
+**Independent Test**: with the fakes, for each stack and component set, the harness files are exactly the templates; a collision refuses; the base constitution survives the fake `specify`. SC-002 with real toolchains is T050.
+
+### Pinned tool versions (owner decision; research R-06)
+
+- [X] T025 [US2] Verify and pin the harness tool versions from their official sources, without installing or running any of them: Vitest, Prettier and oxlint (registry.npmjs.org metadata), pytest and ruff (pypi.org JSON), Spotless Gradle plugin and Spotless Maven coordinates, google-java-format, ktlint, `com.spotify.fmt:fmt-maven-plugin`, `maven-checkstyle-plugin` and Checkstyle (Maven Central metadata, Gradle Plugin Portal), and the full commit SHAs of the release tags of `actions/checkout`, `actions/setup-java`, `actions/setup-go`, `astral-sh/setup-uv` and `actions/setup-node` (GitHub). Record each with its source, version and date in a new table in `research.md` R-06, and in the catalog data of `internal/stack/catalog.go`. Check each against the stack's language versions (for example the oxlint and Vitest `engines.node` against Node 22). Note here anything that could not be verified.
+
+### Tests for User Story 2
+
+- [X] T026 [P] [US2] Tests `internal/stack/harness_test.go` (F017-FR-009, FR-010, FR-011, FR-013, FR-014, US2 scenarios 1, 2, 4, 5):
+  - for each stack (Go; Java/Gradle; Java/Maven; Kotlin/Gradle; Python none and Django; TypeScript and JavaScript none and React) and each subset of `tests-lint-format` and `ci-commands`, the harness paths are exactly those of R-06's table plus `Makefile` and `.github/workflows/ci.yml` for `ci-commands`, "sorted by `path`", each with its `component` and a `content_digest` of its content;
+  - a component not chosen contributes none of its files and none of its steps;
+  - the `Makefile` has the targets `build`, `test`, `lint` and `format` with R-06's commands per stack (Gradle's lint and format use `--init-script gradle/ai-dev-quality.init.gradle.kts`; Maven's use the fully qualified, pinned goals of T025);
+  - `ci.yml` has one job on `ubuntu-latest`, installs the chosen language version with the official setup action pinned to a 40-character SHA, and runs build, test and lint; with dependencies installed first for npm and uv (owner decision 7);
+  - `edit_manifest` steps: npm `npm pkg set` sets only keys the pinned template does not define (for React, not `lint`), uv `uv add --dev --frozen pytest==<pin> ruff==<pin>`; they come after every `generate` step;
+  - `speckit-constitution`: the steps `specify init --here --non-interactive --integration {first} --script sh --ignore-agent-tools`, then `specify integration install {key} --script sh` per further agent, with the keys `claude`, `codex`, `droid`, `gemini`, `kiro-cli`, `vibe`, `opencode`, `qwen` mapped from the agent catalog in its order; the harness file `.specify/memory/constitution.md` with `before_generators: true` "only for the base constitution";
+  - the base constitution passes `checks.NewConstitutionCheck` over a `fstest.MapFS` holding it, and contains `cross-agent review`;
+  - every template is valid for its format (the JSON files parse; `ci.yml` has no tab; `Makefile` recipe lines start with a tab).
+- [X] T027 [P] [US2] Test `internal/stack/templates_test.go` (SC-005, F017-FR-014): `templatecheck.CheckNeverRelaxes` (T004) over every harness file of every combination with every component, and over the agent-harness files of T028's combinations.
+- [X] T028 [P] [US2] Tests `internal/stack/agents_test.go` (F017-FR-012, R-07, US2 scenario 3):
+  - the synthetic tree holds exactly the stack's empty manifest, the chosen harness files, `.specify/` and the constitution when `speckit-constitution` is chosen, `.github/workflows/` when `ci-commands` is chosen, and nothing else;
+  - for each stack with all four components and agents `claude-code` and `codex-cli`, the agent files equal what `advise.Evaluate` and `advise.BuildPlan` give for that tree with every selectable `missing` recommendation selected, all as creates;
+  - Go, Python and TypeScript get `format-on-edit` and `tests-skill`; JVM stacks do not (owner decision 6); no stack gets `hosting-mcp` or `commit-message-skill`; `review-subagent` appears only with `speckit-constitution`;
+  - only kinds `supported` in 016's matrix for each agent appear (F016-FR-004);
+  - an agent-harness path equal to another harness path is a planning refusal naming it.
+- [X] T029 [P] [US2] Tests `internal/stackapply/harness_test.go`, with the fakes (F017-FR-023, R-08 steps 3 and 5, SC-004):
+  - the base constitution exists in staging before the fake `specify` runs, and is byte-identical after;
+  - the fake in mode `constitution` rewrites it → `harness_collision` with `.specify/memory/constitution.md`;
+  - the fake in mode `prettierrc` writes `.prettierrc.json` → `harness_collision` with that path;
+  - each harness file is created with mode 0644 and exactly its content; directories are created as needed inside the `os.Root`;
+  - in every refusal the parent and target are unchanged and no staging remains.
+
+### Implementation for User Story 2
+
+- [X] T030 [US2] Add `internal/stack/templates/` (embedded with `embed`) and `internal/stack/harness.go`: per stack and component, the files of R-06, the `Makefile`, `ci.yml`, the Gradle init script, the Checkstyle configuration, `ruff.toml`, `.prettierrc.json`, the example tests, and the base constitution (Version, Ratified, "cross-agent review"); the `edit_manifest` and `speckit` steps.
+- [X] T031 [US2] Implement `internal/stack/agents.go`: the synthetic `fstest.MapFS` of R-07 and the calls to `advise.Evaluate` and `advise.BuildPlan`, turning each target into a harness file of component `agent-harness`.
+- [X] T032 [US2] Extend `BuildPlan` in `internal/stack/plan.go` with the harness files and steps, and `Apply` in `internal/stackapply/apply.go` with the constitution first, the check after the steps, and the harness writes with `O_EXCL` before the rename.
+
+**Checkpoint:** US1 + US2 is the MVP: quickstart steps 2–4 pass with the fakes.
+
+**Result of Phase 4 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack`, `stackapply` and `templatecheck` ok.
+- `go test -race ./...` exit 0, every package ok.
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- T025's versions were read from registries and GitHub only (research R-06); nothing was installed or run.
+- Each new test was seen failing before its implementation; only the fake generators ran.
+
+Two owner decisions taken during this phase (spec Clarifications, "Session 2026-11-30 (implementation, Phase 4)"):
+1. **Lint is a linter, not a format check** ("Lint sin formato"). The generated code does not follow the formatters' styles, so `make lint` runs Checkstyle (Java), the Kotlin compiler with warnings as errors, `ruff check` or oxlint, and `make format` applies the formatter. CI never checks formatting. Research R-06 records it.
+2. **Spec Kit runs in its own staging folder with `--force`** ("Carpeta propia + --force"). Spec Kit's source refuses `init --here --non-interactive` in a non-empty folder without `--force`. The folder `.speckit` holds only the base constitution, which Spec Kit keeps; its output is verified, the constitution checked byte for byte, and moved into the project, refusing any path the project already has. F017-FR-022 is amended to admit this second automatic acceptance, shown in the plan with its warning.
+
+Notes for review:
+- **The Gradle init script is Groovy** (`gradle/ai-dev-quality.init.gradle`, not `.kts`): Groovy configures the Kotlin compile tasks without their classes on the script's classpath.
+- **`created_on`** is a new plan choice: the base constitution's ratification date, required with `speckit-constitution` and empty otherwise, so a plan reproduces on a later day. The assistant sets it to today; contracts/new.md and data-model.md record it.
+- **The agent harness is 016's output for the synthetic tree.** For Python 016 has no tests command, so Python gets no tests skill; JVM stacks get no format hook or tests skill, as owner decision 6 accepted.
+- **Without `tests-lint-format`,** the Makefile's targets that need its tools print "not configured" and succeed; Go always has its own, and Django tests with `manage.py test`.
+- **Not verified here, for the owner's SC-002 run (T050):** that the Groovy init script applies Spotless and Checkstyle in Gradle 9.9.3; that `fmt-maven-plugin` 2.29 and `maven-checkstyle-plugin` 3.6.0 use their own bundled google-java-format and Checkstyle versions (the CLI cannot set them); that the React (JavaScript) template, like `react-ts`, defines its own `lint` script; whether Spec Kit's integrations write `.claude/settings.json` or `.codex/config.toml` (only when workflow events are configured, from its source), which would collide with the agent harness and refuse the apply.
+
+## Phase 5: User Story 3 — Create a project without the assistant (Priority: P2)
+
+**Goal**: `new options`, `new plan` and `new apply` with the JSON contracts and exit codes of contracts/new.md.
+
+**Independent Test**: plan and apply the same choices with `new plan`/`new apply` and with the assistant: the same digest and the same tree.
+
+### Tests for User Story 3
+
+- [X] T033 [P] [US3] Tests `internal/stack/options_test.go` (F017-FR-018, US3 scenario 3): `ai-dev.new-options/v1` lists every language, version, framework, framework version, build tool, dependency, rule, component and generator with `network`, `third_party_code`, `auto_accept` and `install_reference`; member order as in contracts/new.md; compact with one final newline; no time; deterministic.
+- [X] T034 [P] [US3] Tests `internal/app/new_test.go` for `new options` and `new plan` (F017-FR-015, FR-020, contracts/new.md):
+  - `new options` text and `--format json`, exit 0, `report_produced`;
+  - `--project-dir` defaults to `.` (F017-FR-016): with the working directory as an empty target and `--output` a sibling file, `plan_written` with that target; with `--output plan.json` (inside the target) `unsafe_output_path`;
+  - a `language_version_missing` notice appears in the text and in the result's `notices`, and the plan file and digest are the same with and without it;
+  - `new plan` usage errors, exit 2: a missing `--lang`, `--version`, `--build` or `--output`; an unknown option; a hostile metadata value (`--name -rf`, `--group 'a b'`); a metadata option the stack does not use; `--framework-version` missing where required; `--format` other than `text` or `json`;
+  - exit 1 with no plan file: `incompatible` with `reason` the rule identifier; `generator_missing` with `subject` the program; `target_not_empty`; `target_parent_missing`;
+  - exit 2: `output_exists`; `unsafe_output_path` for an output inside the target, or inside the Git areas of the work tree that contains the target, when there is one (R-09);
+  - exit 0, `plan_written`: the file is the canonical plan, mode 0600; the JSON result is `ai-dev.new-result/v1` with `output` and `plan_digest`; the text lists the plan as T018 checks; `--agent` defaults to `claude-code` and `codex-cli` when `agent-harness` or `speckit-constitution` is chosen.
+- [X] T035 [P] [US3] Tests `internal/app/new_apply_test.go` for `new apply` with the fakes (F017-FR-016, FR-020, US3 scenario 2, SC-004): every outcome of the contract table with its exit code: `created` (0); `digest_mismatch`, `plan_modified`, `plan_invalid`, `plan_not_reproduced` (a hand-edited step with a recomputed digest), `target_not_empty`, `target_parent_missing`, `generator_missing`, `generator_failed`, `generator_timeout`, `unsafe_output`, `output_too_large`, `harness_collision` (1); `internal_failure` (2, a staging creation failure injected); a malformed `--confirm-plan` (2). Each non-`created` outcome leaves the target and parent unchanged and no staging. In JSON, generator output goes to standard error and the JSON alone to standard output.
+- [X] T036 [P] [US3] Test in `internal/app/new_wizard_test.go` (F017-FR-017, US3 Independent Test): for the same target and choices, the assistant's plan digest equals `new plan`'s, and both applies give the same tree with the same fakes.
+
+### Implementation for User Story 3
+
+- [X] T037 [US3] Implement `internal/stack/options.go`: the `ai-dev.new-options/v1` document and its text form.
+- [X] T038 [US3] Implement `internal/app/new.go`: `RunNew(ctx, args, deps)` with `options`, `plan` and `apply`; `--project-dir` defaulting to `.`; the plan written with `planoutput.Write` and the prohibited areas of R-09 (the target, and 008's Git areas read as `advise plan` reads them); the `language_version_missing` notice in the text and the result's `notices`; `stackapply.Apply`; the `ai-dev.new-result/v1` document; the exit codes of contracts/new.md. The assistant of T024 shares the same functions.
+
+**Checkpoint:** quickstart steps 1–3 pass.
+
+**Result of Phase 5 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack` and `stackapply` ok.
+- `go test -race ./...` exit 0, every package ok; the 22 `TestNew…` tests of `internal/app` ran, none skipped (the temporary directory is on APFS here).
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- A built binary ran `new options` and `new plan` with only the fakes on `PATH`: `plan_written`, exit 0.
+- Each new test was seen failing before its implementation (T033: with `options.go` moved away).
+
+Notes for review:
+- **The options document** has, beyond the contract's example, each framework's source, each generator's language and component, the Spec Kit entry, and `tools`; contracts/new.md now shows them.
+- **`new plan` reads the Git areas of the target's parent** with `git -C <parent> rev-parse …` and `git -C <parent> worktree list --porcelain`, the same read-only commands as `advise plan`, so a plan cannot be written inside the work tree or `.git` that would hold the project.
+- **`generator_missing`** has `reason` `not_found` in JSON; the text names the installation reference.
+- **In JSON, the generators' output goes to standard error,** and standard output holds only the result line.
+- `ai-dev new` with an unknown word (`ai-dev new bogus`) is a usage error, exit 2; the assistant starts only with no argument or options.
+
+## Phase 6: User Story 4 — Continue into Git and agent setup (Priority: P3)
+
+**Goal**: after `created`, the assistant offers `ai-dev init` and `ai-dev setup`, each run unchanged on acceptance.
+
+**Independent Test**: with a recording launcher, accepting both runs `ai-dev init --project-dir <target>` and `ai-dev setup` with the target as working directory and the terminal handed over; declining runs nothing.
+
+### Tests for User Story 4
+
+- [X] T039 [P] [US4] Tests in `internal/app/new_wizard_test.go` (F017-FR-019, US4 scenarios 1–2, SC-006):
+  - after `created`, "Initialise Git now with ai-dev init? [y/N]" then "Configure the project's agents with ai-dev setup? [y/N]";
+  - `y` launches `os.Executable()` with `init --project-dir <target>`, then with `setup`, each with `Dir` the target and stdin, stdout and stderr the terminal's; an empty answer or `n` launches nothing; no offer after any other outcome;
+  - after declining both, the target has no `.git` and no `.ai-dev/agents.json`.
+- [X] T040 [P] [US4] Structural test `internal/app/new_deps_test.go` (SC-006, R-11): the source files `internal/app/new*.go` (not tests) reference none of `gitmanager`, `gitprocess`, `gitstore`, `configstore`, `gatestore`, `workflow`.
+
+### Implementation for User Story 4
+
+- [X] T041 [US4] Implement the offers in `internal/app/new_wizard.go` through the launcher, as R-11 describes.
+
+**Checkpoint:** quickstart step 4 passes in full.
+
+**Result of Phase 6 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack` and `stackapply` ok.
+- `go test -race ./...` exit 0, every package ok.
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- T039 and T041 were seen failing before the implementation; T040 is a guard that passed on the existing code, as expected.
+
+Notes for review:
+- **The terminal is handed over.** The other wizards' line reader keeps a read pending on standard input, which would compete with a child process for the terminal. The `new` assistant reads a line only when it asks (`readLinesOnDemand`), so nothing is read while `ai-dev init` or `ai-dev setup` runs. `setup` and `init` are unchanged.
+- **A further pseudo-terminal test** (`TestNewWizardOffersInPTY`, beyond T039) runs the built binary, accepts both offers, and checks that `ai-dev init` starts and reads its answer from the terminal (it refuses an unknown strategy, and the assistant reports its exit code), and that `ai-dev setup` starts and is cancelled with its own "no". Neither leaves `.git` or `.ai-dev`. `init`'s inspection runs the real `git`, read-only; no generator or coding agent runs.
+- **T040 allows two gitmanager functions:** `new.go` uses `gitmanager.CheckPathBytes` and `gitmanager.ProductionParentCheck`, the read-only plan-output checks that `advise plan` also uses. The test forbids every other gitmanager identifier, and the `gitprocess`, `gitstore`, `configstore`, `gatestore`, `workflow`, `gate` and `projectconfig` packages.
+- An offered command's failure is reported ("ai-dev init ended with exit code N.") and does not change the exit code of `ai-dev new`, since the project was created.
+
+## Phase 7: Help, completion and usage (A1–A3)
+
+- [X] T042 [P] Tests first, in `internal/app/catalog_test.go`, `help_test.go` and `completion_test.go` (F017-FR-021, R-12):
+  - the catalog has `new`, `new options`, `new plan` and `new apply` with their options;
+  - `--lang` completes the six languages; `--framework` and `--build` complete every framework and build tool; `--harness` completes the four components; `--agent` completes the agent catalog; `--format` completes `text` and `json`; `--project-dir`, `--output` and `--plan` complete file names; `--dependency` completes the closed Spring Boot list; `--confirm-plan`, `--version`, `--framework-version`, `--name`, `--group`, `--artifact`, `--package` and `--module` complete nothing;
+  - `ai-dev help new` and `ai-dev new plan --help` print the help and start nothing.
+- [X] T043 Add the four catalog entries, their help and completion in `internal/app/catalog.go` (and `help.go`, `completion.go` only if the catalog does not cover them), with the value lists taken from `internal/stack`.
+- [X] T044 Change the top-level usage line to `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|version|help|completion> [options]` and add `new` after `advise` in the general help, in `internal/app/app.go` and `help.go`. Update exactly the expectations T001 listed, and no other.
+
+**Result of Phase 7 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack` and `stackapply`, and `GOOS=windows go build ./internal/app/`, ok.
+- `go test -race ./...` exit 0, every package ok, including the bash and zsh completion tests and `TestCatalogMatchesEachCommand`, which checks that each `new` entry's options are its flag set's and its usage line is the one it prints.
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- T042's tests failed before T043 (catalog entries and help) and T044 (usage line).
+
+Notes for review:
+- **Pinned expectations changed:** exactly the twelve lines T001 listed (`cmd/ai-dev/workflowguide_test.go:180`, `internal/app/completion_test.go:75,84`, `gitmanagement_regression_test.go:35-36`, `help_test.go:61,108`, `workflowguide_test.go:197-198`, `workflowstate_test.go:268`, `catalog_test.go:51,63`), and no other.
+- **The general help needed no code change:** it is built from the catalog in order, so `new` appears after `advise` once its entries are there.
+- **Completion** takes the languages, frameworks, build tools, components and Spring Boot's dependencies from the stack catalog, and the agents from the agent catalog; `--project-dir`, `--output` and `--plan` complete file names; the version, metadata and digest options offer nothing.
+
+## Phase 8: End-to-end and polish
+
+- [X] T045 [P] End-to-end tests `cmd/ai-dev/new_e2e_test.go` with the built binary and the fakes only (SC-003, SC-004, SC-006, SC-007):
+  - one stack per language with all four components: `new plan`, then `new apply` with the digest; the fake log holds exactly the plan's vectors; the target holds the fake tree and every harness file; no `.ai-dev-new-*` remains; no `.git` and no `.ai-dev/agents.json`;
+  - the refusal matrix of quickstart step 3, each with the parent unchanged;
+  - `--name -rf` is a usage error and the fake log stays empty;
+  - the `language_version_missing` notice depends on the machine, so these tests do not assert it.
+- [X] T046 [P] Update `README.md` and `README.es.md`: the commands, the catalog summary, the harness per stack, the plan's warnings, what runs where and with which permissions, and that `ai-dev new` creates no repository and configures no agent.
+- [X] T047 [P] Update `CHANGELOG.md` and `CHANGELOG.es.md` under `[Unreleased]`, and `SECURITY.md` and `SECURITY.es.md`: generators run with the developer's environment and permissions; the one admitted automatic acceptance; the verification of generated output; a generator acting outside staging is not prevented.
+- [X] T048 Run every quality gate of plan.md: `gofmt -l .`, `go vet ./...`, `GOOS=linux go vet ./...`, `go test -race ./...`, `staticcheck ./...` for linux and darwin, `govulncheck ./...`, the cross-builds (darwin, linux, windows, freebsd) and `CGO_ENABLED=0 go build ./cmd/ai-dev`; check `go.mod` and `go.sum` are unchanged. `staticcheck` and `govulncheck` are not installed locally and are not to be installed: record them as unverified here and verified in CI. Record the results here.
+  **Result (2026-11-30):** `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `go test -race ./...` exit 0, every package ok, including the end-to-end tests of T045 (`cmd/ai-dev/new_e2e_test.go`: six stacks with all four components, the six refusals of quickstart step 3 and hostile names, all with the built binary and the fakes only; none skipped); builds for darwin, linux, windows and freebsd, and `CGO_ENABLED=0 go build ./cmd/ai-dev`, ok; `go.mod` and `go.sum` unchanged against `dev`. **Not verified locally:** `staticcheck` and `govulncheck` are not installed here and were not installed (owner instruction); they run in CI.
+
+  Notes on T045–T047: T046 and T047 also update `SECURITY.es.md` and `CHANGELOG.es.md`, the translations, so they stay in step. The README marks 017 as implemented with the real-toolchain verification (SC-002) pending.
+- [X] T049 Independent review before the PR (constitution VIII), as in 012–016, recording the implementing and reviewing agents, the findings and their resolution.
+
+  **Record (2026-11-30):** implementing agent Claude Opus 5.5 (Claude Code); independent reviewer Claude Fable 5.1, a separate read-only subagent, on `dev...cc22333` plus the uncommitted Phase 8 changes, against spec.md, plan.md, research.md, data-model.md, contracts/new.md, quickstart.md, tasks.md and the constitution. It ran `go vet ./...` and `go test -race ./...` (both passing), and probed a built binary with the repository's fakes and its own fake `npm` on a private `PATH`; no real generator or coding agent ran. No Critical or High findings; four confirmed and one plausible Medium, seven Low. The owner asked for the fixes ("espera la revisión y luego corrige los hallazgos"). Findings and resolution:
+  - **M1** a generator's descendants survived cancellation and timeouts and could recreate the staging folder after its removal, or write after verification. **Fixed:** `system.Spec.ProcessGroup` starts the process in its own group, signals the group on cancellation and kills whatever is left in it when the process ends (Unix); every generator step uses it. Tests: `TestOSLauncherProcessGroup`, `TestApplyLeavesNoGeneratorProcess` (fake modes `linger`, `lingersleep`).
+  - **M2** SIGTERM and SIGHUP killed `new apply` and the assistant and left staging. **Fixed:** `new` turns them into cancellation, as `init` does (INT-01). Test: `TestNewEndToEndTerminationSignals`, with the built binary.
+  - **M3** the plan text said Spec Kit's `--force` step ran in the project directory and called it npm's download prompt. **Fixed:** each step says where it runs, and each acceptance is named for what it is; the plan-level `auto_accept` text no longer names npm. Test: `TestNewPlanTextNamesEachAcceptance`.
+  - **M4** Node projects never received the chosen name: create-vite names the package after the directory it creates, which was always `project`. **Fixed:** create-vite creates `{name}`, and that is the project directory (`project_dir`). Test: `TestApplyNamesTheNodePackage` (the fake now names the package after its directory, as create-vite does); the steps and plan tests updated.
+  - **M5 (plausible)** the offered `init`/`setup` could get a second SIGINT, then SIGKILL, from the assistant's own cancellation. **Fixed:** they are launched with `context.WithoutCancel`, so only the terminal's signals reach them, as when typed. Test: `TestNewWizardOffersInitAndSetup` checks their context cannot be cancelled.
+  - **L1** `--project-dir .` replaces the shell's working directory. **Fixed (notice):** after `created` there, the text says to run `cd .`; README and contract say so. Test: `TestNewApplyInTheWorkingDirectory`.
+  - **L2** a failed staging removal was ignored. **Fixed:** on failure every directory in staging is made writable and the removal retried; if it still fails, `new apply` warns and reports the `staging_left` notice. Test: `TestApplyRemovesAReadOnlyStaging` (fake mode `readonly`), seen failing with the retry disabled.
+  - **L3** a step in the project directory could follow a `project` link a generator made. **Fixed:** such a step requires a real directory, otherwise `unsafe_output` with `project_dir`. Test: `TestApplyRefusesALinkedProjectDirectory` (fake mode `linkdir`).
+  - **L4** the assistant exited 2 for any planning refusal. **Fixed:** 2 for a usage refusal, the contract's code otherwise. Test: `TestNewRefusalExit`.
+  - **L5** harness content was shown as escaped Go strings. **Fixed:** shown literally, escaping only control, format and line-separator characters. Test: `TestNewPlanTextShowsContentLiterally`.
+  - **L6** documentation drift. **Fixed:** contracts/new.md and data-model.md name the `speckit` workdir, `project_dir` for create-vite, `target_moved`, `project_dir` as an `unsafe_output` reason, the `staging_left` notice and interruption; README (both languages) describe process groups, signals and `cd .`; CHANGELOG (both) records `ProcessGroup`.
+  - **L7** T045's test file was untracked. **Resolved** by the Phase 8 commit.
+
+  Each new test was seen failing before its fix (M3 and L5: missing function; M5: once the test's context was made cancellable; L2: with the retry disabled). After the fixes: `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack` and `stackapply` and `GOOS=windows go build` of `system` and `app` ok; `go test -race ./...` exit 0; builds for darwin, linux, windows and freebsd and `CGO_ENABLED=0` ok; `go.mod` and `go.sum` unchanged. `staticcheck` and `govulncheck` remain for CI.
+- [ ] T050 SC-002, the owner's real-toolchain verification (quickstart step 6), recorded here: for each language's default combination (Java 25 none Gradle; Kotlin 25 none Gradle; Go 1.27; Python 3.15 none; TypeScript 24 none; JavaScript 24 none) with all four components, `new plan` and `new apply`, then the project's dependency install where it has one (`npm install`, `uv sync`), `make build`, `make test`, `make lint` and `ai-dev doctor`. Record per combination the result, the tool versions and the date; Spring Boot (Java and Kotlin), Django and React when time allows. Also record whether `gradle init` created a `.gitignore` or downloaded anything, and whether a Spec Kit integration file collided with an agent-harness file (research open points).
+- [ ] T051 The owner's manual check: quickstart steps 1 to 5.
+
+## Dependencies & Execution Order
+
+- **Phase 1** → **Phase 2** (T002 → T003; T005, T006 → T007; T008 → T009; T004, T010, T011 independent) → **US1** (Phase 3) → **US2** (Phase 4) → **US3** (Phase 5) → **US4** (Phase 6).
+- **US2** extends US1's `BuildPlan` and `Apply` (T032 after T021 and T022). T025 comes before T030, since templates need the pinned versions.
+- **US3** needs US1's engine; T036 needs the assistant (T024).
+- **US4** needs the assistant (T024).
+- **Phase 7** can start after T024, since `new` is routed; T044 is best done last among code tasks, as it touches pinned tests.
+- **Phase 8** needs every story; T050 and T051 need a build of the branch and come after T049.
+- Within each story, tests come first and must fail before the implementation.
+
+## Parallel Examples
+
+- **Phase 2:** T002, T004, T005, T006, T008, T010 and T011 together (different files and packages).
+- **US1:** T012, T013, T014, T015, T016, T017, T018 and T019 together; then T020 → T021, T022 and T023 in parallel, then T024.
+- **US2:** T025 first; then T026, T027, T028 and T029 together; then T030 → T031 → T032.
+- **US3:** T033, T034, T035 and T036 together; then T037 and T038 in parallel.
+- **Phase 8:** T045, T046 and T047 together.
+
+## Implementation Strategy
+
+1. **MVP:** Phases 1–4 (US1 and US2): projects created with their harness through the assistant. Stop for the owner's validation of quickstart step 4 with the fakes.
+2. **Automation:** Phase 5 (US3), then quickstart steps 1–3.
+3. **Continuation:** Phase 6 (US4), then Phase 7.
+4. **Release readiness:** Phase 8, the independent review, the owner's SC-002 run, then the PR to `dev`. Target release v0.5.0.

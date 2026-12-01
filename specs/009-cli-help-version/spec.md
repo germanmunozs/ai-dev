@@ -53,6 +53,12 @@
   - **F009-FR-003:** the general help lists `advise`.
   - **F009-FR-005:** the top-level usage line names `advise` too (F016-FR-026).
 
+### Session 2026-11-30 (amended by Feature 017, A3)
+
+- Feature 017 (`specs/017-project-initializer/spec.md`), approved by the owner on 2026-11-30 ("si, apruebo, haz el commit y ejecuta /speckit-plan"), amends this feature. This is a declared, unauthenticated assertion.
+  - **F009-FR-003:** the general help lists `new`.
+  - **F009-FR-005:** the top-level usage line names `new` too (F017-FR-021).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Know which build is running (Priority: P1)

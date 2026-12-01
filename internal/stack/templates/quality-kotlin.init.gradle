@@ -1,0 +1,32 @@
+// Lint and format tasks of this project, added by ai-dev new (Feature 017).
+// They change no build file: the Makefile passes this script to Gradle.
+//   make lint:   ./gradlew --init-script gradle/ai-dev-quality.init.gradle aiDevLint
+//   make format: ./gradlew --init-script gradle/ai-dev-quality.init.gradle spotlessApply
+initscript {
+    repositories {
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath 'com.diffplug.spotless:spotless-plugin-gradle:{{.Spotless}}'
+    }
+}
+
+rootProject {
+    pluginManager.withPlugin('org.jetbrains.kotlin.jvm') {
+        apply plugin: com.diffplug.gradle.spotless.SpotlessPlugin
+        spotless {
+            kotlin {
+                ktlint('{{.Ktlint}}')
+            }
+        }
+        // Lint is the Kotlin compiler with its warnings as errors.
+        tasks.matching { it.name in ['compileKotlin', 'compileTestKotlin'] }.configureEach {
+            compilerOptions.allWarningsAsErrors = true
+        }
+        tasks.register('aiDevLint') {
+            group = 'verification'
+            description = 'Compiles the main and test sources with warnings as errors.'
+            dependsOn 'compileKotlin', 'compileTestKotlin'
+        }
+    }
+}

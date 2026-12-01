@@ -1,0 +1,25 @@
+# Continuous integration of this project, added by ai-dev new (Feature 017).
+# It runs the Makefile's build, test and lint targets.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@{{.CheckoutSHA}} # {{.CheckoutTag}}
+        with:
+          persist-credentials: false
+      - uses: {{.Setup}}@{{.SetupSHA}} # {{.SetupTag}}
+        with:
+{{range .With}}          {{.}}
+{{end}}{{range .Install}}      - run: {{.}}
+{{end}}      - run: make build
+      - run: make test
+      - run: make lint

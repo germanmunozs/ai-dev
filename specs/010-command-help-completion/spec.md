@@ -46,6 +46,10 @@
 
 - Feature 016 (`specs/016-agent-extension-advisor/spec.md`), approved by the owner on 2026-11-27 ("si, apruebo"), amends F010-FR-010. This is a declared, unauthenticated assertion. Once Feature 016 is implemented, the top-level usage line is `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|version|help|completion> [options]`, and the catalog holds `advise`, `advise capabilities`, `advise plan` and `advise apply`, with completion of agent identifiers and extension kinds (F016-FR-026).
 
+### Session 2026-11-30 (amended by Feature 017, A1 and A2)
+
+- Feature 017 (`specs/017-project-initializer/spec.md`), approved by the owner on 2026-11-30 ("si, apruebo, haz el commit y ejecuta /speckit-plan"), amends F010-FR-010. This is a declared, unauthenticated assertion. Once Feature 017 is implemented, the top-level usage line is `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|version|help|completion> [options]`, and the catalog holds the `new` commands and their options, with completion of languages, frameworks, build tools and harness components derived from the stack catalog (F017-FR-021).
+
 ### Session 2026-11-25 (Amendment 2: compound values in help)
 
 - **Finding.** L5 of the Feature 013 review: the help of `setup apply --role` listed every `ROLE=AGENT` pair, 40 with eight agents, and the line grows by five values per agent added.

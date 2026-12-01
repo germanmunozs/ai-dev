@@ -32,6 +32,7 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
    - [014 · Neovim Integration](#014--neovim-integration)
    - [015 · Project Event Watch](#015--project-event-watch)
    - [016 · Agent Extension Advisor](#016--agent-extension-advisor)
+   - [017 · Project Initializer](#017--project-initializer)
 6. [Modelo de seguridad](#modelo-de-seguridad)
 7. [Persistencia](#persistencia)
 8. [Desarrollo y calidad](#desarrollo-y-calidad)
@@ -60,6 +61,7 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
 | 014 Neovim Integration | `ai-dev open`, plugin de Neovim en `nvim/` | Implementada |
 | 015 Project Event Watch | `ai-dev watch` | Implementada |
 | 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implementada |
+| 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implementada; falta la verificación con toolchains reales (SC-002) |
 
 Cada feature tiene su especificación, plan, contratos, modelo de datos y tareas en [`specs/`](specs/).
 
@@ -174,6 +176,10 @@ Todos los comandos aceptan `--format text|json`. El texto es para humanos; el JS
 | `ai-dev advise capabilities [--agent ID] [--kind K]` | Muestra qué tipos de extensión admite cada agente del catálogo, dónde los lee y la fuente oficial | No |
 | `ai-dev advise plan --select ID… --output FILE` | Escribe fuera del proyecto un plan de las recomendaciones elegidas, con el contenido completo de cada archivo | Solo el archivo del plan |
 | `ai-dev advise apply --plan FILE --confirm-plan sha256:…` | Escribe en el proyecto los archivos del plan confirmado, de forma atómica por archivo | Sí: los archivos del plan, sin añadir nada al índice |
+| `ai-dev new [--project-dir PATH]` | Asistente interactivo (requiere TTY): crea un proyecto desde una pila elegida, con su arnés, y luego ofrece `init` y `setup` | Solo después de escribir el digest del plan: la carpeta del proyecto nuevo |
+| `ai-dev new options` | Lista el catálogo de pilas: lenguajes, versiones, frameworks, herramientas de build, reglas, generadores y herramientas fijadas | No |
+| `ai-dev new plan --lang … --version … --build … --output FILE` | Escribe el plan de un proyecto nuevo fuera de él | Solo el archivo del plan |
+| `ai-dev new apply --plan FILE --confirm-plan sha256:…` | Crea el proyecto del plan confirmado, con un único rename sobre un destino ausente o vacío | Sí: la carpeta del proyecto nuevo |
 
 `--help` y `-h` solo se reconocen justo después del comando: `ai-dev agent run claude-code --help` envía `--help` como instrucción, sin mostrar la ayuda.
 
@@ -309,6 +315,8 @@ internal/
   fswatch/               015 — adaptadores kqueue (macOS) e inotify (Linux) de ai-dev watch
   advise/                016 — matriz de capacidades, señales, inventario, reglas y plantillas; solo lee
   adviseapply/           016 — el único que escribe, en ai-dev advise apply, dentro de un os.Root
+  stack/                 017 — catálogo de pilas, reglas, metadatos, plantillas del arnés y el plan; puro
+  stackapply/            017 — el único que escribe en ai-dev new: staging, generadores, verificación, rename
   planoutput/            008, 016 — dónde se puede escribir un archivo de plan (fuera del proyecto)
   workflow/              004 — estados, reglas de transición, registro
   sdd/                   005 — recomendación del siguiente paso
@@ -958,6 +966,38 @@ Una opción desconocida o un valor no válido se avisa con una advertencia, y se
 - **Confianza y permisos:** un hook o una entrada MCP creados se ejecutan con tus permisos, cada vez que el agente los activa. Lee el plan antes de confirmar su digest. El hook de los archivos de autoridad protege las herramientas de edición del agente; no es una garantía y no cubre los comandos de shell que ejecute el agente. Un agente consultado con `--ask` actúa bajo su propio sandbox; ai-dev no comprueba lo que hace.
 - **En el cockpit:** la zona Advisor, entre Repository y Help, muestra el mismo informe. Sus acciones planifican, aplican y consultan tras la revisión y la confirmación de siempre; el digest se escribe a mano, nunca se rellena.
 
+### 017 · Project Initializer
+
+**`ai-dev new [--project-dir PATH]`** crea un proyecto nuevo. Pregunta la pila paso a paso, genera el esqueleto con el generador oficial de cada ecosistema y añade un arnés desde plantillas integradas. No escribe nada hasta que escribes el digest del plan. El contrato completo está en [`specs/017-project-initializer/contracts/new.md`](specs/017-project-initializer/contracts/new.md).
+
+- **El catálogo de pilas (`stack-catalog/1`, `ai-dev new options`):**
+
+  | Lenguaje | Versiones (por defecto) | Frameworks | Herramientas de build |
+  |---|---|---|---|
+  | Java | 21, 25 (25) | ninguno; Spring Boot 4.2.0 | Gradle, Maven |
+  | Kotlin | 21, 25 (25) | ninguno; Spring Boot 4.2.0 | Gradle |
+  | Go | 1.26, 1.27 (1.27) | ninguno | go |
+  | Python | 3.14, 3.15 (3.15) | ninguno; Django 6.1.3 | uv |
+  | TypeScript | Node 22, 24, 26 (24) | ninguno (plantilla vanilla de Vite); React (create-vite 9.4.0) | npm |
+  | JavaScript | Node 22, 24, 26 (24) | ninguno (plantilla vanilla de Vite); React (create-vite 9.4.0) | npm |
+
+  Cada entrada registra su fuente oficial, la versión verificada y la fecha. Cada paso ofrece solo las opciones compatibles con las anteriores; una combinación que `new plan` recibe y rompe una regla se rechaza con el nombre de la regla (por ejemplo `kotlin-gradle-only`). Los generadores son `spring init`, `gradle init`, el arquetipo quickstart de Maven, `go mod init`, `uv init` con `django-admin startproject` mediante `uvx`, `create-vite` mediante `npm exec` y `specify` para Spec Kit. ai-dev nunca los instala: si falta uno, lo nombra con su página de instalación. FastAPI no se ofrece porque no tiene generador de proyectos.
+- **El arnés, elegido por proyecto:**
+  - `tests-lint-format`: un framework de tests, un linter, un formateador y un test de ejemplo por pila (Vitest, oxlint y Prettier; pytest y ruff; JUnit con Checkstyle, google-java-format o ktlint mediante un init script de Gradle o goals fijados de Maven; las herramientas propias de Go). Las entradas del manifiesto se fijan con el comando del propio ecosistema (`npm pkg set`, `uv add --dev --frozen`), que el plan muestra. No se edita ningún archivo de build.
+  - `ci-commands`: un `Makefile` con `build`, `test`, `lint` y `format`, y un workflow de GitHub Actions que ejecuta build, test y lint con la versión elegida. Sus acciones van fijadas por el SHA completo del commit. `make lint` solo ejecuta un linter; `make format` aplica el formateador, y CI nunca comprueba el formato, porque el código generado no sigue el estilo de todos los formateadores.
+  - `agent-harness`: para cada agente elegido, los archivos que dan las reglas y plantillas de 016 para la pila (archivo de instrucciones, guarda de los archivos de autoridad, hook de formato, skill de tests, subagente revisor).
+  - `speckit-constitution`: Spec Kit inicializado para los agentes elegidos, y una constitución base que pasa `ai-dev doctor` y pide revisión cruzada entre agentes ("cross-agent review").
+- **Plan y apply:** `ai-dev new plan … --output FILE` escribe un plan canónico fuera del destino y fuera de su work tree de Git, con las reglas de ubicación de 008. Contiene cada línea de comandos con sus avisos y cada archivo del arnés con su contenido. `ai-dev new apply --plan FILE --confirm-plan sha256:DIGEST` comprueba el digest, vuelve a planificar las elecciones con el catálogo integrado (`plan_not_reproduced` si no coincide) y ejecuta los generadores en una carpeta oculta `.ai-dev-new-*` junto al destino, con tu entorno más unas variables fijas que desactivan el color y las preguntas. Después verifica su salida (sin `.git`, sin enlaces ni archivos especiales, con límites de tamaño) y añade el arnés. Un archivo del arnés nunca sustituye a uno generado (`harness_collision`). El resultado llega al destino con un único rename; con cualquier otro resultado no llega nada y la carpeta de staging se borra. Cada paso de un generador corre en su propio grupo de procesos: SIGINT, SIGTERM y SIGHUP interrumpen el grupo entero (`cancelled`), y lo que un paso deje en marcha se mata al terminar, así que nada escribe después de la verificación. Con `--project-dir .` el rename sustituye el directorio en el que está tu shell: después ejecuta `cd .`. Spec Kit se ejecuta en su propia carpeta de staging, que solo contiene la constitución base, así que su `--force` solo se salta su confirmación de carpeta no vacía; su salida se mueve después sin mezclar nada. El destino tiene que estar ausente o vacío, y apply solo funciona en macOS y Linux.
+
+  | Resultado | Código de salida |
+  |---|---|
+  | `report_produced`, `plan_written`, `created` | 0 |
+  | `incompatible`, `generator_missing`, `target_not_empty`, `target_parent_missing`; `digest_mismatch`, `plan_modified`, `plan_invalid`, `plan_not_reproduced`, `generator_failed`, `generator_timeout`, `unsafe_output`, `output_too_large`, `harness_collision`, `platform_unsupported` | 1 |
+  | error de uso; sin terminal; `output_exists`, `unsafe_output_path`, `output_failed`; `cancelled`, `internal_failure` | 2 |
+
+- **Avisos del plan:** cada paso dice si usa la red, si descarga y ejecuta código de terceros, o si acepta una pregunta automáticamente. Solo hay dos aceptaciones: la pregunta de descarga de npm para `create-vite@9.4.0`, fijado, y la confirmación de carpeta no vacía de Spec Kit en su propia carpeta. Los generadores que son tu versión instalada (`spring`, `gradle`, `go`, `uv`, `specify`) llevan `generator_unpinned`. El plan también avisa si la versión elegida del lenguaje no parece instalada; ese aviso queda fuera del digest.
+- **Con el proyecto creado:** el asistente ofrece `ai-dev init` y `ai-dev setup` en el proyecto nuevo. Cada uno se ejecuta solo si respondes que sí, como si lo escribieras allí, con sus propias confirmaciones. `ai-dev new` no crea por sí mismo ningún repositorio Git, no escribe configuración de agentes y no registra estado de Workflow.
+
 ## Modelo de seguridad
 
 ```mermaid
@@ -988,6 +1028,7 @@ flowchart TB
 - **Fallo cerrado:** plataformas o filesystems no soportados (tmpfs, remotos, de solo lectura) devuelven un refusal tipado y nunca un éxito parcial supuesto.
 - **Vigilar solo informa (015):** `ai-dev watch` no puede escribir estado, cosa que impone un test estructural, y ninguno de sus eventos lleva el resultado de una Human Gate. Una decisión registrada se muestra tal como está registrada, y solo para el cambio que causó.
 - **Aconsejar solo informa (016):** `ai-dev advise` solo lee, cosa que impone un test estructural, y no concede autoridad de Workflow ni de Human Gate. Solo `advise apply` escribe, y solo los archivos de un plan cuyo digest has confirmado, hecho para este directorio, y que las reglas integradas vuelven a planificar para el proyecto tal como está. Lo que crea se ejecuta con tus permisos.
+- **Crear no da otra autoridad (017):** `ai-dev new` solo escribe el proyecto nuevo, después de escribir su digest, y antes solo su archivo de plan. Los generadores se ejecutan con tus permisos y tu entorno, como los agentes; su salida se comprueba antes de llegar al destino, pero lo que haga un generador fuera de su carpeta de staging no se puede impedir. `internal/stack` solo lee y no ejecuta nada, cosa que imponen tests estructurales.
 
 ---
 
@@ -1102,6 +1143,7 @@ Un agente nunca registra una aprobación humana en nombre de una persona. Las de
 - **SIGKILL:** no se puede aplazar; se recupera por la vía de crash.
 - **Instrucción `-` en Codex CLI (002, enmienda 1):** si la instrucción es exactamente `-`, Codex CLI lee el prompt de stdin en vez de recibir `-`.
 - **Pérdida de energía (DUR-01):** no se simuló a nivel de bloque (T134, cerrada como declinada por el responsable). El orden de fsync y de sincronización de directorios está cubierto por inyección de fallos en cada paso y por SIGKILL en cada paso duradero.
+- **Project Initializer (017):** la verificación con toolchains reales (SC-002: la pila por defecto de cada lenguaje compila, pasa sus tests y su lint nada más crearse) la hace el mantenedor y queda registrada en las tareas de la feature; las suites de tests usan solo generadores falsos. El catálogo fija las versiones con las que se verificó, así que puede quedarse atrás frente a versiones nuevas, y `spring init` falla con una versión de Spring Boot que start.spring.io ya no ofrece.
 - **Fuera de alcance por diseño:**
   - autenticación de agentes;
   - selección automática, reintentos o encadenamiento de agentes (el modo autónomo de 007 está diferido);

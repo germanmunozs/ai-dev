@@ -32,6 +32,7 @@ An agent finishing successfully, an artifact existing or a transition being vali
    - [014 · Neovim Integration](#014--neovim-integration)
    - [015 · Project Event Watch](#015--project-event-watch)
    - [016 · Agent Extension Advisor](#016--agent-extension-advisor)
+   - [017 · Project Initializer](#017--project-initializer)
 6. [Security model](#security-model)
 7. [Persistence](#persistence)
 8. [Development and quality](#development-and-quality)
@@ -60,6 +61,7 @@ An agent finishing successfully, an artifact existing or a transition being vali
 | 014 Neovim Integration | `ai-dev open`, Neovim plugin in `nvim/` | Implemented |
 | 015 Project Event Watch | `ai-dev watch` | Implemented |
 | 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implemented |
+| 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implemented; the real-toolchain verification (SC-002) is pending |
 
 Each feature has its specification, plan, contracts, data model and tasks in [`specs/`](specs/).
 
@@ -174,6 +176,10 @@ Every command accepts `--format text|json`. Text is for humans; JSON is stable a
 | `ai-dev advise capabilities [--agent ID] [--kind K]` | Shows which extension kinds each catalog agent supports, where it reads them and the official source | No |
 | `ai-dev advise plan --select ID… --output FILE` | Writes a plan of the chosen recommendations, with the full content of every file, outside the project | Only the plan file |
 | `ai-dev advise apply --plan FILE --confirm-plan sha256:…` | Writes the confirmed plan's files into the project, atomically per file | Yes: the plan's files, nothing staged |
+| `ai-dev new [--project-dir PATH]` | Interactive assistant (requires a TTY): creates a project from a chosen stack, with its harness, then offers `init` and `setup` | Only after the plan digest is typed: the new project directory |
+| `ai-dev new options` | Lists the stack catalog: languages, versions, frameworks, build tools, rules, generators and pinned tools | No |
+| `ai-dev new plan --lang … --version … --build … --output FILE` | Writes the plan of a new project outside it | Only the plan file |
+| `ai-dev new apply --plan FILE --confirm-plan sha256:…` | Creates the project of the confirmed plan, with one rename onto an absent or empty target | Yes: the new project directory |
 
 `--help` and `-h` are recognized only right after the command: `ai-dev agent run claude-code --help` sends `--help` as the instruction, without showing the help.
 
@@ -309,6 +315,8 @@ internal/
   fswatch/               015 — kqueue (macOS) and inotify (Linux) adapters of ai-dev watch
   advise/                016 — capability matrix, signals, inventory, rules and templates; reads only
   adviseapply/           016 — the only writer of ai-dev advise apply, inside an os.Root
+  stack/                 017 — stack catalog, rules, metadata, harness templates and the plan; pure
+  stackapply/            017 — the only writer of ai-dev new: staging, generators, verification, rename
   planoutput/            008, 016 — where a plan file may be written (outside the project)
   workflow/              004 — states, transition rules, record
   sdd/                   005 — next-step recommendation
@@ -958,6 +966,38 @@ An unknown option or an invalid value is reported with a warning, and its defaul
 - **Trust and permissions:** a created hook or MCP entry runs with your permissions, every time the agent triggers it. Read the plan before you confirm its digest. The authority-files hook guards the agent's edit tools; it is not a guarantee and does not cover shell commands the agent runs. An agent asked with `--ask` acts under its own sandbox; ai-dev does not check what it does.
 - **In the cockpit:** the Advisor area, between Repository and Help, shows the same report. Its actions plan, apply and ask after the usual review and confirmation; the digest is typed, never filled in.
 
+### 017 · Project Initializer
+
+**`ai-dev new [--project-dir PATH]`** creates a new project. It asks for the stack step by step, generates the skeleton with each ecosystem's official generator, and adds a harness from built-in templates. Nothing is written until you type the plan's digest. The complete contract is in [`specs/017-project-initializer/contracts/new.md`](specs/017-project-initializer/contracts/new.md).
+
+- **The stack catalog (`stack-catalog/1`, `ai-dev new options`):**
+
+  | Language | Versions (default) | Frameworks | Build tools |
+  |---|---|---|---|
+  | Java | 21, 25 (25) | none; Spring Boot 4.2.0 | Gradle, Maven |
+  | Kotlin | 21, 25 (25) | none; Spring Boot 4.2.0 | Gradle |
+  | Go | 1.26, 1.27 (1.27) | none | go |
+  | Python | 3.14, 3.15 (3.15) | none; Django 6.1.3 | uv |
+  | TypeScript | Node 22, 24, 26 (24) | none (Vite's vanilla template); React (create-vite 9.4.0) | npm |
+  | JavaScript | Node 22, 24, 26 (24) | none (Vite's vanilla template); React (create-vite 9.4.0) | npm |
+
+  Each entry records its official source, the version verified and the date. Each step offers only the options compatible with the earlier ones; a combination given to `new plan` that breaks a rule is refused with the rule's name (for example `kotlin-gradle-only`). The generators are `spring init`, `gradle init`, Maven's quickstart archetype, `go mod init`, `uv init` with `django-admin startproject` through `uvx`, `create-vite` through `npm exec`, and `specify` for Spec Kit. ai-dev never installs them: a missing one is named with its installation page. FastAPI is not offered, because it has no project generator.
+- **The harness, chosen per project:**
+  - `tests-lint-format`: a test framework, a linter, a formatter and one example test per stack (Vitest, oxlint and Prettier; pytest and ruff; JUnit with Checkstyle, google-java-format or ktlint through a Gradle init script or pinned Maven goals; Go's own tools). Manifest entries are set with the ecosystem's own command (`npm pkg set`, `uv add --dev --frozen`), shown in the plan. No build file is edited.
+  - `ci-commands`: a `Makefile` with `build`, `test`, `lint` and `format`, and a GitHub Actions workflow that runs build, test and lint with the chosen version. Its actions are pinned to full commit SHAs. `make lint` runs a linter only; `make format` applies the formatter, and CI never checks formatting, since generated code does not follow every formatter's style.
+  - `agent-harness`: for each chosen agent, the files that 016's rules and templates give for the stack (instruction file, authority-files guard, format hook, tests skill, review subagent).
+  - `speckit-constitution`: Spec Kit initialised for the chosen agents, and a base constitution that passes `ai-dev doctor` and asks for cross-agent review.
+- **Plan and apply:** `ai-dev new plan … --output FILE` writes a canonical plan outside the target and outside its Git work tree, under 008's location rules. It holds every command line with its warnings and every harness file with its content. `ai-dev new apply --plan FILE --confirm-plan sha256:DIGEST` checks the digest, plans the choices again with the built-in catalog (`plan_not_reproduced` otherwise), and runs the generators in a hidden `.ai-dev-new-*` folder next to the target, with your environment plus fixed variables that disable colour and prompts. It then verifies their output (no `.git`, no links or special files, size limits) and adds the harness. A harness file never replaces a generated one (`harness_collision`). The result reaches the target with one rename; on any other outcome nothing reaches it and the staging folder is removed. Each generator step runs in its own process group: SIGINT, SIGTERM and SIGHUP interrupt the whole group (`cancelled`), and whatever a step leaves running is killed when it ends, so nothing writes after verification. With `--project-dir .` the rename replaces the directory your shell is in: run `cd .` afterwards. Spec Kit runs in its own staging folder that holds only the base constitution, so its `--force` only skips its not-empty confirmation; its output is then moved in without merging. The target must be absent or empty, and only macOS and Linux are supported for apply.
+
+  | Outcome | Exit code |
+  |---|---|
+  | `report_produced`, `plan_written`, `created` | 0 |
+  | `incompatible`, `generator_missing`, `target_not_empty`, `target_parent_missing`; `digest_mismatch`, `plan_modified`, `plan_invalid`, `plan_not_reproduced`, `generator_failed`, `generator_timeout`, `unsafe_output`, `output_too_large`, `harness_collision`, `platform_unsupported` | 1 |
+  | usage error; no terminal; `output_exists`, `unsafe_output_path`, `output_failed`; `cancelled`, `internal_failure` | 2 |
+
+- **Warnings in the plan:** each step says whether it uses the network, downloads and runs third-party code, or accepts a prompt automatically. Only two acceptances exist: npm's download prompt for the pinned `create-vite@9.4.0`, and Spec Kit's not-empty confirmation in its own folder. Generators that are your installed version (`spring`, `gradle`, `go`, `uv`, `specify`) carry `generator_unpinned`. The plan also says if the chosen language version does not seem installed; that notice is outside the plan's digest.
+- **After the project exists:** the assistant offers `ai-dev init` and `ai-dev setup` in the new project. Each runs only if you answer yes, as if typed there, with its own confirmations. `ai-dev new` itself creates no Git repository, writes no agent configuration and records no Workflow state.
+
 ## Security model
 
 ```mermaid
@@ -988,6 +1028,7 @@ flowchart TB
 - **Fail closed:** unsupported platforms or filesystems (tmpfs, remote, read-only) return a typed refusal and never an assumed partial success.
 - **Watching informs (015):** `ai-dev watch` cannot write state, which a structural test enforces, and none of its events carries a Human Gate outcome. A recorded decision is shown as recorded, and only for the change it caused.
 - **Advice informs (016):** `ai-dev advise` reads only, which a structural test enforces, and grants no Workflow or Human Gate authority. Only `advise apply` writes, and only the files of a plan whose digest you confirmed, made for this directory, that the built-in rules plan again for the project as it is. What it creates runs with your permissions.
+- **Creating informs nothing else (017):** `ai-dev new` writes only the new project, after its digest is typed, and only its plan file before that. The generators run with your permissions and environment, as agents do; their output is checked before it reaches the target, but what a generator does outside its staging folder cannot be prevented. `internal/stack` reads only and starts nothing, which structural tests enforce.
 
 ---
 
@@ -1102,6 +1143,7 @@ An agent never records a human approval on a person's behalf. Design deviations 
 - **SIGKILL:** cannot be deferred; it is recovered through the crash path.
 - **`-` instruction in Codex CLI (002, amendment 1):** if the instruction is exactly `-`, Codex CLI reads the prompt from stdin instead of receiving `-`.
 - **Power loss (DUR-01):** not simulated at the block level (T134, closed as declined by the maintainer). The order of fsync and directory syncs is covered by failure injection at each step and by SIGKILL at each durable step.
+- **Project Initializer (017):** the real-toolchain verification (SC-002: each language's default stack builds, tests and lints right after creation) is the maintainer's, recorded in the feature's tasks; the test suites use fake generators only. The catalog pins the versions it was verified with, so it can lag behind new releases, and `spring init` fails for a Spring Boot version start.spring.io no longer lists.
 - **Out of scope by design:**
   - agent authentication;
   - automatic selection, retries or chaining of agents (007's autonomous mode is deferred);

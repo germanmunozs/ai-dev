@@ -1,0 +1,4 @@
+# Ruff configuration of this project, added by ai-dev new (Feature 017).
+# make lint runs `ruff check`; make format runs `ruff format`.
+[lint]
+select = ["E4", "E7", "E9", "F"]
