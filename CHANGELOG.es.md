@@ -10,6 +10,8 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
 ### Added
 
 - **017 Project Initializer:** `ai-dev new [--project-dir PATH]` crea un proyecto a partir de una pila elegida paso a paso, mediante el generador oficial de cada ecosistema, y añade un arnés desde plantillas integradas. No se escribe nada hasta que se escribe el digest del plan.
@@ -117,7 +119,8 @@ Primera versión.
 - `scripts/install-dev.sh` compila e instala una versión de desarrollo (`v0.1.0-dev+<commit>`) para pruebas manuales, y crea un proyecto sandbox con agentes falsos.
 - Releases con archivos para macOS y Linux (amd64 y arm64), `SHA256SUMS` y una attestation de procedencia SLSA firmada para cada archivo.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...dev
+[0.5.0]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/germanmunozs/ai-dev/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/germanmunozs/ai-dev/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/germanmunozs/ai-dev/compare/v0.2.0...v0.2.1
