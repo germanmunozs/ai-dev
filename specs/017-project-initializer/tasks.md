@@ -257,8 +257,8 @@ Notes for review:
 
 ### Tests for User Story 3
 
-- [ ] T033 [P] [US3] Tests `internal/stack/options_test.go` (F017-FR-018, US3 scenario 3): `ai-dev.new-options/v1` lists every language, version, framework, framework version, build tool, dependency, rule, component and generator with `network`, `third_party_code`, `auto_accept` and `install_reference`; member order as in contracts/new.md; compact with one final newline; no time; deterministic.
-- [ ] T034 [P] [US3] Tests `internal/app/new_test.go` for `new options` and `new plan` (F017-FR-015, FR-020, contracts/new.md):
+- [X] T033 [P] [US3] Tests `internal/stack/options_test.go` (F017-FR-018, US3 scenario 3): `ai-dev.new-options/v1` lists every language, version, framework, framework version, build tool, dependency, rule, component and generator with `network`, `third_party_code`, `auto_accept` and `install_reference`; member order as in contracts/new.md; compact with one final newline; no time; deterministic.
+- [X] T034 [P] [US3] Tests `internal/app/new_test.go` for `new options` and `new plan` (F017-FR-015, FR-020, contracts/new.md):
   - `new options` text and `--format json`, exit 0, `report_produced`;
   - `--project-dir` defaults to `.` (F017-FR-016): with the working directory as an empty target and `--output` a sibling file, `plan_written` with that target; with `--output plan.json` (inside the target) `unsafe_output_path`;
   - a `language_version_missing` notice appears in the text and in the result's `notices`, and the plan file and digest are the same with and without it;
@@ -266,15 +266,29 @@ Notes for review:
   - exit 1 with no plan file: `incompatible` with `reason` the rule identifier; `generator_missing` with `subject` the program; `target_not_empty`; `target_parent_missing`;
   - exit 2: `output_exists`; `unsafe_output_path` for an output inside the target, or inside the Git areas of the work tree that contains the target, when there is one (R-09);
   - exit 0, `plan_written`: the file is the canonical plan, mode 0600; the JSON result is `ai-dev.new-result/v1` with `output` and `plan_digest`; the text lists the plan as T018 checks; `--agent` defaults to `claude-code` and `codex-cli` when `agent-harness` or `speckit-constitution` is chosen.
-- [ ] T035 [P] [US3] Tests `internal/app/new_apply_test.go` for `new apply` with the fakes (F017-FR-016, FR-020, US3 scenario 2, SC-004): every outcome of the contract table with its exit code: `created` (0); `digest_mismatch`, `plan_modified`, `plan_invalid`, `plan_not_reproduced` (a hand-edited step with a recomputed digest), `target_not_empty`, `target_parent_missing`, `generator_missing`, `generator_failed`, `generator_timeout`, `unsafe_output`, `output_too_large`, `harness_collision` (1); `internal_failure` (2, a staging creation failure injected); a malformed `--confirm-plan` (2). Each non-`created` outcome leaves the target and parent unchanged and no staging. In JSON, generator output goes to standard error and the JSON alone to standard output.
-- [ ] T036 [P] [US3] Test in `internal/app/new_wizard_test.go` (F017-FR-017, US3 Independent Test): for the same target and choices, the assistant's plan digest equals `new plan`'s, and both applies give the same tree with the same fakes.
+- [X] T035 [P] [US3] Tests `internal/app/new_apply_test.go` for `new apply` with the fakes (F017-FR-016, FR-020, US3 scenario 2, SC-004): every outcome of the contract table with its exit code: `created` (0); `digest_mismatch`, `plan_modified`, `plan_invalid`, `plan_not_reproduced` (a hand-edited step with a recomputed digest), `target_not_empty`, `target_parent_missing`, `generator_missing`, `generator_failed`, `generator_timeout`, `unsafe_output`, `output_too_large`, `harness_collision` (1); `internal_failure` (2, a staging creation failure injected); a malformed `--confirm-plan` (2). Each non-`created` outcome leaves the target and parent unchanged and no staging. In JSON, generator output goes to standard error and the JSON alone to standard output.
+- [X] T036 [P] [US3] Test in `internal/app/new_wizard_test.go` (F017-FR-017, US3 Independent Test): for the same target and choices, the assistant's plan digest equals `new plan`'s, and both applies give the same tree with the same fakes.
 
 ### Implementation for User Story 3
 
-- [ ] T037 [US3] Implement `internal/stack/options.go`: the `ai-dev.new-options/v1` document and its text form.
-- [ ] T038 [US3] Implement `internal/app/new.go`: `RunNew(ctx, args, deps)` with `options`, `plan` and `apply`; `--project-dir` defaulting to `.`; the plan written with `planoutput.Write` and the prohibited areas of R-09 (the target, and 008's Git areas read as `advise plan` reads them); the `language_version_missing` notice in the text and the result's `notices`; `stackapply.Apply`; the `ai-dev.new-result/v1` document; the exit codes of contracts/new.md. The assistant of T024 shares the same functions.
+- [X] T037 [US3] Implement `internal/stack/options.go`: the `ai-dev.new-options/v1` document and its text form.
+- [X] T038 [US3] Implement `internal/app/new.go`: `RunNew(ctx, args, deps)` with `options`, `plan` and `apply`; `--project-dir` defaulting to `.`; the plan written with `planoutput.Write` and the prohibited areas of R-09 (the target, and 008's Git areas read as `advise plan` reads them); the `language_version_missing` notice in the text and the result's `notices`; `stackapply.Apply`; the `ai-dev.new-result/v1` document; the exit codes of contracts/new.md. The assistant of T024 shares the same functions.
 
 **Checkpoint:** quickstart steps 1–3 pass.
+
+**Result of Phase 5 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack` and `stackapply` ok.
+- `go test -race ./...` exit 0, every package ok; the 22 `TestNew…` tests of `internal/app` ran, none skipped (the temporary directory is on APFS here).
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- A built binary ran `new options` and `new plan` with only the fakes on `PATH`: `plan_written`, exit 0.
+- Each new test was seen failing before its implementation (T033: with `options.go` moved away).
+
+Notes for review:
+- **The options document** has, beyond the contract's example, each framework's source, each generator's language and component, the Spec Kit entry, and `tools`; contracts/new.md now shows them.
+- **`new plan` reads the Git areas of the target's parent** with `git -C <parent> rev-parse …` and `git -C <parent> worktree list --porcelain`, the same read-only commands as `advise plan`, so a plan cannot be written inside the work tree or `.git` that would hold the project.
+- **`generator_missing`** has `reason` `not_found` in JSON; the text names the installation reference.
+- **In JSON, the generators' output goes to standard error,** and standard output holds only the result line.
+- `ai-dev new` with an unknown word (`ai-dev new bogus`) is a usage error, exit 2; the assistant starts only with no argument or options.
 
 ## Phase 6: User Story 4 — Continue into Git and agent setup (Priority: P3)
 

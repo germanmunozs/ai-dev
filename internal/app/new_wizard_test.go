@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/stack"
+	"github.com/germanmunozs/ai-dev/internal/stackapply"
 	"github.com/germanmunozs/ai-dev/internal/system"
 )
 
@@ -277,5 +278,35 @@ func TestNewWizardAllComponents(t *testing.T) {
 		if data, err := os.ReadFile(filepath.Join(target, f.Path)); err != nil || string(data) != f.Content {
 			t.Errorf("%s: %v", f.Path, err)
 		}
+	}
+}
+
+// F017-FR-017, US3 Independent Test: for the same target and choices the
+// assistant's plan has `new plan`'s digest, and both create the same tree.
+func TestNewWizardMatchesNewPlan(t *testing.T) {
+	newFakes(t)
+	parent := productionDir(t)
+	planFile := filepath.Join(productionDir(t), "plan.json")
+	target := filepath.Join(parent, "svc")
+	run := runNewIn(t, parent, stackapply.Options{}, "plan", "--project-dir", target, "--lang", "go", "--version", "1.27",
+		"--build", "go", "--harness", "tests-lint-format", "--harness", "ci-commands", "--output", planFile, "--format", "json")
+	digest := *run.result(t).PlanDigest
+
+	wizard := runNewWizardFor(t, []string{"--project-dir", target}, newLines("go", "", "", "", "", "", "tests-lint-format,ci-commands", "q"), true)
+	if !strings.Contains(wizard.stdout, "Plan digest: "+digest+"\n") {
+		t.Fatalf("the assistant's digest differs:\n%s", wizard.stdout)
+	}
+	if run := runNewIn(t, parent, stackapply.Options{}, newApplyArgs(planFile, digest)...); run.code != 0 {
+		t.Fatalf("apply: %+v", run)
+	}
+	other := filepath.Join(productionDir(t), "svc")
+	r := goRequest(other)
+	r.Components = []string{"ci-commands", "tests-lint-format"}
+	plan, _ := stack.BuildPlan(r)
+	if w := runNewWizardFor(t, []string{"--project-dir", other}, newLines("go", "", "", "", "", "", "1,2", stack.PlanDigest(plan)), true); w.code != 0 {
+		t.Fatalf("wizard: %+v", w)
+	}
+	if a, b := listTree(target), listTree(other); !slices.Equal(a, b) {
+		t.Errorf("trees differ:\n%v\n%v", a, b)
 	}
 }

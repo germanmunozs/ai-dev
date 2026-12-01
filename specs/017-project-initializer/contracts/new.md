@@ -47,17 +47,20 @@ Exit 2 also covers the plan-output refusals, `internal_failure` and `cancelled`,
 ```json
 {"schema_version":"ai-dev.new-options/v1","catalog_version":"stack-catalog/1",
  "languages":[{"id":"java","versions":["21","25"],"default_version":"25",
-   "frameworks":[{"id":"none","versions":[],"build_tools":["gradle","maven"]},
+   "frameworks":[{"id":"none","versions":[],"build_tools":["gradle","maven"],"dependencies":[],"source":"…","version_verified":"…","verified_on":"2026-11-30"},
                  {"id":"spring-boot","versions":["4.2.0"],"build_tools":["gradle","maven"],
-                  "dependencies":["actuator","data-jpa","devtools","security","validation","web","webflux"]}],
+                  "dependencies":["actuator","data-jpa","devtools","security","validation","web","webflux"],"source":"…","version_verified":"4.2.0","verified_on":"2026-11-30"}],
    "source":"…","version_verified":"…","verified_on":"2026-11-30"}],
  "rules":[{"id":"spring-boot-java","when":{"framework":"spring-boot"},"requires":{"language_version_min":"17"}}],
  "components":["tests-lint-format","ci-commands","agent-harness","speckit-constitution"],
- "generators":[{"framework":"spring-boot","build":"gradle","program":"spring","network":true,"third_party_code":false,
-   "auto_accept":"","install_reference":"…"}]}
+ "generators":[{"language":"java","framework":"spring-boot","build":"gradle","component":"","program":"spring","network":true,"third_party_code":false,
+   "auto_accept":"","install_reference":"…"},
+  {"language":"","framework":"","build":"","component":"speckit-constitution","program":"specify","network":false,"third_party_code":false,
+   "auto_accept":"specify init --force: …","install_reference":"https://github.com/github/spec-kit"}],
+ "tools":[{"name":"vitest","version":"5.1.2","source":"https://registry.npmjs.org/vitest/latest","version_verified":"5.1.2","verified_on":"2026-11-30"}]}
 ```
 
-Canonical: fixed member order as above, compact, one final newline. It contains no time.
+Canonical: fixed member order as above, compact, one final newline. It contains no time. A generator entry names its language, framework and build tool, or, for Spec Kit, its component; `program` is its first step's, and `network`, `third_party_code` and `auto_accept` summarise its steps. `tools` are the pinned harness tools and CI actions (for an action, `version` is the commit and `version_verified` the release tag).
 
 ## `ai-dev.new-plan/v1`: the plan file
 
@@ -91,7 +94,7 @@ Canonical: fixed member order as above, compact, one final newline. It contains 
 
 - **`notices`:** sorted; only `language_version_missing` in this version; never part of the plan.
 - **`steps`:** the steps that ran, with their exit codes; empty for refusals before any step.
-- **`reason` and `subject`:** for a refusal or failure, its detail code and the rule, path or program it concerns; otherwise `null`. Generator output is passed through to the terminal in text format and never parsed; in JSON format it goes to standard error.
+- **`reason` and `subject`:** for a refusal or failure, its detail code and the rule, path or program it concerns; otherwise `null`. `generator_missing` has `reason` `not_found` and the program as `subject`; the text form also names the installation reference. Generator output is passed through to the terminal in text format and never parsed; in JSON format it goes to standard error.
 
 ## What `ai-dev new` never does
 

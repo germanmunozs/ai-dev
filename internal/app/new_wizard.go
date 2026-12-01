@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/advise"
+	"github.com/germanmunozs/ai-dev/internal/gitmanager"
 	"github.com/germanmunozs/ai-dev/internal/report"
 	"github.com/germanmunozs/ai-dev/internal/stack"
 	"github.com/germanmunozs/ai-dev/internal/stackapply"
@@ -33,6 +34,11 @@ type newDeps struct {
 	Stdout      io.Writer
 	Stderr      io.Writer
 	Apply       stackapply.Options
+	// Executor reads the Git areas the plan output must avoid; WorkingDir
+	// resolves relative paths; CheckParent checks the output's filesystem.
+	Executor    system.Executor
+	WorkingDir  func() (string, error)
+	CheckParent func(string) error
 	// Today dates the base constitution (YYYY-MM-DD).
 	Today func() string
 }
@@ -48,9 +54,12 @@ func RunNew(ctx context.Context, args []string, deps Dependencies) int {
 		Stdout:      deps.Stdout,
 		Stderr:      deps.Stderr,
 		Today:       func() string { return time.Now().Format(time.DateOnly) },
+		Executor:    deps.Executor,
+		WorkingDir:  deps.Git.WorkingDir,
+		CheckParent: gitmanager.ProductionParentCheck(deps.Git.ObserveFilesystem),
 	}
 	nd.Apply = stackapply.Options{LookPath: nd.LookPath, Stdout: deps.Stdout, Stderr: deps.Stderr}
-	return runNewWizard(ctx, args, nd)
+	return runNewCommand(ctx, args, nd)
 }
 
 // newWizard is the line-based assistant of `ai-dev new` (research R-11),
@@ -225,6 +234,10 @@ func (w *newWizard) collect(projectDir string, nd newDeps) (stack.Request, int, 
 		if projectDir, err = w.text("Project directory (absent or empty)", "", func(string) bool { return true }); err != nil {
 			return request, 0, err
 		}
+	}
+	projectDir, err = nd.resolve(projectDir)
+	if err != nil {
+		return request, 2, errNewInvalid
 	}
 	target, refusal := stackapply.CheckTarget(projectDir)
 	if refusal != nil {

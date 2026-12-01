@@ -30,6 +30,11 @@ log=${AI_DEV_FAKE_LOG:-/dev/null}
 		"$(pwd -P)" "${NO_COLOR-}" "${UV_PYTHON_DOWNLOADS-}" "${npm_config_fund-}"
 } >>"$log"
 
+# $AI_DEV_FAKE_SAY makes every generator call print a line, as real ones do.
+if [ -n "${AI_DEV_FAKE_SAY-}" ]; then
+	printf 'fake %s output\n' "$program"
+fi
+
 mode=${AI_DEV_FAKE_MODE-}
 if [ -n "${AI_DEV_FAKE_MODE_ON-}" ] && [ "$AI_DEV_FAKE_MODE_ON" != "$program" ]; then
 	mode=
