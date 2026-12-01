@@ -324,12 +324,23 @@ Notes for review:
 
 ## Phase 7: Help, completion and usage (A1–A3)
 
-- [ ] T042 [P] Tests first, in `internal/app/catalog_test.go`, `help_test.go` and `completion_test.go` (F017-FR-021, R-12):
+- [X] T042 [P] Tests first, in `internal/app/catalog_test.go`, `help_test.go` and `completion_test.go` (F017-FR-021, R-12):
   - the catalog has `new`, `new options`, `new plan` and `new apply` with their options;
   - `--lang` completes the six languages; `--framework` and `--build` complete every framework and build tool; `--harness` completes the four components; `--agent` completes the agent catalog; `--format` completes `text` and `json`; `--project-dir`, `--output` and `--plan` complete file names; `--dependency` completes the closed Spring Boot list; `--confirm-plan`, `--version`, `--framework-version`, `--name`, `--group`, `--artifact`, `--package` and `--module` complete nothing;
   - `ai-dev help new` and `ai-dev new plan --help` print the help and start nothing.
-- [ ] T043 Add the four catalog entries, their help and completion in `internal/app/catalog.go` (and `help.go`, `completion.go` only if the catalog does not cover them), with the value lists taken from `internal/stack`.
-- [ ] T044 Change the top-level usage line to `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|version|help|completion> [options]` and add `new` after `advise` in the general help, in `internal/app/app.go` and `help.go`. Update exactly the expectations T001 listed, and no other.
+- [X] T043 Add the four catalog entries, their help and completion in `internal/app/catalog.go` (and `help.go`, `completion.go` only if the catalog does not cover them), with the value lists taken from `internal/stack`.
+- [X] T044 Change the top-level usage line to `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|version|help|completion> [options]` and add `new` after `advise` in the general help, in `internal/app/app.go` and `help.go`. Update exactly the expectations T001 listed, and no other.
+
+**Result of Phase 7 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack` and `stackapply`, and `GOOS=windows go build ./internal/app/`, ok.
+- `go test -race ./...` exit 0, every package ok, including the bash and zsh completion tests and `TestCatalogMatchesEachCommand`, which checks that each `new` entry's options are its flag set's and its usage line is the one it prints.
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- T042's tests failed before T043 (catalog entries and help) and T044 (usage line).
+
+Notes for review:
+- **Pinned expectations changed:** exactly the twelve lines T001 listed (`cmd/ai-dev/workflowguide_test.go:180`, `internal/app/completion_test.go:75,84`, `gitmanagement_regression_test.go:35-36`, `help_test.go:61,108`, `workflowguide_test.go:197-198`, `workflowstate_test.go:268`, `catalog_test.go:51,63`), and no other.
+- **The general help needed no code change:** it is built from the catalog in order, so `new` appears after `advise` once its entries are there.
+- **Completion** takes the languages, frameworks, build tools, components and Spring Boot's dependencies from the stack catalog, and the agents from the agent catalog; `--project-dir`, `--output` and `--plan` complete file names; the version, metadata and digest options offer nothing.
 
 ## Phase 8: End-to-end and polish
 

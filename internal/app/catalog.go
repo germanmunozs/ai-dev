@@ -7,6 +7,7 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/advise"
 	"github.com/germanmunozs/ai-dev/internal/agent"
 	"github.com/germanmunozs/ai-dev/internal/projectconfig"
+	"github.com/germanmunozs/ai-dev/internal/stack"
 )
 
 // The command catalog is the single source of the general help, each
@@ -69,7 +70,28 @@ var (
 	shellValues     = []string{"bash", "zsh"}
 	// The extension kinds come from the advisor (F016-FR-001, FR-026).
 	kindValues = adviseKindValues()
+	// The stack choices come from the stack catalog (F017-FR-021, A1).
+	stackLanguageValues, stackFrameworkValues, stackDependencyValues = stackCatalogValues()
 )
+
+// stackCatalogValues lists the catalog's languages, its frameworks and the
+// dependencies it offers, each once, in catalog order.
+func stackCatalogValues() (languages, frameworks, dependencies []string) {
+	for _, l := range stack.Builtin().Languages {
+		languages = append(languages, l.ID)
+		for _, f := range l.Frameworks {
+			if !slices.Contains(frameworks, f.ID) {
+				frameworks = append(frameworks, f.ID)
+			}
+			for _, d := range f.Dependencies {
+				if !slices.Contains(dependencies, d) {
+					dependencies = append(dependencies, d)
+				}
+			}
+		}
+	}
+	return languages, frameworks, dependencies
+}
 
 func adviseKindValues() []string {
 	var values []string
@@ -299,6 +321,40 @@ var catalog = []commandSpec{
 		},
 		changes:   "the plan's files in the project, only after the plan digest is confirmed; nothing is staged",
 		exitCodes: "0 applied, already applied or completed, 1 refused, 2 usage failure or an interrupted apply."},
+	{path: []string{"new"}, description: "Create a new project from a chosen stack, with its harness", usage: newWizardUsage,
+		options:   []optionSpec{fileOption("project-dir", "PATH", "The directory to create; asked for when not given")},
+		changes:   "the new project directory, only after the plan digest is typed; init and setup run only if accepted",
+		exitCodes: "0 created, 1 refused or a generator failed, 2 usage failure, no terminal, cancelled or an internal failure."},
+	{path: []string{"new", "options"}, description: "List the stack catalog: languages, frameworks, build tools and rules", usage: newOptionsUsage,
+		options: []optionSpec{formatOption()}, changes: changesNothing, exitCodes: exitCodesPlain},
+	{path: []string{"new", "plan"}, description: "Write the plan of a new project, outside it", usage: newPlanUsage,
+		options: []optionSpec{
+			fileOption("project-dir", "PATH", "The directory to create; it must be absent or empty (default: .)"),
+			{name: "lang", value: "LANG", values: stackLanguageValues, description: "The language"},
+			textOption("version", "V", "The language version"),
+			{name: "framework", value: "F", values: stackFrameworkValues, description: "The framework (default: none)"},
+			textOption("framework-version", "FV", "The framework version, when the framework has versions"),
+			{name: "build", value: "B", values: stack.BuildTools, description: "The build tool"},
+			textOption("name", "N", "The project name (default: the target's name)"),
+			textOption("group", "G", "The group, for JVM stacks"),
+			textOption("artifact", "A", "The artifact, for JVM stacks"),
+			textOption("package", "P", "The package, for JVM and Django stacks"),
+			textOption("module", "M", "The module path, for Go"),
+			{name: "dependency", value: "D", values: stackDependencyValues, repeatable: true, description: "An initial dependency (Spring Boot only)"},
+			{name: "harness", value: "COMPONENT", values: stack.Components, repeatable: true, description: "A harness component to add"},
+			{name: "agent", value: "ID", values: agentValues, repeatable: true, description: "An agent for the agent harness and Spec Kit"},
+			fileOption("output", "FILE", "Where to write the plan; must be outside the target"),
+			formatOption(),
+		},
+		changes: changesPlanFile, exitCodes: "0 plan written, 1 refused or a generator missing, 2 usage failure or a refused output."},
+	{path: []string{"new", "apply"}, description: "Create the project of a confirmed plan", usage: newApplyUsage,
+		options: []optionSpec{
+			fileOption("plan", "FILE", "The plan file"),
+			textOption("confirm-plan", "sha256:DIGEST", "The plan digest, as printed by new plan"),
+			formatOption(),
+		},
+		changes:   "the new project directory, only after the plan digest is confirmed; nothing reaches it on any other outcome",
+		exitCodes: "0 created, 1 refused or a generator failed, 2 usage failure, an interrupted apply or an internal failure."},
 	{path: []string{"version"}, description: "Print which build of ai-dev is running", usage: versionUsage,
 		options: []optionSpec{formatOption()}, changes: changesNothing, exitCodes: exitCodesPlain},
 	{path: []string{"help"}, description: "Print this help, or one command's help", usage: helpUsage,

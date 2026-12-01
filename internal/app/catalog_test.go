@@ -48,7 +48,7 @@ func TestCatalogCoversRoutedPaths(t *testing.T) {
 		"workflow state", "workflow transition", "workflow next", "workflow guide", "workflow approve", "workflow abandon",
 		"init", "init inspect", "init plan", "init apply", "init reconcile",
 		"git commit validate", "setup", "setup show", "setup apply", "tui", "open", "watch",
-		"advise", "advise capabilities", "advise plan", "advise apply", "version", "help", "completion",
+		"advise", "advise capabilities", "advise plan", "advise apply", "new", "new options", "new plan", "new apply", "version", "help", "completion",
 	}
 	if got := catalogCommands(); !slices.Equal(got, commands) {
 		t.Fatalf("catalog commands:\n%v\nwant:\n%v", got, commands)
@@ -60,7 +60,7 @@ func TestCatalogCoversRoutedPaths(t *testing.T) {
 		}
 	}
 	slices.Sort(groups)
-	if want := []string{"advise", "agent", "git", "git commit", "init", "setup", "workflow"}; !slices.Equal(groups, want) {
+	if want := []string{"advise", "agent", "git", "git commit", "init", "new", "setup", "workflow"}; !slices.Equal(groups, want) {
 		t.Fatalf("catalog groups %v, want %v", groups, want)
 	}
 	seen := map[string]bool{}
@@ -255,5 +255,56 @@ func TestAdviseCatalogEntries(t *testing.T) {
 	}
 	if spec, _, _ := lookup([]string{"advise", "plan"}); !slices.ContainsFunc(spec.options, func(o optionSpec) bool { return o.name == "select" && o.repeatable }) {
 		t.Errorf("advise plan --select is not repeatable")
+	}
+}
+
+// F017-FR-021 (A1): the new commands join the catalog with their options;
+// the languages, frameworks, build tools, components and dependencies come
+// from the stack catalog; the target, output and plan complete file names.
+func TestNewCatalogEntries(t *testing.T) {
+	agents := catalogAgentValues()
+	langs := []string{"java", "kotlin", "go", "python", "typescript", "javascript"}
+	frameworks := []string{"none", "spring-boot", "django", "react"}
+	builds := []string{"gradle", "maven", "go", "uv", "npm"}
+	components := []string{"tests-lint-format", "ci-commands", "agent-harness", "speckit-constitution"}
+	deps := []string{"actuator", "data-jpa", "devtools", "security", "validation", "web", "webflux"}
+	type option struct {
+		name       string
+		values     []string
+		file       bool
+		repeatable bool
+	}
+	for path, want := range map[string][]option{
+		"new":         {{"project-dir", nil, true, false}},
+		"new options": {{"format", formatValues, false, false}},
+		"new plan": {
+			{"project-dir", nil, true, false}, {"lang", langs, false, false}, {"version", nil, false, false},
+			{"framework", frameworks, false, false}, {"framework-version", nil, false, false}, {"build", builds, false, false},
+			{"name", nil, false, false}, {"group", nil, false, false}, {"artifact", nil, false, false},
+			{"package", nil, false, false}, {"module", nil, false, false}, {"dependency", deps, false, true},
+			{"harness", components, false, true}, {"agent", agents, false, true}, {"output", nil, true, false},
+			{"format", formatValues, false, false},
+		},
+		"new apply": {{"plan", nil, true, false}, {"confirm-plan", nil, false, false}, {"format", formatValues, false, false}},
+	} {
+		spec, consumed, ok := lookup(strings.Fields(path))
+		if !ok || consumed != len(strings.Fields(path)) {
+			t.Fatalf("%s is not in the catalog", path)
+		}
+		var got []option
+		for _, o := range spec.options {
+			got = append(got, option{o.name, o.values, o.file, o.repeatable})
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s options %v, want %v", path, got, want)
+		}
+		for i := range want {
+			if got[i].name != want[i].name || !slices.Equal(got[i].values, want[i].values) || got[i].file != want[i].file || got[i].repeatable != want[i].repeatable {
+				t.Errorf("%s option %d = %v, want %v", path, i, got[i], want[i])
+			}
+		}
+		if spec.changes == "" || spec.exitCodes == "" {
+			t.Errorf("%s has no changes or exit codes", path)
+		}
 	}
 }
