@@ -23,9 +23,14 @@ func (OSLauncher) Launch(ctx context.Context, spec Spec) (Handle, error) {
 	if len(spec.Env) > 0 {
 		cmd.Env = mergeEnv(os.Environ(), spec.Env)
 	}
-	handle := &osHandle{cmd: cmd}
+	handle := &osHandle{cmd: cmd, group: spec.ProcessGroup && setProcessGroup(cmd)}
 	cmd.Cancel = func() error {
-		err := cmd.Process.Signal(os.Interrupt)
+		var err error
+		if handle.group {
+			err = signalGroup(cmd.Process.Pid, os.Interrupt)
+		} else {
+			err = cmd.Process.Signal(os.Interrupt)
+		}
 		if err == nil {
 			handle.canceled.Store(true)
 		}
@@ -44,10 +49,15 @@ func (OSLauncher) Launch(ctx context.Context, spec Spec) (Handle, error) {
 type osHandle struct {
 	cmd      *exec.Cmd
 	canceled atomic.Bool
+	group    bool
 }
 
 func (h *osHandle) Wait() (ExitStatus, error) {
 	err := h.cmd.Wait()
+	if h.group {
+		// Whatever the process left running in its group goes with it.
+		killGroup(h.cmd.Process.Pid)
+	}
 	if h.cmd.ProcessState == nil {
 		return ExitStatus{}, err
 	}

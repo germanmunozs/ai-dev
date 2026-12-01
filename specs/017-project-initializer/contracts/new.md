@@ -80,9 +80,9 @@ Canonical: fixed member order as above, compact, one final newline. It contains 
 ```
 
 - One canonical line plus a newline; any other byte is `plan_modified`.
-- **`project_dir`:** the directory the steps produce in staging, moved onto the target: `project`, or the artifact for Maven's archetype. **`workdir`:** where a step runs, `staging` (steps that create the project directory) or `project`.
+- **`project_dir`:** the directory the steps produce in staging, moved onto the target: `project`, the artifact for Maven's archetype, or the project name for create-vite, which names the package after it. **`workdir`:** where a step runs: `staging` (steps that create the project directory), `project`, or `speckit` (Spec Kit's own staging folder, which holds only the base constitution).
 - `plan_digest` covers the target, the choices, every step and every harness file, not the generated content (spec Edge Cases).
-- The text form shows, in order: the target; the choices; each step as a quoted command line with its warnings ("uses the network", "downloads and runs third-party code", "accepts the package manager's download prompt automatically"); each harness file with its full content; the digest.
+- The text form shows, in order: the target; the choices; each step as a quoted command line with where it runs and its warnings ("uses the network", "downloads and runs third-party code", "accepts npm's download prompt for the pinned generator automatically", "accepts Spec Kit's not-empty confirmation automatically"); each harness file with its full content, shown literally with only control, format and line-separator characters escaped; the digest. After `created` in the working directory, the text says to run `cd .`, since the rename replaced that directory.
 
 ## `ai-dev.new-result/v1`
 
@@ -92,7 +92,9 @@ Canonical: fixed member order as above, compact, one final newline. It contains 
  "reason":null,"subject":null,"notices":[]}
 ```
 
-- **`notices`:** sorted; only `language_version_missing` in this version; never part of the plan.
+- **`notices`:** sorted; `language_version_missing` (from `new plan`) and `staging_left` (from `new apply`, when the staging folder could not be removed even after making its directories writable); never part of the plan.
+- **Detail codes worth naming:** `target_parent_missing` with `target_moved` when the plan's target no longer resolves to the same physical path; `unsafe_output` with `project_dir` when a generator made the project directory something other than a directory.
+- **Interruption:** SIGINT, SIGTERM and SIGHUP cancel `new apply` and the assistant: the running step's whole process group is interrupted, and the outcome is `cancelled`. Each generator step runs in its own process group, and whatever it leaves running is killed when it ends.
 - **`steps`:** the steps that ran, with their exit codes; empty for refusals before any step.
 - **`reason` and `subject`:** for a refusal or failure, its detail code and the rule, path or program it concerns; otherwise `null`. `generator_missing` has `reason` `not_found` and the program as `subject`; the text form also names the installation reference. Generator output is passed through to the terminal in text format and never parsed; in JSON format it goes to standard error.
 

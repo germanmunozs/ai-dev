@@ -125,3 +125,20 @@ func TestApplyHarnessCollisions(t *testing.T) {
 		})
 	}
 }
+
+// Review M4: a Node project's package is named after the chosen name.
+func TestApplyNamesTheNodePackage(t *testing.T) {
+	_, target, _ := setup(t)
+	r := stack.Request{Target: target, Choice: choice("typescript", "24", "react", "9.4.0", "npm"), Metadata: map[string]string{"name": "storefront"}}
+	plan, refusal := stack.BuildPlan(r)
+	if refusal != nil {
+		t.Fatal(*refusal)
+	}
+	if result := apply(t, plan, Options{}); result.Outcome != "created" {
+		t.Fatalf("%+v", result)
+	}
+	data, _ := os.ReadFile(filepath.Join(target, "package.json"))
+	if !strings.Contains(string(data), `"name":"storefront"`) {
+		t.Errorf("package.json: %s", data)
+	}
+}

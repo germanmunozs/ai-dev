@@ -52,7 +52,7 @@ func TestPlanMemberOrder(t *testing.T) {
 		`"choices":{"target":"/work/shop","language":"typescript","language_version":"24","framework":"react",`,
 		`"framework_version":"9.4.0","build":"npm","name":"shop","group":"","artifact":"","package":"","module":"",`,
 		`"dependencies":[],"components":["agent-harness","tests-lint-format"],"agents":["claude-code","codex-cli"],"created_on":""},`,
-		`"project_dir":"project","steps":[{"kind":"generate","program":"npm","argv":["exec","--yes",`,
+		`"project_dir":"shop","steps":[{"kind":"generate","program":"npm","argv":["exec","--yes",`,
 		`"env":["NO_COLOR=1","npm_config_audit=false","npm_config_fund=false","npm_config_update_notifier=false"],"workdir":"staging",`,
 		`"network":true,"third_party_code":true,"auto_accept":"npm exec --yes: download create-vite@9.4.0"},{"kind":"edit_manifest",`,
 		`"harness":[`,

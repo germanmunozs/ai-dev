@@ -200,3 +200,33 @@ func TestNewApplyUsage(t *testing.T) {
 		}
 	}
 }
+
+// Review L1: a project created in the working directory replaces it, so
+// the text says to run `cd .`; elsewhere it says nothing of the kind.
+func TestNewApplyInTheWorkingDirectory(t *testing.T) {
+	newFakes(t)
+	parent := productionDir(t)
+	target := filepath.Join(parent, "here")
+	os.Mkdir(target, 0o755)
+	planFile := filepath.Join(productionDir(t), "plan.json")
+	run := runNewIn(t, target, stackapply.Options{}, "plan", "--lang", "go", "--version", "1.27", "--build", "go", "--output", planFile, "--format", "json")
+	digest := *run.result(t).PlanDigest
+	run = runNewIn(t, target, stackapply.Options{}, "apply", "--plan", planFile, "--confirm-plan", digest)
+	if run.code != 0 || !strings.Contains(run.stdout, "run `cd .`") {
+		t.Fatalf("%d %q %q", run.code, run.stdout, run.stderr)
+	}
+	_, _, other, otherDigest := newPlanFor(t)
+	if run := runNewIn(t, filepath.Dir(other), stackapply.Options{}, "apply", "--plan", other, "--confirm-plan", otherDigest); strings.Contains(run.stdout, "cd .") {
+		t.Errorf("cd notice for another directory: %q", run.stdout)
+	}
+}
+
+// Review L4: the assistant exits as the contract says for a planning
+// refusal: 2 for a usage refusal, 1 for an incompatible combination.
+func TestNewRefusalExit(t *testing.T) {
+	for outcome, want := range map[string]int{"usage": 2, "incompatible": 1} {
+		if got := newRefusalExit(&stack.Refusal{Outcome: outcome}); got != want {
+			t.Errorf("%s: %d, want %d", outcome, got, want)
+		}
+	}
+}

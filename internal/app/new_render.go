@@ -3,7 +3,10 @@ package app
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/germanmunozs/ai-dev/internal/report"
 	"github.com/germanmunozs/ai-dev/internal/stack"
@@ -18,15 +21,45 @@ func stepWarnings(s stack.Step) []string {
 	if s.ThirdPartyCode {
 		w = append(w, "downloads and runs third-party code")
 	}
-	if s.AutoAccept != "" {
-		w = append(w, "accepts the package manager's download prompt automatically ("+s.AutoAccept+")")
+	switch {
+	case s.AutoAccept == "":
+	case s.Program == "specify":
+		w = append(w, "accepts Spec Kit's not-empty confirmation automatically ("+s.AutoAccept+")")
+	default:
+		w = append(w, "accepts npm's download prompt for the pinned generator automatically ("+s.AutoAccept+")")
 	}
 	return w
 }
 
+// stepWhere says where a step runs.
+func stepWhere(s stack.Step) string {
+	switch s.Workdir {
+	case stack.WorkdirStaging:
+		return "the staging directory"
+	case stack.WorkdirSpecKit:
+		return "Spec Kit's own staging folder, which holds only the base constitution"
+	}
+	return "the project directory"
+}
+
+// literalLine shows a line of a harness file as it is, escaping only the
+// control, format and line-separator characters a terminal would act on.
+func literalLine(line string) string {
+	var out strings.Builder
+	for _, r := range line {
+		if r == '\t' || (!unicode.IsControl(r) && !unicode.Is(unicode.Cf, r) && r != '\u2028' && r != '\u2029' && r != utf8.RuneError) {
+			out.WriteRune(r)
+			continue
+		}
+		quoted := strconv.QuoteRuneToASCII(r)
+		out.WriteString(quoted[1 : len(quoted)-1])
+	}
+	return out.String()
+}
+
 // planWarningText explains each closed warning code of a plan.
 var planWarningText = map[string]string{
-	"auto_accept":                "one step accepts the package manager's download prompt for a pinned generator",
+	"auto_accept":                "some steps accept a prompt automatically; each is named with its step",
 	"generator_unpinned":         "some generators are your installed version, so their output can change with it",
 	"network":                    "some steps use the network",
 	"runs_with_your_permissions": "the generators run with your permissions and environment",
@@ -69,11 +102,7 @@ func writeNewPlan(w io.Writer, plan stack.Plan) {
 	fmt.Fprintf(w, "  dependencies: %s\n  harness components: %s\n  agents: %s\n", list(c.Dependencies), list(c.Components), list(c.Agents))
 	fmt.Fprintln(w, "Steps, run in a staging directory next to the target:")
 	for i, s := range plan.Steps {
-		where := "the project directory"
-		if s.Workdir == stack.WorkdirStaging {
-			where = "the staging directory"
-		}
-		fmt.Fprintf(w, "  %d. %s\n     runs in %s\n", i+1, quoteCommand(s.Program, s.Argv), where)
+		fmt.Fprintf(w, "  %d. %s\n     runs in %s\n", i+1, quoteCommand(s.Program, s.Argv), stepWhere(s))
 		if len(s.Env) > 0 {
 			fmt.Fprintf(w, "     environment: %s\n", strings.Join(s.Env, " "))
 		}
@@ -88,7 +117,7 @@ func writeNewPlan(w io.Writer, plan stack.Plan) {
 		for _, f := range plan.Harness {
 			fmt.Fprintf(w, "  %s (%s, %s)\n", q(f.Path), f.Component, f.ContentDigest)
 			for _, line := range strings.Split(strings.TrimSuffix(f.Content, "\n"), "\n") {
-				fmt.Fprintf(w, "    | %s\n", strings.TrimPrefix(strings.TrimSuffix(q(line), `"`), `"`))
+				fmt.Fprintf(w, "    | %s\n", literalLine(line))
 			}
 		}
 	}

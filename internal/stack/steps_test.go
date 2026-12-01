@@ -39,7 +39,7 @@ func wantSteps(ch Choice, deps string) [][]string {
 		return []string{"uv", "project", "init", kind, "--name", "shop", "--vcs", "none", "--no-workspace", "--author-from", "none", "--python", v}
 	}
 	vite := func(template string) []string {
-		return []string{"npm", "staging", "exec", "--yes", "--package=create-vite@9.4.0", "--", "create-vite", "project",
+		return []string{"npm", "staging", "exec", "--yes", "--package=create-vite@9.4.0", "--", "create-vite", "shop",
 			"--template", template, "--no-interactive", "--no-immediate"}
 	}
 	key := ch.Language + "/" + ch.Framework + "/" + ch.Build
@@ -107,8 +107,11 @@ func TestStepsForEveryCombination(t *testing.T) {
 				t.Errorf("%+v step %d: auto_accept %q", ch, i, step.AutoAccept)
 			}
 		}
+		// Maven's archetype and create-vite name the directory they create
+		// after the artifact or the project name, which create-vite also
+		// writes into package.json (review M4).
 		wantDir := "project"
-		if ch.Build == "maven" && ch.Framework == "none" {
+		if (ch.Build == "maven" && ch.Framework == "none") || ch.Build == "npm" {
 			wantDir = "shop"
 		}
 		if plan.ProjectDir != wantDir {
@@ -154,7 +157,8 @@ func TestMetadataNeverReadAsAnOption(t *testing.T) {
 		for _, step := range plan.Steps {
 			for i, arg := range step.Argv {
 				for _, value := range []string{"shop", "com.example", "com.example.shop", "example.com/shop"} {
-					if arg == value && i > 0 && !strings.HasPrefix(step.Argv[i-1], "-") && step.Argv[i-1] != "startproject" && step.Argv[i-1] != "init" {
+					if arg == value && i > 0 && !strings.HasPrefix(step.Argv[i-1], "-") &&
+						!slices.Contains([]string{"startproject", "init", "create-vite"}, step.Argv[i-1]) {
 						t.Errorf("%+v: %q is a positional value after %q", ch, value, step.Argv[i-1])
 					}
 				}

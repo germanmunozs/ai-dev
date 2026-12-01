@@ -42,7 +42,7 @@ All entities live in memory in `internal/stack`, except the Project Plan, which 
 | `install_reference` | URL | shown when the program is missing |
 | `steps[]` | argument vector with placeholders | fixed words plus `{name}`, `{group}`, `{artifact}`, `{package}`, `{module}`, `{version}`, `{framework_version}`, `{dir}`, `{deps}` (R-03) |
 | `env[]` | `NAME=value` | fixed (R-05) |
-| `workdir` (per step) | `staging` \| `project` | `staging` for steps that create the project directory (`spring init --extract`, create-vite, Maven's archetype); `project` otherwise |
+| `workdir` (per step) | `staging` \| `project` \| `speckit` | `staging` for steps that create the project directory (`spring init --extract`, create-vite, Maven's archetype); `speckit` for Spec Kit's steps; `project` otherwise |
 | `project_dir` | string | the directory the steps produce in staging: `project`, or `{artifact}` for Maven |
 | `network` | bool | |
 | `third_party_code` | bool | downloads and runs code at run time |
@@ -146,4 +146,4 @@ created ── steps run ──▶ generated ── verified ──▶ verified 
 | `target` | physical path or null | |
 | `steps[]` | `{program, exit_code}` | the steps run, in order |
 | `reason`, `subject` | string or null | a refusal's detail code and the path, rule or program it concerns |
-| `notices[]` | closed codes | `language_version_missing`; sorted |
+| `notices[]` | closed codes | `language_version_missing`, `staging_left`; sorted |

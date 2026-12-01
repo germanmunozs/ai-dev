@@ -269,3 +269,73 @@ func TestApplyRefusesAMovedTarget(t *testing.T) {
 		t.Errorf("elsewhere %v", got)
 	}
 }
+
+// Review M1: a process a generator leaves behind does not outlive its
+// step, whether the step succeeds or times out, so nothing is written
+// after verification or after staging is removed.
+func TestApplyLeavesNoGeneratorProcess(t *testing.T) {
+	for _, c := range []struct {
+		mode    string
+		opts    Options
+		outcome string
+	}{
+		{"linger", Options{}, "created"},
+		{"lingersleep", Options{StepTimeout: 300 * time.Millisecond}, "generator_timeout"},
+	} {
+		t.Run(c.mode, func(t *testing.T) {
+			parent, target, _ := setup(t)
+			late := filepath.Join(t.TempDir(), "late")
+			t.Setenv("AI_DEV_FAKE_MODE", c.mode)
+			t.Setenv("AI_DEV_FAKE_MODE_ON", "go")
+			t.Setenv("AI_DEV_FAKE_LATE", late)
+			if result := apply(t, planFor(t, target, goStack), c.opts); result.Outcome != c.outcome {
+				t.Fatalf("%+v", result)
+			}
+			time.Sleep(1500 * time.Millisecond)
+			if _, err := os.Stat(late); err == nil {
+				t.Error("a generator's background process outlived its step")
+			}
+			if leftover, _ := filepath.Glob(filepath.Join(parent, ".ai-dev-new-*")); len(leftover) != 0 {
+				t.Errorf("staging left: %v", leftover)
+			}
+		})
+	}
+}
+
+// Review L2: staging is removed even when a generator left a read-only
+// directory in it.
+func TestApplyRemovesAReadOnlyStaging(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	parent, target, _ := setup(t)
+	t.Setenv("AI_DEV_FAKE_MODE", "readonly")
+	result := apply(t, planFor(t, target, goStack), Options{})
+	if result.Outcome != "generator_failed" || result.StagingLeft != "" {
+		t.Fatalf("%+v", result)
+	}
+	if leftover, _ := filepath.Glob(filepath.Join(parent, ".ai-dev-new-*")); len(leftover) != 0 {
+		t.Errorf("staging left: %v", leftover)
+	}
+}
+
+// Review L3: a step that runs in the project directory never follows a
+// project directory a generator made a link.
+func TestApplyRefusesALinkedProjectDirectory(t *testing.T) {
+	_, target, log := setup(t)
+	elsewhere := t.TempDir()
+	t.Setenv("AI_DEV_FAKE_MODE", "linkdir")
+	t.Setenv("AI_DEV_FAKE_ESCAPE", elsewhere)
+	r := stack.Request{Target: target, Choice: choice("typescript", "24", "none", "", "npm"), Components: []string{"tests-lint-format"}}
+	plan, refusal := stack.BuildPlan(r)
+	if refusal != nil {
+		t.Fatal(*refusal)
+	}
+	result := apply(t, plan, Options{})
+	if result.Outcome != "unsafe_output" || result.Subject != plan.ProjectDir {
+		t.Fatalf("%+v", result)
+	}
+	if calls, _ := os.ReadFile(log); strings.Contains(string(calls), "npm [pkg]") {
+		t.Errorf("a step ran through the link:\n%s", calls)
+	}
+}

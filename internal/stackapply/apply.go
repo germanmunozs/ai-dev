@@ -74,6 +74,8 @@ type Result struct {
 	Reason  string
 	Subject string
 	Steps   []StepResult
+	// StagingLeft names a staging directory that could not be removed.
+	StagingLeft string
 }
 
 func fail(outcome, reason, subject string, steps []StepResult) Result {
@@ -85,7 +87,7 @@ func fail(outcome, reason, subject string, steps []StepResult) Result {
 // and moves it onto the target with one rename. On any other outcome than
 // created, nothing reaches the target and the staging directory is removed.
 // The caller has checked the plan with stack.Reproduces.
-func Apply(ctx context.Context, plan stack.Plan, launcher system.Launcher, opts Options) Result {
+func Apply(ctx context.Context, plan stack.Plan, launcher system.Launcher, opts Options) (result Result) {
 	if !platformSupported {
 		return fail("platform_unsupported", "platform", "", nil)
 	}
@@ -109,7 +111,11 @@ func Apply(ctx context.Context, plan stack.Plan, launcher system.Launcher, opts 
 	if err != nil {
 		return fail("internal_failure", "staging", "", steps)
 	}
-	defer os.RemoveAll(staging)
+	defer func() {
+		if removeStaging(staging) != nil {
+			result.StagingLeft = staging
+		}
+	}()
 	project := filepath.Join(staging, plan.ProjectDir)
 
 	var specKitSteps []stack.Step
@@ -123,10 +129,15 @@ func Apply(ctx context.Context, plan stack.Plan, launcher system.Launcher, opts 
 			if err := os.Mkdir(project, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
 				return fail("internal_failure", "project_dir", plan.ProjectDir, steps)
 			}
+			// A generator may have made the project directory something
+			// else, such as a link; no step runs through it (review L3).
+			if info, err := os.Lstat(project); err != nil || !info.IsDir() {
+				return fail("unsafe_output", "project_dir", plan.ProjectDir, steps)
+			}
 			dir = project
 		}
-		result, outcome := runStep(ctx, launcher, step, dir, opts)
-		steps = append(steps, result)
+		stepResult, outcome := runStep(ctx, launcher, step, dir, opts)
+		steps = append(steps, stepResult)
 		if outcome != "" {
 			return fail(outcome, outcome, step.Program, steps)
 		}
@@ -173,6 +184,22 @@ func Apply(ctx context.Context, plan stack.Plan, launcher system.Launcher, opts 
 		return fail("internal_failure", "rename", target, steps)
 	}
 	return Result{Outcome: "created", Steps: steps}
+}
+
+// removeStaging removes the staging directory. A generator may leave a
+// directory it cannot be removed from, so on failure every directory in
+// staging is made writable and the removal tried again (review L2).
+func removeStaging(staging string) error {
+	if err := os.RemoveAll(staging); err == nil {
+		return nil
+	}
+	filepath.WalkDir(staging, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			os.Chmod(p, 0o700)
+		}
+		return nil
+	})
+	return os.RemoveAll(staging)
 }
 
 // specKitDir is Spec Kit's own folder in staging. A project directory is
@@ -290,6 +317,8 @@ func runStep(ctx context.Context, launcher system.Launcher, step stack.Step, dir
 	result := StepResult{Program: step.Program, ExitCode: -1}
 	handle, err := launcher.Launch(stepCtx, system.Spec{
 		Name: step.Program, Args: step.Argv, Dir: dir, Env: step.Env, Stdout: opts.Stdout, Stderr: opts.Stderr,
+		// No process the step leaves behind may write after it (review M1).
+		ProcessGroup: true,
 	})
 	if err != nil {
 		if ctx.Err() != nil {

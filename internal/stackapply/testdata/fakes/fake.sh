@@ -19,6 +19,12 @@
 #   escape       write $AI_DEV_FAKE_ESCAPE, outside the output
 #   speckitfile  write .specify/templates/spec-template.md, which Spec Kit
 #                also writes
+#   readonly     leave a read-only directory holding a file, then exit 3
+#   linkdir      (npm exec) create the project directory as a link to
+#                $AI_DEV_FAKE_ESCAPE instead of a directory
+#   linger       leave a background process that writes $AI_DEV_FAKE_LATE
+#                a second later, then finish normally
+#   lingersleep  the same, then sleep for a minute
 
 program=$(basename "$0")
 log=${AI_DEV_FAKE_LOG:-/dev/null}
@@ -41,8 +47,23 @@ if [ -n "${AI_DEV_FAKE_MODE_ON-}" ] && [ "$AI_DEV_FAKE_MODE_ON" != "$program" ];
 fi
 
 case $mode in
+linger | lingersleep)
+	(
+		sleep 1
+		printf 'late\n' >"$AI_DEV_FAKE_LATE"
+	) &
+	;;
+esac
+
+case $mode in
+readonly)
+	mkdir -p ro
+	: >ro/f
+	chmod 555 ro
+	exit 3
+	;;
 exit3) exit 3 ;;
-sleep) exec sleep 60 ;;
+sleep | lingersleep) exec sleep 60 ;;
 esac
 
 # last prints the last argument.
@@ -130,8 +151,13 @@ uvx)
 npm)
 	if [ "${1-}" = exec ]; then
 		out=$(after create-vite "$@")
+		if [ "$mode" = linkdir ]; then
+			ln -s "$AI_DEV_FAKE_ESCAPE" "$out"
+			exit 0
+		fi
 		mkdir -p "$out/src"
-		printf '{"name":"fake","scripts":{"build":"vite build"}}\n' >"$out/package.json"
+		# create-vite names the package after the directory it creates.
+		printf '{"name":"%s","scripts":{"build":"vite build"}}\n' "$(basename "$out")" >"$out/package.json"
 		printf '<!doctype html>\n' >"$out/index.html"
 		ext=js
 		case $(after --template "$@") in *-ts) ext=ts ;; esac

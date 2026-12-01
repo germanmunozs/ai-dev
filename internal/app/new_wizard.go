@@ -259,7 +259,7 @@ func runNewWizard(ctx context.Context, args []string, nd newDeps) int {
 	plan, refusal := stack.BuildPlan(request)
 	if refusal != nil {
 		fmt.Fprintf(nd.Stderr, "ai-dev: new: refused: %s %s\n", refusal.Reason, report.ShellInertQuote(refusal.Subject))
-		return 2
+		return newRefusalExit(refusal)
 	}
 	if program, reference := stackapply.MissingProgram(plan, nd.LookPath); program != "" {
 		fmt.Fprintf(nd.Stderr, "ai-dev: new: generator_missing: %s is not installed; see %s. Nothing was created.\n", report.ShellInertQuote(program), reference)
@@ -277,7 +277,7 @@ func runNewWizard(ctx context.Context, args []string, nd newDeps) int {
 		return 2
 	}
 	result := stackapply.Apply(ctx, plan, nd.Launcher, nd.Apply)
-	exit := writeNewApplyText(nd.Stdout, nd.Stderr, plan, result)
+	exit := writeNewApplyText(nd, plan, result)
 	if result.Outcome == "created" {
 		w.offer(nd, "Initialise Git now with ai-dev init? [y/N] ", plan.Choices.Target, "init", "--project-dir", plan.Choices.Target)
 		w.offer(nd, "Configure the project's agents with ai-dev setup? [y/N] ", plan.Choices.Target, "setup")
@@ -299,7 +299,9 @@ func (w *newWizard) offer(nd newDeps, prompt, dir string, args ...string) {
 		fmt.Fprintf(nd.Stderr, "ai-dev: new: cannot find the ai-dev executable to run %s\n", args[0])
 		return
 	}
-	handle, err := nd.Launcher.Launch(w.ctx, system.Spec{Name: exe, Args: args, Dir: dir, Stdin: nd.Stdin, Stdout: nd.Stdout, Stderr: nd.Stderr})
+	// The command gets the terminal's own signals, as when typed; the
+	// assistant's cancellation never signals it (review M5).
+	handle, err := nd.Launcher.Launch(context.WithoutCancel(w.ctx), system.Spec{Name: exe, Args: args, Dir: dir, Stdin: nd.Stdin, Stdout: nd.Stdout, Stderr: nd.Stderr})
 	if err != nil {
 		fmt.Fprintf(nd.Stderr, "ai-dev: new: ai-dev %s did not start\n", args[0])
 		return
@@ -399,11 +401,27 @@ func (w *newWizard) collect(projectDir string, nd newDeps) (stack.Request, int, 
 	return request, 0, nil
 }
 
+// newRefusalExit is the exit code of a planning refusal: 2 for a usage
+// refusal, otherwise the contract's code for the outcome (review L4).
+func newRefusalExit(refusal *stack.Refusal) int {
+	if refusal.Outcome == stack.OutcomeUsage {
+		return 2
+	}
+	return newExit(refusal.Outcome)
+}
+
 // writeNewApplyText reports an apply in text and returns its exit code
 // (contracts/new.md).
-func writeNewApplyText(stdout, stderr io.Writer, plan stack.Plan, result stackapply.Result) int {
+func writeNewApplyText(nd newDeps, plan stack.Plan, result stackapply.Result) int {
+	stdout, stderr := nd.Stdout, nd.Stderr
+	if result.StagingLeft != "" {
+		fmt.Fprintf(stderr, "ai-dev: new: warning: the staging folder %s could not be removed\n", report.ShellInertQuote(result.StagingLeft))
+	}
 	if result.Outcome == "created" {
 		fmt.Fprintf(stdout, "Created %s.\n", report.ShellInertQuote(plan.Choices.Target))
+		if replacedWorkingDir(nd, plan.Choices.Target) {
+			fmt.Fprintln(stdout, "The project replaced the directory you are in; run `cd .` to see it.")
+		}
 		return 0
 	}
 	line := "ai-dev: new: " + result.Outcome
@@ -417,6 +435,14 @@ func writeNewApplyText(stdout, stderr io.Writer, plan stack.Plan, result stackap
 	}
 	fmt.Fprintln(stderr, line+". Nothing was created.")
 	return newApplyExit(result.Outcome)
+}
+
+// replacedWorkingDir reports whether the target was the working directory,
+// which the final rename replaced: a shell there sees the old, empty
+// directory until it changes into it again (review L1).
+func replacedWorkingDir(nd newDeps, target string) bool {
+	wd, err := nd.workingDir()
+	return err == nil && physicalPath(wd) == target
 }
 
 // newApplyExit is the exit code of an apply outcome.

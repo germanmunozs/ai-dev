@@ -89,7 +89,7 @@ func TestNewOptions(t *testing.T) {
 	}
 	inOrder(t, run.stdout, "java", "21, 25 (default 25)", "spring-boot 4.2.0", "gradle, maven", "kotlin", "go", "python", "django 6.1.3",
 		"typescript", "react 9.4.0", "Rules:", "spring-boot-java", "kotlin-gradle-only", "Harness components:", "tests-lint-format",
-		"Generators:", "npm", "uses the network", "accepts the package manager's download prompt automatically", "Pinned tools:", "vitest 5.1.2")
+		"Generators:", "npm", "uses the network", "accepts npm's download prompt for the pinned generator automatically", "Pinned tools:", "vitest 5.1.2")
 	for _, args := range [][]string{{"options", "--format", "yaml"}, {"options", "extra"}} {
 		if run := runNewIn(t, dir, stackapply.Options{}, args...); run.code != 2 {
 			t.Errorf("%v: exit %d", args, run.code)

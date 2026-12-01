@@ -237,7 +237,7 @@ func TestNewWizardWarningsAndNotice(t *testing.T) {
 	target := filepath.Join(parent, "web")
 	run := runNewWizardFor(t, []string{"--project-dir", target}, newLines("typescript", "", "react", "", "", "", "none", "q"), true)
 	inOrder(t, run.stdout, `"npm" "exec" "--yes" "--package=create-vite@9.4.0"`, "uses the network",
-		"downloads and runs third-party code", "accepts the package manager's download prompt automatically")
+		"downloads and runs third-party code", "accepts npm's download prompt for the pinned generator automatically")
 
 	// The fake go reports 1.27; choosing 1.26 gives the notice.
 	r := goRequest(filepath.Join(parent, "old"))
@@ -316,11 +316,13 @@ func TestNewWizardMatchesNewPlan(t *testing.T) {
 type offerLauncher struct {
 	exe   string
 	calls []system.Spec
+	ctxs  []context.Context
 }
 
 func (l *offerLauncher) Launch(ctx context.Context, spec system.Spec) (system.Handle, error) {
 	if spec.Name == l.exe {
 		l.calls = append(l.calls, spec)
+		l.ctxs = append(l.ctxs, ctx)
 		return offerHandle{}, nil
 	}
 	return system.OSLauncher{}.Launch(ctx, spec)
@@ -334,7 +336,9 @@ func runNewWizardWithOffers(t *testing.T, target, input string, l *offerLauncher
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	stdin := strings.NewReader(input)
-	code := runNewWizard(context.Background(), []string{"--project-dir", target}, newDeps{
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	code := runNewWizard(ctx, []string{"--project-dir", target}, newDeps{
 		Launcher: l, LookPath: exec.LookPath, GOOS: "linux", Stdin: stdin, Interactive: true,
 		Stdout: &stdout, Stderr: &stderr, Today: func() string { return "2026-12-01" },
 		Executable: func() (string, error) { return l.exe, nil },
@@ -364,8 +368,14 @@ func TestNewWizardOffersInitAndSetup(t *testing.T) {
 	}
 	for i, want := range [][]string{{"init", "--project-dir", target}, {"setup"}} {
 		c := l.calls[i]
-		if !slices.Equal(c.Args, want) || c.Dir != target || c.Stdin != stdin || c.Stdout == nil || c.Stderr == nil || len(c.Env) != 0 {
+		if !slices.Equal(c.Args, want) || c.Dir != target || c.Stdin != stdin || c.Stdout == nil || c.Stderr == nil || len(c.Env) != 0 || c.ProcessGroup {
 			t.Errorf("call %d: %+v", i, c)
+		}
+		// Review M5: the command is never signalled by the assistant's own
+		// cancellation; the terminal's Ctrl-C reaches it directly, as when
+		// it is typed.
+		if l.ctxs[i].Done() != nil {
+			t.Errorf("call %d can be cancelled by the assistant", i)
 		}
 	}
 

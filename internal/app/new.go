@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/germanmunozs/ai-dev/internal/advise"
 	"github.com/germanmunozs/ai-dev/internal/gitmanager"
@@ -59,8 +61,13 @@ func newOutcome(outcome, reason, subject string) newResult {
 		Reason: optional(reason), Subject: optional(subject)}
 }
 
-// runNewCommand routes `ai-dev new` and its subcommands.
+// runNewCommand routes `ai-dev new` and its subcommands. SIGTERM, and
+// SIGHUP when the terminal closes, cancel like the terminal's SIGINT, which
+// the entrypoint already turns into cancellation, so an interrupted apply
+// removes its staging folder (review M2, as INT-01 for init).
 func runNewCommand(ctx context.Context, args []string, nd newDeps) int {
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
 	if len(args) > 0 {
 		switch args[0] {
 		case "options":
@@ -150,7 +157,7 @@ func writeNewOptionsText(w io.Writer, o stack.Options) {
 			warnings = append(warnings, "downloads and runs third-party code")
 		}
 		if g.AutoAccept != "" {
-			warnings = append(warnings, "accepts the package manager's download prompt automatically")
+			warnings = append(warnings, "accepts npm's download prompt for the pinned generator automatically")
 			if g.Program == "specify" {
 				warnings[len(warnings)-1] = "accepts Spec Kit's not-empty confirmation in its own staging folder"
 			}
@@ -342,13 +349,16 @@ func runNewApply(ctx context.Context, args []string, nd newDeps) int {
 	}
 	applied := stackapply.Apply(ctx, plan, nd.Launcher, opts)
 	if format.value == "text" {
-		return writeNewApplyText(nd.Stdout, nd.Stderr, plan, applied)
+		return writeNewApplyText(nd, plan, applied)
 	}
 	result := newOutcome(applied.Outcome, applied.Reason, applied.Subject)
 	if applied.Outcome == "created" {
 		result.Reason, result.Subject = nil, nil
 	}
 	result.PlanDigest, result.Target = &digest, &target
+	if applied.StagingLeft != "" {
+		result.Notices = append(result.Notices, "staging_left")
+	}
 	for _, s := range applied.Steps {
 		result.Steps = append(result.Steps, newStepResult{s.Program, s.ExitCode})
 	}

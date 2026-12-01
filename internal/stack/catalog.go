@@ -409,12 +409,14 @@ func python() Language {
 func node(id string) Language {
 	vite := func(template string) Generator {
 		s := pinned(step("generate", "npm", WorkdirStaging,
-			"exec", "--yes", "--package=create-vite@9.4.0", "--", "create-vite", "{dir}",
+			// create-vite names the package after the directory it creates,
+			// so that directory is the project name (review M4).
+			"exec", "--yes", "--package=create-vite@9.4.0", "--", "create-vite", "{name}",
 			"--template", template, "--no-interactive", "--no-immediate"))
 		s.AutoAccept = "npm exec --yes: download create-vite@9.4.0"
 		return Generator{
 			Steps:      []StepTemplate{s},
-			ProjectDir: "project",
+			ProjectDir: "{name}",
 			Pins:       []string{"create-vite 9.4.0"},
 			Source:     verified("https://vite.dev/guide/", "9.4.0"),
 		}
