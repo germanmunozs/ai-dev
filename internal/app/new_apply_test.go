@@ -68,7 +68,7 @@ func TestNewApplyCreates(t *testing.T) {
 		}
 	}
 	// The text form.
-	_, target, planFile, digest = newPlanFor(t)
+	_, _, planFile, digest = newPlanFor(t)
 	run = runNewIn(t, filepath.Dir(planFile), stackapply.Options{}, "apply", "--plan", planFile, "--confirm-plan", digest)
 	if run.code != 0 || !strings.Contains(run.stdout, "Created") {
 		t.Fatalf("text: %d %s %s", run.code, run.stdout, run.stderr)
