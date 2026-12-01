@@ -71,6 +71,11 @@ func TestNewWizardInPTY(t *testing.T) {
 	}
 	s.send(digest + "\n")
 	s.waitFor("Created")
+	// Decline the offers of init and setup (US4).
+	s.waitFor("Initialise Git now with ai-dev init? [y/N]")
+	s.send("\n")
+	s.waitFor("Configure the project's agents with ai-dev setup? [y/N]")
+	s.send("\n")
 	if code := s.exitCode(); code != 0 {
 		t.Fatalf("exit %d\n%s", code, s.output.String())
 	}
@@ -89,5 +94,68 @@ func TestNewWizardInPTY(t *testing.T) {
 	wantTree := []string{".", "build.gradle.kts", "src", "src/main", "src/main/java", "src/main/java/App.java", "src/test", "src/test/java", "src/test/java/AppTests.java"}
 	if strings.Join(got, " ") != strings.Join(wantTree, " ") {
 		t.Errorf("target tree %v", got)
+	}
+}
+
+// US4 Independent Test: accepting both offers hands the terminal to
+// `ai-dev init` and `ai-dev setup`, which start unchanged and ask their own
+// questions; cancelling them leaves no repository and no configuration.
+func TestNewWizardOffersInPTY(t *testing.T) {
+	bin := buildSetupBinary(t)
+	fakes, log := newFakes(t)
+	target := filepath.Join(physicalDir(t), "svc")
+	digest := digestOf(t, goRequest(target))
+
+	master, slave := openPTY(t)
+	cmd := exec.Command(bin, "new", "--project-dir", target)
+	cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm", "PATH=" + fakes + ":/usr/bin:/bin", "AI_DEV_FAKE_LOG=" + log}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	slave.Close()
+	s := &setupTerminal{t: t, cmd: cmd, master: master}
+	go func() {
+		buffer := make([]byte, 4096)
+		for {
+			n, err := master.Read(buffer)
+			s.mu.Lock()
+			s.output.Write(buffer[:n])
+			s.mu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		master.Close()
+	})
+	for _, step := range [][2]string{
+		{"Language:", "go"}, {"Language version:", ""}, {"Framework:", ""}, {"Build tool:", ""},
+		{"Project name [svc]", ""}, {"Project module [svc]", ""}, {"Harness components:", "none"},
+		{"Type the plan digest", digest}, {"Initialise Git now with ai-dev init? [y/N]", "y"},
+		{"Select a Git strategy", "not-a-strategy"}, {"Configure the project's agents with ai-dev setup? [y/N]", "y"},
+		{"Which agents does this project work with?", "1\n1\n1\n1\n1\n1\nno"},
+	} {
+		s.waitFor(step[0])
+		s.send(step[1] + "\n")
+	}
+	s.waitFor("outcome=setup_cancelled")
+	if code := s.exitCode(); code != 0 {
+		t.Fatalf("exit %d\n%s", code, s.output.String())
+	}
+	s.mu.Lock()
+	output := s.output.String()
+	s.mu.Unlock()
+	if !strings.Contains(output, "ai-dev init ended with exit code") {
+		t.Errorf("init's refusal not reported:\n%s", output)
+	}
+	for _, p := range []string{".git", ".ai-dev"} {
+		if _, err := os.Lstat(filepath.Join(target, p)); err == nil {
+			t.Errorf("%s exists", p)
+		}
 	}
 }

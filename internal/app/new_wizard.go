@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -41,6 +43,8 @@ type newDeps struct {
 	CheckParent func(string) error
 	// Today dates the base constitution (YYYY-MM-DD).
 	Today func() string
+	// Executable is this ai-dev binary, run for the offers of init and setup.
+	Executable func() (string, error)
 }
 
 // RunNew implements `ai-dev new` (Feature 017).
@@ -54,6 +58,7 @@ func RunNew(ctx context.Context, args []string, deps Dependencies) int {
 		Stdout:      deps.Stdout,
 		Stderr:      deps.Stderr,
 		Today:       func() string { return time.Now().Format(time.DateOnly) },
+		Executable:  os.Executable,
 		Executor:    deps.Executor,
 		WorkingDir:  deps.Git.WorkingDir,
 		CheckParent: gitmanager.ProductionParentCheck(deps.Git.ObserveFilesystem),
@@ -67,6 +72,54 @@ func RunNew(ctx context.Context, args []string, deps Dependencies) int {
 // identifier, q to cancel, an empty line for the default.
 type newWizard struct {
 	setupWizard
+	// want asks the reader for one more line. The reader reads only when
+	// asked, so no read is pending on the terminal while init or setup run.
+	want chan<- struct{}
+}
+
+// readLinesOnDemand reads one line of r each time want receives, so the
+// terminal can be handed to a child process between questions.
+func readLinesOnDemand(r io.Reader) (chan<- struct{}, <-chan lineRead) {
+	want := make(chan struct{})
+	lines := make(chan lineRead)
+	go func() {
+		defer close(lines)
+		reader := bufio.NewReader(r)
+		var failed error
+		for range want {
+			if failed != nil {
+				// After the end of input, every question gets that answer.
+				lines <- lineRead{"", failed}
+				continue
+			}
+			line, err := reader.ReadString('\n')
+			failed = err
+			lines <- lineRead{line, err}
+		}
+	}()
+	return want, lines
+}
+
+// ask prints a prompt and returns the trimmed answer; the end of input and
+// a cancelled context cancel, as in setup.
+func (w *newWizard) ask(prompt string) (string, error) {
+	fmt.Fprint(w.out, prompt)
+	select {
+	case <-w.ctx.Done():
+		fmt.Fprintln(w.out)
+		return "", errWizardCancelled
+	case w.want <- struct{}{}:
+	}
+	select {
+	case <-w.ctx.Done():
+		fmt.Fprintln(w.out)
+		return "", errWizardCancelled
+	case read, ok := <-w.lines:
+		if !ok || read.err != nil {
+			return "", errWizardCancelled
+		}
+		return strings.TrimSpace(read.line), nil
+	}
 }
 
 var errNewInvalid = errors.New("invalid")
@@ -192,7 +245,9 @@ func runNewWizard(ctx context.Context, args []string, nd newDeps) int {
 		fmt.Fprintln(nd.Stderr, "ai-dev: new: refused: interactive_terminal_required; use ai-dev new plan and ai-dev new apply")
 		return 2
 	}
-	w := &newWizard{setupWizard{ctx: ctx, lines: readLines(nd.Stdin), out: nd.Stdout}}
+	want, lines := readLinesOnDemand(nd.Stdin)
+	defer close(want)
+	w := &newWizard{setupWizard: setupWizard{ctx: ctx, lines: lines, out: nd.Stdout}, want: want}
 	request, code, err := w.collect(*projectDir, nd)
 	switch {
 	case errors.Is(err, errWizardCancelled):
@@ -222,7 +277,36 @@ func runNewWizard(ctx context.Context, args []string, nd newDeps) int {
 		return 2
 	}
 	result := stackapply.Apply(ctx, plan, nd.Launcher, nd.Apply)
-	return writeNewApplyText(nd.Stdout, nd.Stderr, plan, result)
+	exit := writeNewApplyText(nd.Stdout, nd.Stderr, plan, result)
+	if result.Outcome == "created" {
+		w.offer(nd, "Initialise Git now with ai-dev init? [y/N] ", plan.Choices.Target, "init", "--project-dir", plan.Choices.Target)
+		w.offer(nd, "Configure the project's agents with ai-dev setup? [y/N] ", plan.Choices.Target, "setup")
+	}
+	return exit
+}
+
+// offer runs this ai-dev binary with args in the created project, exactly
+// as typed there, only when the developer answers yes (F017-FR-019). The
+// command keeps its own confirmations; its outcome does not change this
+// one's, since the project is created.
+func (w *newWizard) offer(nd newDeps, prompt, dir string, args ...string) {
+	answer, err := w.ask(prompt)
+	if err != nil || (answer != "y" && answer != "yes") {
+		return
+	}
+	exe, err := nd.Executable()
+	if err != nil {
+		fmt.Fprintf(nd.Stderr, "ai-dev: new: cannot find the ai-dev executable to run %s\n", args[0])
+		return
+	}
+	handle, err := nd.Launcher.Launch(w.ctx, system.Spec{Name: exe, Args: args, Dir: dir, Stdin: nd.Stdin, Stdout: nd.Stdout, Stderr: nd.Stderr})
+	if err != nil {
+		fmt.Fprintf(nd.Stderr, "ai-dev: new: ai-dev %s did not start\n", args[0])
+		return
+	}
+	if status, _ := handle.Wait(); !status.Exited || status.ExitCode != 0 {
+		fmt.Fprintf(nd.Stdout, "ai-dev %s ended with exit code %d.\n", args[0], status.ExitCode)
+	}
 }
 
 // collect asks every question in the order of F017-FR-017. A refusal it

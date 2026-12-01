@@ -310,3 +310,94 @@ func TestNewWizardMatchesNewPlan(t *testing.T) {
 		t.Errorf("trees differ:\n%v\n%v", a, b)
 	}
 }
+
+// offerLauncher records the launches of the ai-dev executable, answering
+// them with exit 0, and runs every other program with the OS launcher.
+type offerLauncher struct {
+	exe   string
+	calls []system.Spec
+}
+
+func (l *offerLauncher) Launch(ctx context.Context, spec system.Spec) (system.Handle, error) {
+	if spec.Name == l.exe {
+		l.calls = append(l.calls, spec)
+		return offerHandle{}, nil
+	}
+	return system.OSLauncher{}.Launch(ctx, spec)
+}
+
+type offerHandle struct{}
+
+func (offerHandle) Wait() (system.ExitStatus, error) { return system.ExitStatus{Exited: true}, nil }
+
+func runNewWizardWithOffers(t *testing.T, target, input string, l *offerLauncher) (newWizardRun, *strings.Reader) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	stdin := strings.NewReader(input)
+	code := runNewWizard(context.Background(), []string{"--project-dir", target}, newDeps{
+		Launcher: l, LookPath: exec.LookPath, GOOS: "linux", Stdin: stdin, Interactive: true,
+		Stdout: &stdout, Stderr: &stderr, Today: func() string { return "2026-12-01" },
+		Executable: func() (string, error) { return l.exe, nil },
+	})
+	return newWizardRun{code, stdout.String(), stderr.String()}, stdin
+}
+
+// F017-FR-019, US4 scenarios 1–2: after `created`, ai-dev init and ai-dev
+// setup are offered, and run only when accepted, exactly as typed, in the
+// created project with the terminal handed over.
+func TestNewWizardOffersInitAndSetup(t *testing.T) {
+	newFakes(t)
+	exe := "/opt/ai-dev/bin/ai-dev"
+	answers := func(target string) []string {
+		return []string{"go", "", "", "", "", "", "none", stack.PlanDigest(mustPlan(t, goRequest(target)))}
+	}
+
+	target := filepath.Join(physicalDir(t), "svc")
+	l := &offerLauncher{exe: exe}
+	run, stdin := runNewWizardWithOffers(t, target, newLines(append(answers(target), "y", "yes")...), l)
+	if run.code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", run.code, run.stdout, run.stderr)
+	}
+	inOrder(t, run.stdout, "Created", "Initialise Git now with ai-dev init? [y/N]", "Configure the project's agents with ai-dev setup? [y/N]")
+	if len(l.calls) != 2 {
+		t.Fatalf("calls %+v", l.calls)
+	}
+	for i, want := range [][]string{{"init", "--project-dir", target}, {"setup"}} {
+		c := l.calls[i]
+		if !slices.Equal(c.Args, want) || c.Dir != target || c.Stdin != stdin || c.Stdout == nil || c.Stderr == nil || len(c.Env) != 0 {
+			t.Errorf("call %d: %+v", i, c)
+		}
+	}
+
+	for _, decline := range [][]string{{"", "n"}, {"no", ""}, {}} {
+		target := filepath.Join(physicalDir(t), "svc")
+		l := &offerLauncher{exe: exe}
+		run, _ := runNewWizardWithOffers(t, target, newLines(append(answers(target), decline...)...), l)
+		if run.code != 0 || len(l.calls) != 0 {
+			t.Errorf("decline %q: exit %d, calls %+v", decline, run.code, l.calls)
+		}
+		for _, p := range []string{".git", ".ai-dev/agents.json"} {
+			if _, err := os.Lstat(filepath.Join(target, p)); err == nil {
+				t.Errorf("decline %q: %s exists", decline, p)
+			}
+		}
+	}
+
+	// No offer after any other outcome.
+	t.Setenv("AI_DEV_FAKE_MODE", "exit3")
+	target = filepath.Join(physicalDir(t), "svc")
+	l = &offerLauncher{exe: exe}
+	run, _ = runNewWizardWithOffers(t, target, newLines(append(answers(target), "y", "y")...), l)
+	if run.code != 1 || strings.Contains(run.stdout, "ai-dev init?") || len(l.calls) != 0 {
+		t.Errorf("after a failure: exit %d calls %+v\n%s", run.code, l.calls, run.stdout)
+	}
+}
+
+func mustPlan(t *testing.T, r stack.Request) stack.Plan {
+	t.Helper()
+	plan, refusal := stack.BuildPlan(r)
+	if refusal != nil {
+		t.Fatal(*refusal)
+	}
+	return plan
+}

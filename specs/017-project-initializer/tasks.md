@@ -298,17 +298,29 @@ Notes for review:
 
 ### Tests for User Story 4
 
-- [ ] T039 [P] [US4] Tests in `internal/app/new_wizard_test.go` (F017-FR-019, US4 scenarios 1–2, SC-006):
+- [X] T039 [P] [US4] Tests in `internal/app/new_wizard_test.go` (F017-FR-019, US4 scenarios 1–2, SC-006):
   - after `created`, "Initialise Git now with ai-dev init? [y/N]" then "Configure the project's agents with ai-dev setup? [y/N]";
   - `y` launches `os.Executable()` with `init --project-dir <target>`, then with `setup`, each with `Dir` the target and stdin, stdout and stderr the terminal's; an empty answer or `n` launches nothing; no offer after any other outcome;
   - after declining both, the target has no `.git` and no `.ai-dev/agents.json`.
-- [ ] T040 [P] [US4] Structural test `internal/app/new_deps_test.go` (SC-006, R-11): the source files `internal/app/new*.go` (not tests) reference none of `gitmanager`, `gitprocess`, `gitstore`, `configstore`, `gatestore`, `workflow`.
+- [X] T040 [P] [US4] Structural test `internal/app/new_deps_test.go` (SC-006, R-11): the source files `internal/app/new*.go` (not tests) reference none of `gitmanager`, `gitprocess`, `gitstore`, `configstore`, `gatestore`, `workflow`.
 
 ### Implementation for User Story 4
 
-- [ ] T041 [US4] Implement the offers in `internal/app/new_wizard.go` through the launcher, as R-11 describes.
+- [X] T041 [US4] Implement the offers in `internal/app/new_wizard.go` through the launcher, as R-11 describes.
 
 **Checkpoint:** quickstart step 4 passes in full.
+
+**Result of Phase 6 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack` and `stackapply` ok.
+- `go test -race ./...` exit 0, every package ok.
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- T039 and T041 were seen failing before the implementation; T040 is a guard that passed on the existing code, as expected.
+
+Notes for review:
+- **The terminal is handed over.** The other wizards' line reader keeps a read pending on standard input, which would compete with a child process for the terminal. The `new` assistant reads a line only when it asks (`readLinesOnDemand`), so nothing is read while `ai-dev init` or `ai-dev setup` runs. `setup` and `init` are unchanged.
+- **A further pseudo-terminal test** (`TestNewWizardOffersInPTY`, beyond T039) runs the built binary, accepts both offers, and checks that `ai-dev init` starts and reads its answer from the terminal (it refuses an unknown strategy, and the assistant reports its exit code), and that `ai-dev setup` starts and is cancelled with its own "no". Neither leaves `.git` or `.ai-dev`. `init`'s inspection runs the real `git`, read-only; no generator or coding agent runs.
+- **T040 allows two gitmanager functions:** `new.go` uses `gitmanager.CheckPathBytes` and `gitmanager.ProductionParentCheck`, the read-only plan-output checks that `advise plan` also uses. The test forbids every other gitmanager identifier, and the `gitprocess`, `gitstore`, `configstore`, `gatestore`, `workflow`, `gate` and `projectconfig` packages.
+- An offered command's failure is reported ("ai-dev init ended with exit code N.") and does not change the exit code of `ai-dev new`, since the project was created.
 
 ## Phase 7: Help, completion and usage (A1–A3)
 
