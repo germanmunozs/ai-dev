@@ -68,6 +68,7 @@ All entities live in memory in `internal/stack`, except the Project Plan, which 
 | `name`, `group`, `artifact`, `package`, `module` | strings | the patterns of R-04; only those the stack uses |
 | `dependencies[]` | catalog ids | sorted, unique; Spring Boot only |
 | `components[]` | component ids | sorted, unique |
+| `created_on` | `YYYY-MM-DD` or empty | the base constitution's ratification date; required with `speckit-constitution`, empty otherwise, so other plans do not change by the day |
 | `agents[]` | catalog agent ids | catalog order, unique; when `agent-harness` or `speckit-constitution` is chosen, at least one, by default the 003 built-in assignment's agents (`claude-code`, `codex-cli`); empty otherwise |
 
 ## Project Plan (`ai-dev.new-plan/v1`)
@@ -95,7 +96,7 @@ The `language_version_missing` notice depends on the machine, so it is not in th
 | `network`, `third_party_code` | bool | |
 | `auto_accept` | string or empty | |
 | `kind` | `generate` \| `edit_manifest` \| `speckit` | order: `generate`, `edit_manifest`, `speckit` (R-06, R-08) |
-| `workdir` | `staging` \| `project` | where the step runs |
+| `workdir` | `staging` \| `project` \| `speckit` | where the step runs; `speckit` is Spec Kit's own staging folder |
 
 ### Harness File
 
@@ -105,7 +106,7 @@ The `language_version_missing` notice depends on the machine, so it is not in th
 | `component` | component id | |
 | `content` | UTF-8 text | from built-in templates only (F017-FR-014) |
 | `content_digest` | `sha256:<hex>` | |
-| `before_generators` | bool | `true` only for the base constitution (R-08) |
+| `before_generators` | bool | `true` only for the base constitution, written into Spec Kit's staging folder before Spec Kit runs (R-08) |
 
 Validation at apply:
 - the file is canonical, or `plan_modified`;

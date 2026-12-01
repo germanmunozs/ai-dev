@@ -26,6 +26,9 @@ type Source struct {
 const (
 	WorkdirStaging = "staging"
 	WorkdirProject = "project"
+	// WorkdirSpecKit is Spec Kit's own folder in staging, which holds only
+	// the base constitution when Spec Kit starts (Phase 4 decision).
+	WorkdirSpecKit = "speckit"
 )
 
 // StepTemplate is one fixed argument vector with placeholders
@@ -74,6 +77,13 @@ type Language struct {
 	Source         Source
 }
 
+// Tool is a pinned harness tool or CI action (T025, research R-06).
+type Tool struct {
+	Name    string
+	Version string
+	Source  Source
+}
+
 // Program is an executable a step runs, with its official installation
 // reference (F017-FR-006).
 type Program struct {
@@ -88,6 +98,7 @@ type Catalog struct {
 	Rules      []Rule
 	Components []string
 	Programs   []Program
+	Tools      []Tool
 	// SpecKit initialises Spec Kit for the first agent, then installs each
 	// further agent's integration (research R-03).
 	SpecKit Generator
@@ -163,17 +174,69 @@ func Builtin() Catalog {
 		},
 		SpecKit: Generator{
 			Steps: []StepTemplate{
-				step("speckit", "specify", WorkdirProject, "init", "--here", "--non-interactive", "--integration", "{agent}", "--script", "sh", "--ignore-agent-tools"),
-				step("speckit", "specify", WorkdirProject, "integration", "install", "{agent}", "--script", "sh"),
+				specKitInit(),
+				step("speckit", "specify", WorkdirSpecKit, "integration", "install", "{agent}", "--script", "sh"),
 			},
 			ProjectDir: "project",
 			Source:     verified("https://github.com/github/spec-kit", "1.0.13.dev0"),
 		},
+		Tools: tools(),
 		SpecKitKeys: [][2]string{
 			{"claude-code", "claude"}, {"codex-cli", "codex"}, {"factory-droid", "droid"}, {"gemini-cli", "gemini"},
 			{"kiro-cli", "kiro-cli"}, {"mistral-vibe", "vibe"}, {"opencode", "opencode"}, {"qwen-code", "qwen"},
 		},
 	}
+}
+
+// specKitInit initialises Spec Kit in its own staging folder. That folder
+// holds only the base constitution, which Spec Kit keeps, so --force only
+// skips its not-empty confirmation (F017-FR-022 as amended in Phase 4).
+func specKitInit() StepTemplate {
+	s := step("speckit", "specify", WorkdirSpecKit, "init", "--here", "--force", "--non-interactive", "--integration", "{agent}",
+		"--script", "sh", "--ignore-agent-tools")
+	s.AutoAccept = "specify init --force: skip the not-empty confirmation of the staging folder that holds only the base constitution"
+	return s
+}
+
+// tools are the pinned harness tools and CI actions (T025).
+func tools() []Tool {
+	npm := func(name, version string) Tool {
+		return Tool{name, version, verified("https://registry.npmjs.org/"+name+"/latest", version)}
+	}
+	pypi := func(name, version string) Tool {
+		return Tool{name, version, verified("https://pypi.org/pypi/"+name+"/json", version)}
+	}
+	central := func(name, path, version string) Tool {
+		return Tool{name, version, verified("https://repo1.maven.org/maven2/"+path+"/maven-metadata.xml", version)}
+	}
+	action := func(repo, tag, sha string) Tool {
+		return Tool{repo, sha, verified("https://github.com/"+repo+"/releases/tag/"+tag, tag)}
+	}
+	return []Tool{
+		npm("vitest", "5.1.2"), npm("prettier", "3.10.1"), npm("oxlint", "1.96.0"),
+		pypi("pytest", "9.2.0"), pypi("ruff", "0.17.6"),
+		{"spotless", "8.12.0", verified("https://plugins.gradle.org/m2/com/diffplug/spotless/com.diffplug.spotless.gradle.plugin/maven-metadata.xml", "8.12.0")},
+		central("google-java-format", "com/google/googlejavaformat/google-java-format", "2.0.0"),
+		central("ktlint", "com/pinterest/ktlint/ktlint-cli", "1.8.0"),
+		central("fmt-maven-plugin", "com/spotify/fmt/fmt-maven-plugin", "2.29"),
+		central("maven-checkstyle-plugin", "org/apache/maven/plugins/maven-checkstyle-plugin", "3.6.0"),
+		central("checkstyle", "com/puppycrawl/tools/checkstyle", "14.5.0"),
+		action("actions/checkout", "v7.0.1", "3d3c42e5aac5ba805825da76410c181273ba90b1"),
+		action("actions/setup-java", "v6.3.0", "d1374f8ac74474200d16ef8ecee22c7ae7a51880"),
+		action("actions/setup-go", "v7.1.0", "d8cbb8045d7f43706b9177cceb36c1f91a6644d5"),
+		action("astral-sh/setup-uv", "v10.4.0", "1db35dd8eee11c5894872e0b383ae6c406cf738d"),
+		action("actions/setup-node", "v7.1.0", "949feb2413d6458794dcd2491c4babbbce0c15c1"),
+	}
+}
+
+// Tool returns a pinned tool.
+func (c Catalog) Tool(name string) Tool {
+	for _, t := range c.Tools {
+		if t.Name == name {
+			return t
+		}
+	}
+	panic("stack: no tool " + name)
 }
 
 func verified(url, version string) Source {

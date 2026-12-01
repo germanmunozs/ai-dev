@@ -66,7 +66,7 @@ Canonical: fixed member order as above, compact, one final newline. It contains 
   "catalog_version":"stack-catalog/1",
   "choices":{"target":"/Users/ana/dev/shop","language":"typescript","language_version":"24","framework":"react",
              "framework_version":"9.4.0","build":"npm","name":"shop","group":"","artifact":"","package":"","module":"",
-             "dependencies":[],"components":["agent-harness","tests-lint-format"],"agents":["claude-code","codex-cli"]},
+             "dependencies":[],"components":["agent-harness","tests-lint-format"],"agents":["claude-code","codex-cli"],"created_on":""},
   "project_dir":"project",
   "steps":[{"kind":"generate","program":"npm",
             "argv":["exec","--yes","--package=create-vite@9.4.0","--","create-vite","project","--template","react-ts","--no-interactive","--no-immediate"],

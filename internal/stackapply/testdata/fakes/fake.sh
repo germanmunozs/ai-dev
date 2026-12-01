@@ -17,6 +17,8 @@
 #   prettierrc   write .prettierrc.json, which the harness also writes
 #   constitution (specify) replace an existing constitution
 #   escape       write $AI_DEV_FAKE_ESCAPE, outside the output
+#   speckitfile  write .specify/templates/spec-template.md, which Spec Kit
+#                also writes
 
 program=$(basename "$0")
 log=${AI_DEV_FAKE_LOG:-/dev/null}
@@ -163,5 +165,9 @@ fifo) mkfifo "$out/fifo" ;;
 big) head -c 4096 /dev/zero >"$out/big.bin" ;;
 prettierrc) printf '{}\n' >"$out/.prettierrc.json" ;;
 escape) printf 'escaped\n' >"$AI_DEV_FAKE_ESCAPE" ;;
+speckitfile)
+	mkdir -p "$out/.specify/templates"
+	printf 'generated\n' >"$out/.specify/templates/spec-template.md"
+	;;
 esac
 exit 0

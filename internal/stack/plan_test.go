@@ -51,10 +51,10 @@ func TestPlanMemberOrder(t *testing.T) {
 		`{"schema_version":"ai-dev.new-plan/v1","plan_digest":"sha256:`, `","plan":{"catalog_version":"stack-catalog/1",`,
 		`"choices":{"target":"/work/shop","language":"typescript","language_version":"24","framework":"react",`,
 		`"framework_version":"9.4.0","build":"npm","name":"shop","group":"","artifact":"","package":"","module":"",`,
-		`"dependencies":[],"components":["agent-harness","tests-lint-format"],"agents":["claude-code","codex-cli"]},`,
+		`"dependencies":[],"components":["agent-harness","tests-lint-format"],"agents":["claude-code","codex-cli"],"created_on":""},`,
 		`"project_dir":"project","steps":[{"kind":"generate","program":"npm","argv":["exec","--yes",`,
 		`"env":["NO_COLOR=1","npm_config_audit=false","npm_config_fund=false","npm_config_update_notifier=false"],"workdir":"staging",`,
-		`"network":true,"third_party_code":true,"auto_accept":"npm exec --yes: download create-vite@9.4.0"}],`,
+		`"network":true,"third_party_code":true,"auto_accept":"npm exec --yes: download create-vite@9.4.0"},{"kind":"edit_manifest",`,
 		`"harness":[`,
 		`"warnings":["auto_accept","network","runs_with_your_permissions","third_party_code"]}}` + "\n",
 	}
@@ -119,6 +119,9 @@ func TestPlanComponentsAndAgents(t *testing.T) {
 	for _, c := range cases {
 		r := base
 		r.Components, r.Agents = c.components, c.agents
+		if slices.Contains(c.components, "speckit-constitution") {
+			r.CreatedOn = createdOn
+		}
 		plan, refusal := BuildPlan(r)
 		if refusalOf(refusal) != c.refuse {
 			t.Errorf("%v %v: %q", c.components, c.agents, refusalOf(refusal))

@@ -46,6 +46,15 @@
 - Q: What does the base constitution contain? → A: **What the doctor's constitution check requires** (a version and a ratification date) and the phrase "cross-agent review", so the doctor passes and 016's review-subagent rule applies to the new project.
 - Q: Which release? → A: **v0.5.0.**
 
+### Session 2026-11-30 (implementation, Phase 4)
+
+- **Authority record.** German Munoz, repository owner, chose the two options below on 2026-11-30 during Phase 4, from findings presented with alternatives. This is a declared, unauthenticated assertion.
+- **Findings.**
+  - Spec Kit's own source (`specify_cli/command_init.py`, 1.0.13.dev0, lines 435–482) refuses `specify init --here --non-interactive` in a directory that is not empty; the only way through is `--force`, which skips that confirmation. It keeps an existing `.specify/memory/constitution.md` (line 226).
+  - The generated code does not follow the formatters' styles (Spring Initializr tabs, `gradle init` four spaces, the Vite templates' quotes and semicolons, Django's quotes).
+- Q: How does Spec Kit run, given it refuses a non-empty directory without `--force`? → A: **In its own folder in staging, which holds only the base constitution, with `--force`.** Its output is then moved into the project, and any path that collides with a generated file refuses the apply (no merging), and the constitution is checked byte for byte. F017-FR-022 is amended to admit this one further automatic acceptance.
+- Q: What does the lint command run? → A: **A linter only, never a format check;** the format command applies the formatter (research R-06).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Create a new project by choosing its stack step by step (Priority: P1)
@@ -118,7 +127,7 @@ After the project is created, the assistant offers the next existing steps: init
 ### Edge Cases
 
 - A generator initialises its own Git repository, installs dependencies, or asks interactive questions by default: the catalog's invocation disables those behaviours where the generator allows it; a generator that cannot be run without them is not admitted.
-- A generator is a package that the package manager downloads at run time and asks before downloading: the invocation pins the generator's version, and the only automatic acceptance admitted is of that download prompt, shown in the plan with its warning (F017-FR-022).
+- A generator is a package that the package manager downloads at run time and asks before downloading: the invocation pins the generator's version, and the only automatic acceptances admitted are that download prompt and Spec Kit's not-empty confirmation in its own staging folder, each shown in the plan with its warning (F017-FR-022).
 - A generator's output contains a `.git` directory, a symbolic link, a path outside its output folder, a device or special file, or exceeds the size limit: the apply is refused and nothing reaches the target.
 - A generator fails, is interrupted or times out: nothing reaches the target, the staging folder is removed, and the outcome reports the generator's exit status.
 - A harness file collides with a file the generator created: the apply is refused before anything reaches the target, naming the file. Nothing is merged.
@@ -146,7 +155,7 @@ After the project is created, the assistant offers the next existing steps: init
 - **F017-FR-006**: Generators MUST be found by executable lookup only, never installed, updated or configured by ai-dev. A missing generator MUST be reported with its official installation reference.
 - **F017-FR-007**: Generators MUST run in the staging folder (F017-FR-016), with a time limit, the developer's own environment and network access, as agents do in 002, plus only fixed variables from the catalog that disable prompts and telemetry. The plan MUST state, per generator, whether it uses the network and whether it downloads and runs third-party code.
 - **F017-FR-008**: Generated output MUST be treated as untrusted: before anything reaches the target, ai-dev MUST verify that it contains no `.git` directory, no symbolic link, no special file, nothing outside the staging folder, and stays within size and file-count limits.
-- **F017-FR-022**: A generator that the package manager downloads at run time MUST be invoked with its version pinned in the catalog. An option that accepts a prompt automatically MUST be admitted only for the package manager's own prompt to download that pinned generator, and the plan MUST show it with a warning; no other automatic acceptance MAY be passed to a generator.
+- **F017-FR-022**: A generator that the package manager downloads at run time MUST be invoked with its version pinned in the catalog. An option that accepts a prompt automatically MUST be admitted only for the package manager's own prompt to download that pinned generator, and, for Spec Kit, for `specify init --force` in a staging folder that holds only the base constitution (Session 2026-11-30, Phase 4); the plan MUST show each with a warning; no other automatic acceptance MAY be passed to a generator.
 
 **Harness**
 

@@ -70,6 +70,7 @@ func runNewWizardFor(t *testing.T, args []string, input string, interactive bool
 		Interactive: interactive,
 		Stdout:      &stdout,
 		Stderr:      &stderr,
+		Today:       func() string { return "2026-12-01" },
 	})
 	return newWizardRun{code, stdout.String(), stderr.String()}
 }
@@ -253,5 +254,28 @@ func TestNewWizardNeedsATerminal(t *testing.T) {
 	run := runNewWizardFor(t, []string{"--project-dir", filepath.Join(physicalDir(t), "svc")}, newLines("go"), false)
 	if run.code != 2 || run.stdout != "" || !strings.Contains(run.stderr, "interactive_terminal_required") {
 		t.Fatalf("exit %d\n%s\n%s", run.code, run.stdout, run.stderr)
+	}
+}
+
+// SC-001, US2: with the defaults, all four harness components and the
+// default agents, in one session; the plan has the same digest as
+// `new plan` and the project gets every harness file.
+func TestNewWizardAllComponents(t *testing.T) {
+	newFakes(t)
+	target := filepath.Join(physicalDir(t), "svc")
+	r := goRequest(target)
+	r.Components, r.CreatedOn = stack.Components, "2026-12-01"
+	plan, refusal := stack.BuildPlan(r)
+	if refusal != nil {
+		t.Fatal(*refusal)
+	}
+	run := runNewWizardFor(t, []string{"--project-dir", target}, newLines("go", "", "", "", "", "", "", "", stack.PlanDigest(plan)), true)
+	if run.code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", run.code, run.stdout, run.stderr)
+	}
+	for _, f := range plan.Harness {
+		if data, err := os.ReadFile(filepath.Join(target, f.Path)); err != nil || string(data) != f.Content {
+			t.Errorf("%s: %v", f.Path, err)
+		}
 	}
 }

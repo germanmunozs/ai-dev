@@ -6,6 +6,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -32,6 +33,9 @@ type Choices struct {
 	Dependencies     []string `json:"dependencies"`
 	Components       []string `json:"components"`
 	Agents           []string `json:"agents"`
+	// CreatedOn dates the base constitution; set only with
+	// speckit-constitution, so plans do not change by the day otherwise.
+	CreatedOn string `json:"created_on"`
 }
 
 // Choice returns the stack part of the choices.
@@ -85,6 +89,7 @@ type Request struct {
 	Dependencies []string
 	Components   []string
 	Agents       []string
+	CreatedOn    string
 }
 
 // DefaultAgents are the agents of the 003 built-in assignment, used when
@@ -121,12 +126,15 @@ func (c Catalog) BuildPlan(r Request) (Plan, *Refusal) {
 	if refusal != nil {
 		return Plan{}, refusal
 	}
+	if refusal := checkCreatedOn(components, r.CreatedOn); refusal != nil {
+		return Plan{}, refusal
+	}
 	ch := r.Choice
 	choices := Choices{
 		Target: r.Target, Language: ch.Language, LanguageVersion: ch.LanguageVersion, Framework: ch.Framework,
 		FrameworkVersion: ch.FrameworkVersion, Build: ch.Build, Name: metadata.Name, Group: metadata.Group,
 		Artifact: metadata.Artifact, Package: metadata.Package, Module: metadata.Module,
-		Dependencies: deps, Components: components, Agents: agents,
+		Dependencies: deps, Components: components, Agents: agents, CreatedOn: r.CreatedOn,
 	}
 	generator := fw.Generators[ch.Build]
 	fill := filler(choices)
@@ -142,6 +150,23 @@ func (c Catalog) BuildPlan(r Request) (Plan, *Refusal) {
 		plan.Steps = append(plan.Steps, fillStep(tmpl, choices))
 		unpinned = unpinned || !tmpl.GeneratorPinned
 	}
+	files, edits, specKit := c.harness(choices)
+	plan.Steps = append(append(plan.Steps, edits...), specKit...)
+	unpinned = unpinned || len(specKit) > 0
+	if slices.Contains(components, "agent-harness") {
+		agentFiles, refusal := agentHarness(choices, files)
+		if refusal != nil {
+			return Plan{}, refusal
+		}
+		for _, f := range agentFiles {
+			if slices.ContainsFunc(files, func(g HarnessFile) bool { return g.Path == f.Path }) {
+				return Plan{}, refuse(OutcomeIncompatible, "harness_path_conflict", f.Path)
+			}
+		}
+		files = append(files, agentFiles...)
+	}
+	slices.SortFunc(files, func(a, b HarnessFile) int { return strings.Compare(a.Path, b.Path) })
+	plan.Harness = append(plan.Harness, files...)
 	plan.Warnings = warnings(plan.Steps, unpinned)
 	return plan, nil
 }
@@ -165,6 +190,21 @@ func warnings(steps []Step, unpinned bool) []string {
 	}
 	slices.Sort(w)
 	return slices.Compact(w)
+}
+
+// checkCreatedOn requires a real YYYY-MM-DD date with the base
+// constitution, and none without it.
+func checkCreatedOn(components []string, createdOn string) *Refusal {
+	if !slices.Contains(components, "speckit-constitution") {
+		if createdOn != "" {
+			return refuse(OutcomeUsage, "unused_created_on", createdOn)
+		}
+		return nil
+	}
+	if d, err := time.Parse(time.DateOnly, createdOn); err != nil || d.Format(time.DateOnly) != createdOn {
+		return refuse(OutcomeUsage, "invalid_created_on", createdOn)
+	}
+	return nil
 }
 
 func resolveDependencies(fw Framework, given []string) ([]string, *Refusal) {
@@ -317,7 +357,7 @@ func Reproduces(plan Plan) bool {
 	}
 	again, refusal := BuildPlan(Request{
 		Target: c.Target, Choice: c.Choice(), Metadata: given,
-		Dependencies: c.Dependencies, Components: c.Components, Agents: c.Agents,
+		Dependencies: c.Dependencies, Components: c.Components, Agents: c.Agents, CreatedOn: c.CreatedOn,
 	})
 	return refusal == nil && bytes.Equal(canonical(again), canonical(plan))
 }

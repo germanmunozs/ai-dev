@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/advise"
 	"github.com/germanmunozs/ai-dev/internal/report"
@@ -32,6 +33,8 @@ type newDeps struct {
 	Stdout      io.Writer
 	Stderr      io.Writer
 	Apply       stackapply.Options
+	// Today dates the base constitution (YYYY-MM-DD).
+	Today func() string
 }
 
 // RunNew implements `ai-dev new` (Feature 017).
@@ -44,6 +47,7 @@ func RunNew(ctx context.Context, args []string, deps Dependencies) int {
 		Interactive: isTerminal(deps.Stdin) && writerIsTerminal(deps.Stdout),
 		Stdout:      deps.Stdout,
 		Stderr:      deps.Stderr,
+		Today:       func() string { return time.Now().Format(time.DateOnly) },
 	}
 	nd.Apply = stackapply.Options{LookPath: nd.LookPath, Stdout: deps.Stdout, Stderr: deps.Stderr}
 	return runNewWizard(ctx, args, nd)
@@ -291,6 +295,9 @@ func (w *newWizard) collect(projectDir string, nd newDeps) (stack.Request, int, 
 		if request.Agents, err = w.chooseMany("Agents", advise.MatrixAgents(), stack.DefaultAgents); err != nil {
 			return request, 0, err
 		}
+	}
+	if slices.Contains(request.Components, "speckit-constitution") {
+		request.CreatedOn = nd.Today()
 	}
 	return request, 0, nil
 }

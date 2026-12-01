@@ -112,7 +112,12 @@ func Apply(ctx context.Context, plan stack.Plan, launcher system.Launcher, opts 
 	defer os.RemoveAll(staging)
 	project := filepath.Join(staging, plan.ProjectDir)
 
+	var specKitSteps []stack.Step
 	for _, step := range plan.Steps {
+		if step.Workdir == stack.WorkdirSpecKit {
+			specKitSteps = append(specKitSteps, step)
+			continue
+		}
 		dir := staging
 		if step.Workdir == stack.WorkdirProject {
 			if err := os.Mkdir(project, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -129,6 +134,37 @@ func Apply(ctx context.Context, plan stack.Plan, launcher system.Launcher, opts 
 	if outcome, reason, subject := verify(project, opts); outcome != "" {
 		return fail(outcome, reason, subject, steps)
 	}
+	if len(specKitSteps) > 0 {
+		specKit := filepath.Join(staging, specKitDir)
+		if err := os.Mkdir(specKit, 0o755); err != nil {
+			return fail("internal_failure", "speckit_dir", "", steps)
+		}
+		if outcome, subject := writeHarness(specKit, plan.Harness, true); outcome != "" {
+			return fail(outcome, outcome, subject, steps)
+		}
+		for _, step := range specKitSteps {
+			result, outcome := runStep(ctx, launcher, step, specKit, opts)
+			steps = append(steps, result)
+			if outcome != "" {
+				return fail(outcome, outcome, step.Program, steps)
+			}
+		}
+		if outcome, reason, subject := verify(specKit, opts); outcome != "" {
+			return fail(outcome, reason, subject, steps)
+		}
+		if subject := changedBeforeFile(specKit, plan.Harness); subject != "" {
+			return fail("harness_collision", "changed", subject, steps)
+		}
+		if outcome, subject := combine(specKit, project); outcome != "" {
+			return fail(outcome, outcome, subject, steps)
+		}
+		if outcome, reason, subject := verify(project, opts); outcome != "" {
+			return fail(outcome, reason, subject, steps)
+		}
+	}
+	if outcome, subject := writeHarness(project, plan.Harness, false); outcome != "" {
+		return fail(outcome, outcome, subject, steps)
+	}
 	opts.BeforeRename()
 	if err := renameOnto(project, target); err != nil {
 		if targetNotEmpty(err) {
@@ -139,9 +175,111 @@ func Apply(ctx context.Context, plan stack.Plan, launcher system.Launcher, opts 
 	return Result{Outcome: "created", Steps: steps}
 }
 
+// specKitDir is Spec Kit's own folder in staging. A project directory is
+// a validated name that never starts with a dot, so the two cannot meet.
+const specKitDir = ".speckit"
+
+// writeHarness creates the harness files whose BeforeGenerators equals
+// before, inside an os.Root on dir, each with O_EXCL: an existing path is a
+// collision (F017-FR-023). It returns the outcome and the path.
+func writeHarness(dir string, files []stack.HarnessFile, before bool) (outcome, subject string) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "internal_failure", ""
+	}
+	defer root.Close()
+	for _, f := range files {
+		if f.BeforeGenerators != before {
+			continue
+		}
+		if parent := filepath.Dir(filepath.FromSlash(f.Path)); parent != "." {
+			if err := root.MkdirAll(parent, 0o755); err != nil {
+				return "harness_collision", f.Path
+			}
+		}
+		file, err := root.OpenFile(filepath.FromSlash(f.Path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, fs.ErrExist) {
+			return "harness_collision", f.Path
+		}
+		if err != nil {
+			return "internal_failure", f.Path
+		}
+		_, werr := io.WriteString(file, f.Content)
+		if cerr := file.Close(); werr != nil || cerr != nil {
+			return "internal_failure", f.Path
+		}
+	}
+	return "", ""
+}
+
+// changedBeforeFile returns the first file written before Spec Kit that is
+// no longer byte for byte as planned (R-08 step 3).
+func changedBeforeFile(dir string, files []stack.HarnessFile) string {
+	for _, f := range files {
+		if !f.BeforeGenerators {
+			continue
+		}
+		info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(f.Path)))
+		if err != nil || !info.Mode().IsRegular() {
+			return f.Path
+		}
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f.Path)))
+		if err != nil || string(data) != f.Content {
+			return f.Path
+		}
+	}
+	return ""
+}
+
+// combine moves Spec Kit's verified output into the verified project. A
+// path the project already has as a file, or as anything but a directory
+// where Spec Kit has one, is a collision: nothing is merged (Phase 4
+// decision, F017-FR-023).
+func combine(from, into string) (outcome, subject string) {
+	err := filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			outcome = "internal_failure"
+			return err
+		}
+		rel, _ := filepath.Rel(from, p)
+		if rel == "." {
+			return nil
+		}
+		target := filepath.Join(into, rel)
+		info, statErr := os.Lstat(target)
+		if d.IsDir() {
+			if statErr == nil && info.IsDir() {
+				return nil
+			}
+			if statErr == nil {
+				outcome, subject = "harness_collision", filepath.ToSlash(rel)
+				return errStop
+			}
+			if err := os.Mkdir(target, 0o755); err != nil {
+				outcome = "internal_failure"
+				return err
+			}
+			return nil
+		}
+		if statErr == nil || !errors.Is(statErr, fs.ErrNotExist) {
+			outcome, subject = "harness_collision", filepath.ToSlash(rel)
+			return errStop
+		}
+		if err := os.Rename(p, target); err != nil {
+			outcome = "internal_failure"
+			return err
+		}
+		return nil
+	})
+	if err != nil && outcome == "" {
+		outcome = "internal_failure"
+	}
+	return outcome, subject
+}
+
 // validProjectDir accepts one plain path segment.
 func validProjectDir(dir string) bool {
-	return dir != "" && dir != "." && dir != ".." && !strings.ContainsAny(dir, `/\`) && !strings.HasPrefix(dir, ".ai-dev-new-")
+	return dir != "" && !strings.HasPrefix(dir, ".") && !strings.ContainsAny(dir, `/\`)
 }
 
 // runStep runs one step with its time limit. It returns the step's result

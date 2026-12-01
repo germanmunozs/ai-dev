@@ -165,6 +165,9 @@ func TestCatalogEnvironment(t *testing.T) {
 // at run time is pinned.
 func TestCatalogAcceptanceAndPins(t *testing.T) {
 	accepting := []string{"--yes", "-y", "--assume-yes", "--force", "-f"}
+	isSpecKitInit := func(step StepTemplate) bool {
+		return step.Program == "specify" && len(step.Argv) > 0 && step.Argv[0] == "init"
+	}
 	disabling := map[string]string{"--non-interactive": "specify", "--no-interactive": "npm", "-B": "mvn", "--use-defaults": "gradle"}
 	autoAccepts := 0
 	seen := map[string]bool{}
@@ -172,12 +175,16 @@ func TestCatalogAcceptanceAndPins(t *testing.T) {
 		isCreateVite := step.Program == "npm" && slices.Contains(step.Argv, "--package=create-vite@9.4.0")
 		if step.AutoAccept != "" {
 			autoAccepts++
-			if !isCreateVite || step.AutoAccept != "npm exec --yes: download create-vite@9.4.0" {
+			if isSpecKitInit(step) {
+				if step.AutoAccept != "specify init --force: skip the not-empty confirmation of the staging folder that holds only the base constitution" || step.Workdir != WorkdirSpecKit {
+					t.Errorf("%s auto_accept %q in %s", name, step.AutoAccept, step.Workdir)
+				}
+			} else if !isCreateVite || step.AutoAccept != "npm exec --yes: download create-vite@9.4.0" {
 				t.Errorf("%s auto_accept %q", name, step.AutoAccept)
 			}
 		}
 		for _, arg := range step.Argv {
-			if slices.Contains(accepting, arg) && !(isCreateVite && arg == "--yes") {
+			if slices.Contains(accepting, arg) && !(isCreateVite && arg == "--yes") && !(isSpecKitInit(step) && arg == "--force") {
 				t.Errorf("%s passes %s", name, arg)
 			}
 			if program, ok := disabling[arg]; ok {
@@ -198,8 +205,8 @@ func TestCatalogAcceptanceAndPins(t *testing.T) {
 			t.Errorf("%s: Maven plugin or archetype not pinned", name)
 		}
 	})
-	if autoAccepts != 4 { // TypeScript and JavaScript, none and React
-		t.Errorf("%d steps accept automatically, want the 4 create-vite steps", autoAccepts)
+	if autoAccepts != 5 { // TypeScript and JavaScript, none and React; specify init
+		t.Errorf("%d steps accept automatically, want the 4 create-vite steps and specify init", autoAccepts)
 	}
 	for arg := range disabling {
 		if !seen[arg] {
@@ -300,6 +307,16 @@ func TestCatalogSpecKitKeys(t *testing.T) {
 	if len(c.SpecKit.Steps) != 2 || c.SpecKit.Steps[0].Kind != "speckit" || c.SpecKit.Steps[1].Kind != "speckit" {
 		t.Errorf("speckit steps %+v", c.SpecKit.Steps)
 	}
+	want0 := []string{"init", "--here", "--force", "--non-interactive", "--integration", "{agent}", "--script", "sh", "--ignore-agent-tools"}
+	want1 := []string{"integration", "install", "{agent}", "--script", "sh"}
+	if !slices.Equal(c.SpecKit.Steps[0].Argv, want0) || !slices.Equal(c.SpecKit.Steps[1].Argv, want1) {
+		t.Errorf("speckit argv %q %q", c.SpecKit.Steps[0].Argv, c.SpecKit.Steps[1].Argv)
+	}
+	for _, step := range c.SpecKit.Steps {
+		if step.Workdir != WorkdirSpecKit || step.Network || step.ThirdPartyCode {
+			t.Errorf("speckit step %+v", step)
+		}
+	}
 }
 
 // The language's read-only version command, per operating system (second
@@ -321,6 +338,27 @@ func TestCatalogVersionCommands(t *testing.T) {
 		}
 		if len(lang.VersionCommand) != 2 {
 			t.Errorf("%s: %d operating systems", lang.ID, len(lang.VersionCommand))
+		}
+	}
+}
+
+// T025: every pinned harness tool records its source, version and date.
+func TestCatalogTools(t *testing.T) {
+	c := Builtin()
+	want := map[string]string{
+		"vitest": "5.1.2", "prettier": "3.10.1", "oxlint": "1.96.0", "pytest": "9.2.0", "ruff": "0.17.6",
+		"spotless": "8.12.0", "google-java-format": "2.0.0", "ktlint": "1.8.0", "fmt-maven-plugin": "2.29",
+		"maven-checkstyle-plugin": "3.6.0", "checkstyle": "14.5.0",
+		"actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1", "actions/setup-java": "d1374f8ac74474200d16ef8ecee22c7ae7a51880",
+		"actions/setup-go": "d8cbb8045d7f43706b9177cceb36c1f91a6644d5", "astral-sh/setup-uv": "1db35dd8eee11c5894872e0b383ae6c406cf738d",
+		"actions/setup-node": "949feb2413d6458794dcd2491c4babbbce0c15c1",
+	}
+	if len(c.Tools) != len(want) {
+		t.Errorf("%d tools", len(c.Tools))
+	}
+	for _, tool := range c.Tools {
+		if want[tool.Name] != tool.Version || !strings.HasPrefix(tool.Source.URL, "https://") || tool.Source.VersionVerified == "" || tool.Source.VerifiedOn != VerifiedOn {
+			t.Errorf("tool %+v", tool)
 		}
 	}
 }

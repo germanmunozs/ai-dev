@@ -196,11 +196,11 @@ Notes for review:
 
 ### Pinned tool versions (owner decision; research R-06)
 
-- [ ] T025 [US2] Verify and pin the harness tool versions from their official sources, without installing or running any of them: Vitest, Prettier and oxlint (registry.npmjs.org metadata), pytest and ruff (pypi.org JSON), Spotless Gradle plugin and Spotless Maven coordinates, google-java-format, ktlint, `com.spotify.fmt:fmt-maven-plugin`, `maven-checkstyle-plugin` and Checkstyle (Maven Central metadata, Gradle Plugin Portal), and the full commit SHAs of the release tags of `actions/checkout`, `actions/setup-java`, `actions/setup-go`, `astral-sh/setup-uv` and `actions/setup-node` (GitHub). Record each with its source, version and date in a new table in `research.md` R-06, and in the catalog data of `internal/stack/catalog.go`. Check each against the stack's language versions (for example the oxlint and Vitest `engines.node` against Node 22). Note here anything that could not be verified.
+- [X] T025 [US2] Verify and pin the harness tool versions from their official sources, without installing or running any of them: Vitest, Prettier and oxlint (registry.npmjs.org metadata), pytest and ruff (pypi.org JSON), Spotless Gradle plugin and Spotless Maven coordinates, google-java-format, ktlint, `com.spotify.fmt:fmt-maven-plugin`, `maven-checkstyle-plugin` and Checkstyle (Maven Central metadata, Gradle Plugin Portal), and the full commit SHAs of the release tags of `actions/checkout`, `actions/setup-java`, `actions/setup-go`, `astral-sh/setup-uv` and `actions/setup-node` (GitHub). Record each with its source, version and date in a new table in `research.md` R-06, and in the catalog data of `internal/stack/catalog.go`. Check each against the stack's language versions (for example the oxlint and Vitest `engines.node` against Node 22). Note here anything that could not be verified.
 
 ### Tests for User Story 2
 
-- [ ] T026 [P] [US2] Tests `internal/stack/harness_test.go` (F017-FR-009, FR-010, FR-011, FR-013, FR-014, US2 scenarios 1, 2, 4, 5):
+- [X] T026 [P] [US2] Tests `internal/stack/harness_test.go` (F017-FR-009, FR-010, FR-011, FR-013, FR-014, US2 scenarios 1, 2, 4, 5):
   - for each stack (Go; Java/Gradle; Java/Maven; Kotlin/Gradle; Python none and Django; TypeScript and JavaScript none and React) and each subset of `tests-lint-format` and `ci-commands`, the harness paths are exactly those of R-06's table plus `Makefile` and `.github/workflows/ci.yml` for `ci-commands`, "sorted by `path`", each with its `component` and a `content_digest` of its content;
   - a component not chosen contributes none of its files and none of its steps;
   - the `Makefile` has the targets `build`, `test`, `lint` and `format` with R-06's commands per stack (Gradle's lint and format use `--init-script gradle/ai-dev-quality.init.gradle.kts`; Maven's use the fully qualified, pinned goals of T025);
@@ -209,14 +209,14 @@ Notes for review:
   - `speckit-constitution`: the steps `specify init --here --non-interactive --integration {first} --script sh --ignore-agent-tools`, then `specify integration install {key} --script sh` per further agent, with the keys `claude`, `codex`, `droid`, `gemini`, `kiro-cli`, `vibe`, `opencode`, `qwen` mapped from the agent catalog in its order; the harness file `.specify/memory/constitution.md` with `before_generators: true` "only for the base constitution";
   - the base constitution passes `checks.NewConstitutionCheck` over a `fstest.MapFS` holding it, and contains `cross-agent review`;
   - every template is valid for its format (the JSON files parse; `ci.yml` has no tab; `Makefile` recipe lines start with a tab).
-- [ ] T027 [P] [US2] Test `internal/stack/templates_test.go` (SC-005, F017-FR-014): `templatecheck.CheckNeverRelaxes` (T004) over every harness file of every combination with every component, and over the agent-harness files of T028's combinations.
-- [ ] T028 [P] [US2] Tests `internal/stack/agents_test.go` (F017-FR-012, R-07, US2 scenario 3):
+- [X] T027 [P] [US2] Test `internal/stack/templates_test.go` (SC-005, F017-FR-014): `templatecheck.CheckNeverRelaxes` (T004) over every harness file of every combination with every component, and over the agent-harness files of T028's combinations.
+- [X] T028 [P] [US2] Tests `internal/stack/agents_test.go` (F017-FR-012, R-07, US2 scenario 3):
   - the synthetic tree holds exactly the stack's empty manifest, the chosen harness files, `.specify/` and the constitution when `speckit-constitution` is chosen, `.github/workflows/` when `ci-commands` is chosen, and nothing else;
   - for each stack with all four components and agents `claude-code` and `codex-cli`, the agent files equal what `advise.Evaluate` and `advise.BuildPlan` give for that tree with every selectable `missing` recommendation selected, all as creates;
   - Go, Python and TypeScript get `format-on-edit` and `tests-skill`; JVM stacks do not (owner decision 6); no stack gets `hosting-mcp` or `commit-message-skill`; `review-subagent` appears only with `speckit-constitution`;
   - only kinds `supported` in 016's matrix for each agent appear (F016-FR-004);
   - an agent-harness path equal to another harness path is a planning refusal naming it.
-- [ ] T029 [P] [US2] Tests `internal/stackapply/harness_test.go`, with the fakes (F017-FR-023, R-08 steps 3 and 5, SC-004):
+- [X] T029 [P] [US2] Tests `internal/stackapply/harness_test.go`, with the fakes (F017-FR-023, R-08 steps 3 and 5, SC-004):
   - the base constitution exists in staging before the fake `specify` runs, and is byte-identical after;
   - the fake in mode `constitution` rewrites it → `harness_collision` with `.specify/memory/constitution.md`;
   - the fake in mode `prettierrc` writes `.prettierrc.json` → `harness_collision` with that path;
@@ -225,11 +225,29 @@ Notes for review:
 
 ### Implementation for User Story 2
 
-- [ ] T030 [US2] Add `internal/stack/templates/` (embedded with `embed`) and `internal/stack/harness.go`: per stack and component, the files of R-06, the `Makefile`, `ci.yml`, the Gradle init script, the Checkstyle configuration, `ruff.toml`, `.prettierrc.json`, the example tests, and the base constitution (Version, Ratified, "cross-agent review"); the `edit_manifest` and `speckit` steps.
-- [ ] T031 [US2] Implement `internal/stack/agents.go`: the synthetic `fstest.MapFS` of R-07 and the calls to `advise.Evaluate` and `advise.BuildPlan`, turning each target into a harness file of component `agent-harness`.
-- [ ] T032 [US2] Extend `BuildPlan` in `internal/stack/plan.go` with the harness files and steps, and `Apply` in `internal/stackapply/apply.go` with the constitution first, the check after the steps, and the harness writes with `O_EXCL` before the rename.
+- [X] T030 [US2] Add `internal/stack/templates/` (embedded with `embed`) and `internal/stack/harness.go`: per stack and component, the files of R-06, the `Makefile`, `ci.yml`, the Gradle init script, the Checkstyle configuration, `ruff.toml`, `.prettierrc.json`, the example tests, and the base constitution (Version, Ratified, "cross-agent review"); the `edit_manifest` and `speckit` steps.
+- [X] T031 [US2] Implement `internal/stack/agents.go`: the synthetic `fstest.MapFS` of R-07 and the calls to `advise.Evaluate` and `advise.BuildPlan`, turning each target into a harness file of component `agent-harness`.
+- [X] T032 [US2] Extend `BuildPlan` in `internal/stack/plan.go` with the harness files and steps, and `Apply` in `internal/stackapply/apply.go` with the constitution first, the check after the steps, and the harness writes with `O_EXCL` before the rename.
 
 **Checkpoint:** US1 + US2 is the MVP: quickstart steps 2–4 pass with the fakes.
+
+**Result of Phase 4 (2026-11-30):**
+- `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` of `stack`, `stackapply` and `templatecheck` ok.
+- `go test -race ./...` exit 0, every package ok.
+- Builds for linux, windows and freebsd and `CGO_ENABLED=0 go build ./cmd/ai-dev` ok; `go.mod` and `go.sum` unchanged against `dev`.
+- T025's versions were read from registries and GitHub only (research R-06); nothing was installed or run.
+- Each new test was seen failing before its implementation; only the fake generators ran.
+
+Two owner decisions taken during this phase (spec Clarifications, "Session 2026-11-30 (implementation, Phase 4)"):
+1. **Lint is a linter, not a format check** ("Lint sin formato"). The generated code does not follow the formatters' styles, so `make lint` runs Checkstyle (Java), the Kotlin compiler with warnings as errors, `ruff check` or oxlint, and `make format` applies the formatter. CI never checks formatting. Research R-06 records it.
+2. **Spec Kit runs in its own staging folder with `--force`** ("Carpeta propia + --force"). Spec Kit's source refuses `init --here --non-interactive` in a non-empty folder without `--force`. The folder `.speckit` holds only the base constitution, which Spec Kit keeps; its output is verified, the constitution checked byte for byte, and moved into the project, refusing any path the project already has. F017-FR-022 is amended to admit this second automatic acceptance, shown in the plan with its warning.
+
+Notes for review:
+- **The Gradle init script is Groovy** (`gradle/ai-dev-quality.init.gradle`, not `.kts`): Groovy configures the Kotlin compile tasks without their classes on the script's classpath.
+- **`created_on`** is a new plan choice: the base constitution's ratification date, required with `speckit-constitution` and empty otherwise, so a plan reproduces on a later day. The assistant sets it to today; contracts/new.md and data-model.md record it.
+- **The agent harness is 016's output for the synthetic tree.** For Python 016 has no tests command, so Python gets no tests skill; JVM stacks get no format hook or tests skill, as owner decision 6 accepted.
+- **Without `tests-lint-format`,** the Makefile's targets that need its tools print "not configured" and succeed; Go always has its own, and Django tests with `manage.py test`.
+- **Not verified here, for the owner's SC-002 run (T050):** that the Groovy init script applies Spotless and Checkstyle in Gradle 9.9.3; that `fmt-maven-plugin` 2.29 and `maven-checkstyle-plugin` 3.6.0 use their own bundled google-java-format and Checkstyle versions (the CLI cannot set them); that the React (JavaScript) template, like `react-ts`, defines its own `lint` script; whether Spec Kit's integrations write `.claude/settings.json` or `.codex/config.toml` (only when workflow events are configured, from its source), which would collide with the agent harness and refuse the apply.
 
 ## Phase 5: User Story 3 — Create a project without the assistant (Priority: P2)
 

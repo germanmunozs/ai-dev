@@ -1,0 +1,33 @@
+// Lint and format tasks of this project, added by ai-dev new (Feature 017).
+// They change no build file: the Makefile passes this script to Gradle.
+//   make lint:   ./gradlew --init-script gradle/ai-dev-quality.init.gradle aiDevLint
+//   make format: ./gradlew --init-script gradle/ai-dev-quality.init.gradle spotlessApply
+initscript {
+    repositories {
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath 'com.diffplug.spotless:spotless-plugin-gradle:{{.Spotless}}'
+    }
+}
+
+rootProject {
+    pluginManager.withPlugin('java') {
+        apply plugin: com.diffplug.gradle.spotless.SpotlessPlugin
+        spotless {
+            java {
+                googleJavaFormat('{{.GoogleJavaFormat}}')
+            }
+        }
+        apply plugin: 'checkstyle'
+        checkstyle {
+            toolVersion = '{{.Checkstyle}}'
+            configFile = file('config/checkstyle/checkstyle.xml')
+        }
+        tasks.register('aiDevLint') {
+            group = 'verification'
+            description = 'Runs Checkstyle on the main and test sources.'
+            dependsOn 'checkstyleMain', 'checkstyleTest'
+        }
+    }
+}

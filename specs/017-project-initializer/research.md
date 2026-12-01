@@ -75,7 +75,7 @@ Sources and versions verified:
 | Python, none | `uv init --app --name {name} --vcs none --no-workspace --author-from none --python {version}` | no (`UV_PYTHON_DOWNLOADS=never`) | no | no (`--vcs none`) | no | no |
 | Django | `uv init --bare --name {name} --vcs none --no-workspace --author-from none --python {version}`, then `uvx --from django=={framework_version} django-admin startproject {package} .`, then `uv add --frozen django=={framework_version}` | yes (uvx fetches Django, pinned) | yes (Django, pinned) | no | `uvx` caches Django outside the project; the project's environment is not created | no |
 | create-vite | `npm exec --yes --package=create-vite@9.4.0 -- create-vite {dir} --template {template} --no-interactive --no-immediate` | yes (npm registry) | yes (create-vite, pinned) | no (its source never runs `git init`) | no (`--no-immediate`) | no (`--no-interactive`) |
-| Spec Kit | `specify init --here --non-interactive --integration {first} --script sh --ignore-agent-tools`, then `specify integration install {key} --script sh` for each further agent | no (templates bundled, per `specify init --help`, 1.0.13.dev0) | no | no (Git is an optional extension, not passed) | no | no (`--non-interactive`) |
+| Spec Kit | in its own staging folder that holds only the base constitution: `specify init --here --force --non-interactive --integration {agent} --script sh --ignore-agent-tools`, then `specify integration install {agent} --script sh` for each further agent (Phase 4 decision; `--force` only skips the not-empty confirmation, `command_init.py:435-482`) | no (templates bundled, per `specify init --help`, 1.0.13.dev0) | no | no (Git is an optional extension, not passed) | no | no (`--non-interactive`) |
 
 Notes:
 - `create-vite` silently falls back to `vanilla-ts` for an unknown `--template`; the catalog's template names are fixed, and a test checks each against the documented list.
@@ -128,7 +128,7 @@ None of the catalog's generators documents telemetry, so no telemetry variable i
 
   The keys set are only keys the pinned template does not define (for example, the React templates already define `lint` with oxlint, so the catalog does not set it there). ai-dev writes no generated file itself.
 - **JVM linting and formatting need no edit to the generated build:**
-  - **Gradle:** a harness file `gradle/ai-dev-quality.init.gradle.kts`, an init script that applies Spotless (pinned) with google-java-format or ktlint, used by the command file as `./gradlew --init-script gradle/ai-dev-quality.init.gradle.kts spotlessCheck`.
+  - **Gradle:** a harness file `gradle/ai-dev-quality.init.gradle`, a Groovy init script (Groovy, so it can configure the Kotlin compile tasks without their classes on its classpath). It applies Spotless (pinned) with google-java-format or ktlint for `spotlessApply`, and defines `aiDevLint`: Checkstyle for Java, the Kotlin compiler with warnings as errors for Kotlin. The command file runs `./gradlew --init-script gradle/ai-dev-quality.init.gradle aiDevLint` and `… spotlessApply`.
   - **Maven:** fully qualified, pinned plugin goals: `com.spotify.fmt:fmt-maven-plugin:<version>:check` (google-java-format, no configuration) and `org.apache.maven.plugins:maven-checkstyle-plugin:<version>:check -Dcheckstyle.config.location=config/checkstyle/checkstyle.xml`, with the configuration file from the harness.
 - **Go** needs no dependency: `gofmt -l .`, `go vet ./...` and `go test ./...`. Framework none produces only `go.mod`, so component (a) adds `internal/example/example.go` and `internal/example/example_test.go`: the one example test and the code it tests.
 - **Formatter and linter per stack:**
@@ -136,13 +136,36 @@ None of the catalog's generators documents telemetry, so no telemetry variable i
 | Stack | Test | Lint | Format | Files added by the harness |
 |---|---|---|---|---|
 | Go | `go test ./...` | `go vet ./...` | `gofmt` | `internal/example/example.go`, `example_test.go` |
-| Java / Gradle | JUnit (generated) | Spotless check | google-java-format via Spotless | `gradle/ai-dev-quality.init.gradle.kts` |
+| Java / Gradle | JUnit (generated) | Checkstyle (`aiDevLint`) | google-java-format via Spotless | `gradle/ai-dev-quality.init.gradle`, `config/checkstyle/checkstyle.xml` |
 | Java / Maven | JUnit (generated) | Checkstyle | fmt-maven-plugin | `config/checkstyle/checkstyle.xml` |
-| Kotlin / Gradle | JUnit (generated) | ktlint via Spotless | ktlint via Spotless | `gradle/ai-dev-quality.init.gradle.kts` |
+| Kotlin / Gradle | JUnit (generated) | compiler warnings as errors (`aiDevLint`) | ktlint via Spotless | `gradle/ai-dev-quality.init.gradle` |
 | Python | pytest | ruff check | ruff format | `ruff.toml`, `tests/test_example.py` |
 | TypeScript, JavaScript | Vitest | oxlint (template's, or added) | Prettier | `.prettierrc.json`, `src/example.test.{ts,js}` |
 
   The tool versions (Vitest, Prettier, oxlint, pytest, ruff, Spotless, google-java-format, ktlint, fmt-maven-plugin, Checkstyle and the CI setup actions) are not fixed here. Each is verified from its official source when the tasks build the catalog, and recorded there with the date, like every catalog entry.
+
+**Pinned harness tool versions (T025, verified 2026-11-30, read-only metadata, nothing installed or run):**
+
+| Tool | Version | Source | Compatibility checked |
+|---|---|---|---|
+| Vitest | 5.1.2 | registry.npmjs.org/vitest/latest | `engines.node` `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0`: Node 22, 24, 26 |
+| Prettier | 3.10.1 | registry.npmjs.org/prettier/latest | `engines.node` `>=14` |
+| oxlint | 1.96.0 | registry.npmjs.org/oxlint/latest | `engines.node` `^20.19.0 \|\| >=22.12.0` |
+| pytest | 9.2.0 | pypi.org/pypi/pytest/json | `requires_python` `>=3.10`: Python 3.14, 3.15 |
+| ruff | 0.17.6 | pypi.org/pypi/ruff/json | `requires_python` `>=3.7` |
+| Spotless Gradle plugin | 8.12.0 | plugins.gradle.org and Maven Central `com.diffplug.spotless` metadata | not verified against Gradle 9.9.3 |
+| google-java-format | 2.0.0 | Maven Central `com.google.googlejavaformat:google-java-format` metadata | its minimum JDK not verified |
+| ktlint | 1.8.0 | Maven Central `com.pinterest.ktlint:ktlint-cli` metadata | |
+| fmt-maven-plugin | 2.29 | Maven Central `com.spotify.fmt:fmt-maven-plugin` metadata | |
+| maven-checkstyle-plugin | 3.6.0 | Maven Central metadata | |
+| Checkstyle | 14.5.0 | Maven Central `com.puppycrawl.tools:checkstyle` metadata | |
+| actions/checkout | v7.0.1, `3d3c42e5aac5ba805825da76410c181273ba90b1` | GitHub latest release, `git ls-remote` | |
+| actions/setup-java | v6.3.0, `d1374f8ac74474200d16ef8ecee22c7ae7a51880` | same | |
+| actions/setup-go | v7.1.0, `d8cbb8045d7f43706b9177cceb36c1f91a6644d5` | same | |
+| astral-sh/setup-uv | v10.4.0, `1db35dd8eee11c5894872e0b383ae6c406cf738d` | same | |
+| actions/setup-node | v7.1.0, `949feb2413d6458794dcd2491c4babbbce0c15c1` | same | |
+
+**Lint is a linter, not a format check** (owner decision, 2026-11-30, during Phase 4: "Lint sin formato"). The generated code does not follow the formatters' styles: Spring Initializr indents with tabs, `gradle init` with four spaces (google-java-format wants two), the Vite templates use single quotes and no semicolons (Prettier's defaults differ), and Django uses single quotes (ruff format uses double). So `make lint` runs only a linter: Checkstyle with rules that do not depend on layout (Java, Gradle and Maven), the Kotlin compiler's warnings as errors (from the init script), `ruff check` (Python) and oxlint (TypeScript and JavaScript). `make format` applies the formatter: Spotless with google-java-format or ktlint, fmt-maven-plugin, `ruff format` or Prettier. CI runs build, test and lint, never a format check. No build file is edited (owner decision 4 otherwise unchanged).
 - **CI and command file (component (b)):** the hosting is GitHub Actions only in this version (F017-FR-011 asks for at least it); there is no hosting choice. `.github/workflows/ci.yml`, one job on `ubuntu-latest` that installs the chosen language version with the official setup action (`actions/setup-java`, `actions/setup-go`, `astral-sh/setup-uv`, `actions/setup-node`), each pinned to a full commit SHA, and runs build, test and lint; and a `Makefile` with the targets `build`, `test`, `lint` and `format`. `make` is present on macOS and Linux.
 
 **Rationale:** the developer's own tools edit their own files, the digest covers every command, and ai-dev writes only files that did not exist. The init script and fully qualified goals are documented Gradle and Maven mechanisms.
@@ -172,7 +195,7 @@ Consequences, accepted as 016 publishes them:
 **Decision:**
 1. **Target checks:** `--project-dir` is resolved to an absolute physical path; its parent must exist and be a directory; the target must be absent, or a directory with no entries (a `.git` entry counts). Re-checked at apply.
 2. **Staging:** `os.MkdirTemp(parent, ".ai-dev-new-*")`, mode 0700, in the target's parent: outside the target and on its filesystem. The generators write into `staging/project`, which becomes the target.
-3. **Order:** the base constitution (component (d)) is written first, because `specify init` keeps an existing `.specify/memory/constitution.md` (Spec Kit 1.0.13.dev0 source, `command_init.py:224`, "existing file preserved"). Then the generator steps run in plan order, then the manifest-editing steps (R-06). After them the constitution must be byte-identical to the plan's, or the apply is refused.
+3. **Order** (as changed in Phase 4): the generator steps run in plan order, then the manifest-editing steps (R-06), and the project is verified. For component (d), Spec Kit then runs in its own staging folder, `.speckit`, which holds only the base constitution: `specify init` refuses a non-empty folder without `--force` (`command_init.py:435-482`) and keeps an existing constitution (`command_init.py:224`). Its output is verified, the constitution must be byte-identical to the plan's, and the output is moved into the project; a path the project already has is `harness_collision`, nothing is merged. The project is verified again, then the other harness files are written.
 4. **Verification (`os.Root` on staging):** a walk with `Lstat`; refused on a `.git` entry at any depth, a symbolic link, a device, socket or FIFO, more than 20,000 entries, more than 256 MiB in total, or a single file over 64 MiB. A generator writing outside staging cannot be prevented by a walk: generators run with the developer's permissions, as agents do; the plan says so.
 5. **Harness:** each harness file is created with `O_EXCL` inside the `os.Root`; an existing path is a collision (F017-FR-023), refused with its path.
 6. **Move:** `rename(staging/project, target)`. On macOS and Linux, `rename(2)` replaces an empty directory atomically and fails with `ENOTEMPTY` or `EEXIST` if it is no longer empty, which is reported as `target_not_empty`. The staging directory is then removed.
@@ -184,7 +207,7 @@ Other platforms: `new apply` and the assistant's apply refuse with `platform_uns
 ## R-09: Plan file, digest and location (F017-FR-015)
 
 **Decision:** the plan file is `ai-dev.new-plan/v1`, written as one canonical JSON line plus a newline, like `ai-dev.advise-plan/v1`:
-- `plan`: `catalog_version`; `choices` (with the `target`, an absolute physical path, and the `agents`); `steps[]` (each with `kind`, `program`, `argv`, `env`, `network`, `third_party_code`, `auto_accept`); `harness[]` (each with `path`, `component`, `content`, `content_digest`, `before_generators`); and `warnings`, as in [contracts/new.md](contracts/new.md);
+- `plan`: `catalog_version`; `choices` (with the `target`, an absolute physical path, and the `agents`); `project_dir`; `steps[]` (each with `kind`, `program`, `argv`, `env`, `workdir`, `network`, `third_party_code`, `auto_accept`); `harness[]` (each with `path`, `component`, `content`, `content_digest`, `before_generators`); and `warnings`, as in [contracts/new.md](contracts/new.md);
 - `plan_digest`: the SHA-256 of the canonical bytes of `plan`.
 
 The file is written with `planoutput.Write` (016), whose prohibited area is the target. When the target is inside a Git work tree, the 008 Git areas are prohibited too, read with the same `git rev-parse` and `git worktree list --porcelain` as `advise plan`. No staging area is prohibited: staging does not exist when planning, and apply creates a fresh one with `os.MkdirTemp`. The assistant writes no plan file: it shows the plan and applies the same plan from memory.
