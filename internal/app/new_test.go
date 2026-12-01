@@ -202,11 +202,12 @@ func TestNewPlanRefusals(t *testing.T) {
 			"incompatible", "kotlin-gradle-only", "", ""},
 		{planArgs(full, output), "target_not_empty", "", "", ""},
 		{planArgs(filepath.Join(parent, "no", "svc"), output), "target_parent_missing", "", "", ""},
-		{planArgs(filepath.Join(parent, "svc"), output), "generator_missing", "", "go", "/usr/bin:/bin"},
+		{planArgs(filepath.Join(parent, "svc"), output), "generator_missing", "", "go", "empty"},
 	}
 	for _, c := range cases {
-		if c.path != "" {
-			t.Setenv("PATH", c.path)
+		if c.path == "empty" {
+			// An empty PATH, since /usr/bin may hold a real generator (SC-007).
+			t.Setenv("PATH", t.TempDir())
 		}
 		run := runNewIn(t, parent, stackapply.Options{}, c.args...)
 		res := run.result(t)

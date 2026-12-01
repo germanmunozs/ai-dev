@@ -114,7 +114,8 @@ func TestNewApplyRefusals(t *testing.T) {
 			return "", stackapply.Options{}
 		}, "target_not_empty", 1},
 		{"generator missing", nil, func(t *testing.T, target, planFile string) (string, stackapply.Options) {
-			t.Setenv("PATH", "/usr/bin:/bin")
+			// An empty PATH, since /usr/bin may hold a real generator (SC-007).
+			t.Setenv("PATH", t.TempDir())
 			return "", stackapply.Options{}
 		}, "generator_missing", 1},
 		{"generator failed", nil, func(t *testing.T, target, planFile string) (string, stackapply.Options) {

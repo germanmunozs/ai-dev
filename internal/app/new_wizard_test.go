@@ -215,7 +215,8 @@ func TestNewWizardRefusesANonEmptyTarget(t *testing.T) {
 // reference, and nothing is created.
 func TestNewWizardMissingGenerator(t *testing.T) {
 	newFakes(t)
-	t.Setenv("PATH", "/usr/bin:/bin")
+	// An empty PATH, since /usr/bin may hold a real generator (SC-007).
+	t.Setenv("PATH", t.TempDir())
 	target := filepath.Join(physicalDir(t), "svc")
 	run := runNewWizardFor(t, []string{"--project-dir", target}, newLines("go", "", "", "", "", "", "none"), true)
 	if run.code != 1 || !strings.Contains(run.stderr, `"go"`) || !strings.Contains(run.stderr, "https://go.dev/doc/install") {

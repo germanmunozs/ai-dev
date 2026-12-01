@@ -163,7 +163,8 @@ func TestApplyRefusalsLeaveNothing(t *testing.T) {
 			os.RemoveAll(filepath.Dir(target))
 		}, outcome: "target_parent_missing"},
 		{name: "generator missing", choice: goStack, prepare: func(t *testing.T, target string) {
-			t.Setenv("PATH", "/usr/bin:/bin:/nonexistent")
+			// An empty PATH, since /usr/bin may hold a real go (SC-007).
+			t.Setenv("PATH", t.TempDir())
 		}, outcome: "generator_missing", subject: "go"},
 		{name: "generator failed", choice: goStack, mode: "exit3", outcome: "generator_failed", subject: "go"},
 		{name: "timeout", choice: goStack, mode: "sleep", opts: Options{StepTimeout: 300 * time.Millisecond}, outcome: "generator_timeout", subject: "go"},
