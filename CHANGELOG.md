@@ -10,14 +10,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-### Fixed
-
-- `ai-dev watch` stops with `project_gone` as soon as it notices that the project directory was renamed or deleted while it updated the directories it observes; before, the notification could be lost and the removal was seen only at the next heartbeat, up to 15 seconds later.
+## [0.5.2] - 2026-12-02
 
 ### Changed
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.2-dev+<commit>` instead of `v0.5.1-dev+<commit>`.
 - The cockpit's dependencies are updated to Bubble Tea v2.1.2, Lip Gloss v2.1.1 and `charmbracelet/x/ansi` v0.11.10, patch releases with fixes only, each published at least 14 days before.
+
+### Fixed
+
+- `ai-dev watch` stops with `project_gone` as soon as it notices that the project directory was renamed or deleted while it updated the directories it observes; before, the notification could be lost and the removal was seen only at the next heartbeat, up to 15 seconds later.
 
 ## [0.5.1] - 2026-12-02
 
@@ -146,7 +148,8 @@ First release.
 - `scripts/install-dev.sh` builds and installs a development version (`v0.1.0-dev+<commit>`) for manual testing, and creates a sandbox project with fake agents.
 - Releases with archives for macOS and Linux (amd64 and arm64), `SHA256SUMS` and a signed SLSA provenance attestation for each archive.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...dev
+[0.5.2]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/germanmunozs/ai-dev/compare/v0.3.0...v0.4.0
