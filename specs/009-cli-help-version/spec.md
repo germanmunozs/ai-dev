@@ -6,7 +6,7 @@
 
 **Created**: 2026-11-20
 
-**Status**: Approved for implementation. The owner decided "empieza con --version y --help" (2026-11-20) after the senior-architecture review (finding P0-4). This is a declared, unauthenticated assertion.
+**Status**: Implemented, released in v0.1.0. History: approved for implementation. The owner decided "empieza con --version y --help" (2026-11-20) after the senior-architecture review (finding P0-4). This is a declared, unauthenticated assertion.
 
 **Input**: The architecture review found that no `--help` or `--version` exists: `ai-dev --help`, `-h`, `help`, `--version` and `version` all print the generic usage line and exit 2. Without a version, nobody can tell which binary produced a report or a failure. The top-level usage line also omits the existing `git` command.
 
