@@ -23,7 +23,7 @@ The maintainer will acknowledge the report and coordinate the fix and the disclo
 
 ## Scope
 
-Of particular interest are failures of the guarantees described in the [security model](README.md#security-model):
+Of particular interest are failures of the guarantees described in the [security model](docs/security-model.md#security-model):
 - an automatic signal that grants authority, approves or mutates without an explicit human approval;
 - a Git mutation without the confirmed plan and its issued authorization (`MutationPermit`);
 - running hooks, a shell or network access from the Git invocations;
@@ -38,7 +38,7 @@ Of particular interest are failures of the guarantees described in the [security
 - in `ai-dev new`, a write before the plan digest is typed other than the plan file, or into the target other than the final rename; a generated `.git`, link or special file that reaches the target; a harness file that replaces or merges with a generated one; a metadata value read as an option or by a shell; an automatic acceptance other than the two the plan shows; or a Git repository, agent configuration or Workflow record created by `ai-dev new` itself;
 - a vulnerability in a third-party dependency (Bubble Tea, Lip Gloss and their modules) that is reachable from ai-dev.
 
-Out of scope are the [known limitations](README.md#known-limitations) and the accepted residual risks documented in the specifications (for example REC-06, REC-07 and DUR-01 in [`specs/008-git-management`](specs/008-git-management/)).
+Out of scope are the [known limitations](docs/known-limitations.md#known-limitations) and the accepted residual risks documented in the specifications (for example REC-06, REC-07 and DUR-01 in [`specs/008-git-management`](specs/008-git-management/)).
 
 **`$NVIM` trust model (Feature 014).** `ai-dev open` trusts `$NVIM` only as far as these checks go: an absolute path whose `Lstat` reports a socket owned by the current user, and a peer that answers Neovim's API with version 0.11.7 or later. A process that can change `$NVIM` already runs as the user. The peer's credentials after connecting are not checked, since the standard library has no portable call for them on macOS; replacing the socket between the check and the connection needs write access to the user's own socket directory ([R-03](specs/014-neovim-integration/research.md)). The file is opened with a constant Lua chunk that receives the path as an argument and calls `nvim_cmd` with file-name expansion off, so `%`, `#` and backquotes in a name are never expanded or run ([R-02](specs/014-neovim-integration/research.md)).
 
@@ -48,4 +48,4 @@ Out of scope are the [known limitations](README.md#known-limitations) and the ac
 
 ## Third-party dependencies
 
-Dependencies are pinned by version and checksum in `go.mod` and `go.sum`. The newest version published at least 14 days earlier is chosen, and govulncheck runs on every CI run. The full policy is in the [README](README.md#third-party-dependencies).
+Dependencies are pinned by version and checksum in `go.mod` and `go.sum`. The newest version published at least 14 days earlier is chosen, and govulncheck runs on every CI run. The full policy is in the [README](docs/development.md#third-party-dependencies).

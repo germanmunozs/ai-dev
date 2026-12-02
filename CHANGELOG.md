@@ -13,9 +13,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.1-dev+<commit>` instead of `v0.4.1-dev+<commit>`.
+- `.gitignore` ignores the `ai-dev` binary that the README's `go build -o ai-dev ./cmd/ai-dev` leaves at the repository root.
+- The README is short: what ai-dev is, its status, installation, a quick start and a map of the documentation. The rest moved unchanged to `docs/`: the command reference, the architecture and persistence, one file per feature, the security model, the known limitations and development. A test keeps each document and its Spanish translation in step, and every relative link and heading anchor resolving.
 
 ### Fixed
 
+- `ai-dev agent run` no longer ignores interrupts while it waits for a standard input that never ends, such as a pipe left open by the process that started it, even when the instruction is given as an argument: SIGINT or SIGTERM now ends the wait with `execution_failed` and the reason `instruction read interrupted`.
+- `ai-dev agent run` and `ai-dev advise --ask` handle SIGTERM, and SIGHUP when the terminal closes, like SIGINT: the agent is stopped before ai-dev exits and the outcome is `execution_failed`. Before, ai-dev exited at once and left the agent running.
+- `ai-dev workflow approve` and `ai-dev workflow abandon` say why a `persistence_failed` happened: a warning on standard error, `ai-dev: warning: human gate not persisted: <reason>`, names the step that failed and its error. Before, nothing said whether the lock, the read, the temporary file or the rename had failed.
+- `scripts/install.sh`: Ctrl-C or SIGTERM now stops the script, after removing its download folder; before, it went on to the next step. A failed install no longer leaves `.ai-dev.new` in the destination, and `--help` also works under `curl … | sh`.
 - `ai-dev watch` on Linux could keep running after the project directory was deleted. Linux reports no deletion of a directory a process still works in, so `watch` now checks the project's identity whenever any of its entries changes, and at each heartbeat.
 
 ## [0.5.0] - 2026-12-01

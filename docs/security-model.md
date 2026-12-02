@@ -1,0 +1,33 @@
+# Security model
+
+**English** · [Español](security-model.es.md)
+
+```mermaid
+flowchart TB
+    subgraph signals["Automatic signals: they do NOT grant authority"]
+        s1["agent_succeeded"]
+        s2["existing artifact"]
+        s3["SDD recommendation"]
+        s4["transition_valid"]
+        s5["strategy / reconcile report"]
+        s6["workflow guide (007)"]
+    end
+    subgraph authority["Explicit human authority"]
+        h1["workflow approve/abandon<br/>--approver"]
+        h2["confirmed plan digest<br/>+ issued authorization"]
+    end
+    h1 --> ws[("Workflow State")]
+    h2 --> permit["MutationPermit<br/>(safety.go only)"] --> repo[("Git repository")]
+    signals -. "✗" .-> ws
+    signals -. "✗" .-> repo
+```
+
+- **Human authority:** no automatic signal approves, transitions or mutates.
+- **No shell or network:** Git is invoked with exact argv, without `sh -c`. It carries `protocol.allow=never`, `credential.helper=`, `core.sshCommand=false`, `GIT_TERMINAL_PROMPT=0` and `GIT_CONFIG_NOSYSTEM=1`.
+- **No secrets in the output:** credentials from the user's configuration never appear in the output or the durable records. The initial commit's files are scanned for secrets before the first object is created.
+- **Reports that are safe to paste:** the supplied values in the 004–007 text reports (identifier, approver, reason, target) go in double quotes, with `$`, backquotes and `!` escaped (004 FR-028, amendment 5). Pasting a report line into a shell runs or expands nothing it contains.
+- **Literal paths:** non-literal paths and symbolic links are refused. Each component is opened with `O_NOFOLLOW` and its identity is checked again after the read.
+- **Fail closed:** unsupported platforms or filesystems (tmpfs, remote, read-only) return a typed refusal and never an assumed partial success.
+- **Watching informs (015):** `ai-dev watch` cannot write state, which a structural test enforces, and none of its events carries a Human Gate outcome. A recorded decision is shown as recorded, and only for the change it caused.
+- **Advice informs (016):** `ai-dev advise` reads only, which a structural test enforces, and grants no Workflow or Human Gate authority. Only `advise apply` writes, and only the files of a plan whose digest you confirmed, made for this directory, that the built-in rules plan again for the project as it is. What it creates runs with your permissions.
+- **Creating informs nothing else (017):** `ai-dev new` writes only the new project, after its digest is typed, and only its plan file before that. The generators run with your permissions and environment, as agents do; their output is checked before it reaches the target, but what a generator does outside its staging folder cannot be prevented. `internal/stack` reads only and starts nothing, which structural tests enforce.

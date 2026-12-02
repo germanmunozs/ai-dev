@@ -18,6 +18,29 @@ releases="${AI_DEV_RELEASES_URL:-https://github.com/$repo/releases}"
 
 die() { printf 'ai-dev install: %s\n' "$*" >&2; exit 1; }
 
+# usage is inline, not read from "$0", which is the shell under "curl … | sh".
+usage() {
+	cat <<'USAGE'
+Install ai-dev from a GitHub release (macOS or Linux, amd64 or arm64).
+
+  sh install.sh [--version vX.Y.Z] [--prefix DIR]   install (default: latest release, into ~/.local/bin)
+  sh install.sh --uninstall [--prefix DIR]          remove the binary, only if it is ai-dev
+USAGE
+}
+
+# cleanup removes the download folder and a staged binary that was not
+# moved into place. It runs on every exit; an interrupt exits, so nothing
+# runs after it.
+work=""
+staged=""
+cleanup() {
+	[ -z "$work" ] || rm -rf "$work"
+	[ -z "$staged" ] || rm -f "$staged"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 platform() {
 	case "$(uname -s)" in
 	Darwin) os=darwin ;;
@@ -74,7 +97,6 @@ install_release() {
 	asset="ai-dev_${version}_${os}_${arch}.tar.gz"
 
 	work="$(mktemp -d)"
-	trap 'rm -rf "$work"' EXIT INT TERM
 	# Braces and ASCII only: under a UTF-8 locale, macOS sh reads a
 	# multibyte character after $arch as part of the name.
 	echo "Downloading ai-dev ${version} for ${os}/${arch}..."
@@ -104,9 +126,12 @@ install_release() {
 
 	mkdir -p "$prefix"
 	# Copy next to the target, then rename: the replacement is atomic.
-	cp "$work/ai-dev" "$prefix/.ai-dev.new"
-	chmod 0755 "$prefix/.ai-dev.new"
-	mv -f "$prefix/.ai-dev.new" "$prefix/ai-dev"
+	staged="$prefix/.ai-dev.new"
+	rm -f "$staged"
+	cp "$work/ai-dev" "$staged"
+	chmod 0755 "$staged"
+	mv -f "$staged" "$prefix/ai-dev"
+	staged=""
 	echo "Installed $prefix/ai-dev"
 	"$prefix/ai-dev" version
 
@@ -127,7 +152,7 @@ main() {
 		--version) [ $# -ge 2 ] || die "--version needs vX.Y.Z"; version="$2"; shift 2 ;;
 		--prefix) [ $# -ge 2 ] || die "--prefix needs a directory"; prefix="$2"; shift 2 ;;
 		--uninstall) action=uninstall; shift ;;
-		-h | --help) sed -n '2,10p' "$0" 2>/dev/null || true; exit 0 ;;
+		-h | --help) usage; exit 0 ;;
 		*) die "unknown option: $1" ;;
 		esac
 	done

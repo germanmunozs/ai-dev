@@ -52,7 +52,7 @@ Las versiones de govulncheck y staticcheck son las que fija el CI. No se añaden
 El CI ejecuta además cross-builds, fuzzing y las suites con Git real contra Git 2.45.0 (ver [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 Criterios de revisión:
-- una dependencia nueva necesita justificación y sigue la [política de dependencias](README.es.md#dependencias-de-terceros); hoy solo el cockpit (`internal/cockpit`) usa bibliotecas de terceros;
+- una dependencia nueva necesita justificación y sigue la [política de dependencias](docs/development.es.md#dependencias-de-terceros); hoy solo el cockpit (`internal/cockpit`) usa bibliotecas de terceros;
 - cada requisito funcional tiene su prueba;
 - no se cambian APIs públicas ni textos de uso existentes salvo que la especificación lo pida;
 - fallo cerrado: ante la duda, un refusal tipado y nunca un éxito supuesto;

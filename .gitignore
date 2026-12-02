@@ -1,4 +1,5 @@
 # Go build and test artifacts
+/ai-dev
 *.exe
 *.test
 *.out
