@@ -20,6 +20,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 - `ai-dev agent run` ya no ignora las interrupciones mientras espera una entrada estándar que nunca termina, como un pipe que deja abierto el proceso que lo lanzó, aunque la instrucción llegue como argumento: SIGINT o SIGTERM terminan ahora la espera con `execution_failed` y el motivo `instruction read interrupted`.
 - `ai-dev agent run` y `ai-dev advise --ask` tratan SIGTERM, y SIGHUP al cerrarse la terminal, como SIGINT: el agente se detiene antes de que ai-dev termine y el resultado es `execution_failed`. Antes, ai-dev terminaba al instante y dejaba el agente en marcha.
 
+### Fixed
+
+- `ai-dev workflow approve` y `ai-dev workflow abandon` dicen por qué se produjo un `persistence_failed`: un aviso en la salida de error, `ai-dev: warning: human gate not persisted: <reason>`, nombra el paso que falló y su error. Antes nada indicaba si había fallado el lock, la lectura, el fichero temporal o el rename.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
