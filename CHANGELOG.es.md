@@ -14,6 +14,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.1-dev+<commit>` en lugar de `v0.4.1-dev+<commit>`.
 
+### Fixed
+
+- `ai-dev workflow approve` y `ai-dev workflow abandon` dicen por qué se produjo un `persistence_failed`: un aviso en la salida de error, `ai-dev: warning: human gate not persisted: <reason>`, nombra el paso que falló y su error. Antes nada indicaba si había fallado el lock, la lectura, el fichero temporal o el rename.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/gate"
@@ -125,23 +126,37 @@ func TestGatestorePostCommitFailuresRemainCommitted(t *testing.T) {
 
 func TestGatestorePreCommitFaultsDoNotMutate(t *testing.T) {
 	injected := errors.New("injected")
+	// warning is the reason after failedWarningPrefix; the build refusal's
+	// own error text follows its colon.
 	cases := []struct {
-		name   string
-		record string
-		mutate func(*posixStore)
+		name    string
+		record  string
+		mutate  func(*posixStore)
+		warning string
 	}{
-		{"open root", `{"state":"draft"}`, func(s *posixStore) { s.ops.openRoot = func(string) (*os.Root, error) { return nil, injected } }},
-		{"open dir", `{"state":"draft"}`, func(s *posixStore) { s.ops.openDir = func(*os.Root, string) (*os.File, error) { return nil, injected } }},
-		{"read", `{"state":"draft"}`, func(s *posixStore) { s.ops.readFile = func(*os.Root, string) ([]byte, error) { return nil, injected } }},
-		{"build refusal", `{"state":"draft","human_gates":{}}`, func(*posixStore) {}},
+		{"open root", `{"state":"draft"}`, func(s *posixStore) { s.ops.openRoot = func(string) (*os.Root, error) { return nil, injected } },
+			"cannot open the project directory: injected"},
+		{"open dir", `{"state":"draft"}`, func(s *posixStore) { s.ops.openDir = func(*os.Root, string) (*os.File, error) { return nil, injected } },
+			"cannot open the feature directory: injected"},
+		{"lock ambiguous", `{"state":"draft"}`, func(s *posixStore) { s.ops.flock = func(*os.File) error { return injected } },
+			"cannot lock the feature directory: injected"},
+		{"read", `{"state":"draft"}`, func(s *posixStore) { s.ops.readFile = func(*os.Root, string) ([]byte, error) { return nil, injected } },
+			"cannot read workflow-state.json: injected"},
+		{"build refusal", `{"state":"draft","human_gates":{}}`, func(*posixStore) {},
+			"the existing Human Gate evidence cannot be preserved: "},
 		{"open tmp", `{"state":"draft"}`, func(s *posixStore) {
 			s.ops.openTmp = func(*os.Root, string, int, os.FileMode) (*os.File, error) { return nil, injected }
-		}},
-		{"chmod tmp", `{"state":"draft"}`, func(s *posixStore) { s.ops.chmodTmp = func(*os.File, os.FileMode) error { return injected } }},
-		{"write", `{"state":"draft"}`, func(s *posixStore) { s.ops.writeTmp = func(*os.File, []byte) error { return injected } }},
-		{"sync", `{"state":"draft"}`, func(s *posixStore) { s.ops.syncTmp = func(*os.File) error { return injected } }},
-		{"close", `{"state":"draft"}`, func(s *posixStore) { s.ops.closeTmp = func(f *os.File) error { _ = f.Close(); return injected } }},
-		{"rename", `{"state":"draft"}`, func(s *posixStore) { s.ops.rename = func(*os.Root, string, string) error { return injected } }},
+		}, "cannot create a temporary file: injected"},
+		{"chmod tmp", `{"state":"draft"}`, func(s *posixStore) { s.ops.chmodTmp = func(*os.File, os.FileMode) error { return injected } },
+			"cannot set the temporary file mode: injected"},
+		{"write", `{"state":"draft"}`, func(s *posixStore) { s.ops.writeTmp = func(*os.File, []byte) error { return injected } },
+			"cannot write the temporary file: injected"},
+		{"sync", `{"state":"draft"}`, func(s *posixStore) { s.ops.syncTmp = func(*os.File) error { return injected } },
+			"cannot sync the temporary file: injected"},
+		{"close", `{"state":"draft"}`, func(s *posixStore) { s.ops.closeTmp = func(f *os.File) error { _ = f.Close(); return injected } },
+			"cannot close the temporary file: injected"},
+		{"rename", `{"state":"draft"}`, func(s *posixStore) { s.ops.rename = func(*os.Root, string, string) error { return injected } },
+			"cannot replace workflow-state.json: injected"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -150,11 +165,16 @@ func TestGatestorePreCommitFaultsDoNotMutate(t *testing.T) {
 			before, _ := os.ReadFile(record)
 			store := New(repo).(*posixStore)
 			tc.mutate(store)
-			status, _ := store.Commit("f", workflow.Draft, testEvidence(workflow.Draft, workflow.Specified, "", false))
+			status, warnings := store.Commit("f", workflow.Draft, testEvidence(workflow.Draft, workflow.Specified, "", false))
 			after, _ := os.ReadFile(record)
 			matches, _ := filepath.Glob(filepath.Join(repo, "specs", "f", "*.tmp"))
 			if status != gate.Failed || string(before) != string(after) || len(matches) != 0 {
 				t.Fatalf("status=%v before=%q after=%q tmp=%v", status, before, after, matches)
+			}
+			// persistence_failed says which step failed (audit finding 4).
+			want := failedWarningPrefix + tc.warning
+			if len(warnings) != 1 || (warnings[0] != want && !(strings.HasSuffix(tc.warning, ": ") && strings.HasPrefix(warnings[0], want))) {
+				t.Fatalf("warnings = %q, want [%q]", warnings, want)
 			}
 		})
 	}

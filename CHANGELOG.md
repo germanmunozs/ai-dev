@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.1-dev+<commit>` instead of `v0.4.1-dev+<commit>`.
 
+### Fixed
+
+- `ai-dev workflow approve` and `ai-dev workflow abandon` say why a `persistence_failed` happened: a warning on standard error, `ai-dev: warning: human gate not persisted: <reason>`, names the step that failed and its error. Before, nothing said whether the lock, the read, the temporary file or the rename had failed.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
