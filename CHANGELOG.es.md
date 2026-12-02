@@ -10,11 +10,15 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-02
+
 ### Changed
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.1-dev+<commit>` en lugar de `v0.4.1-dev+<commit>`.
 - `.gitignore` ignora el binario `ai-dev` que el `go build -o ai-dev ./cmd/ai-dev` del README deja en la raíz del repositorio.
 - El README es corto: qué es ai-dev, su estado, la instalación, un inicio rápido y un mapa de la documentación. El resto pasó sin cambios a `docs/`: la referencia de comandos, la arquitectura y la persistencia, un fichero por feature, el modelo de seguridad, las limitaciones conocidas y el desarrollo. Un test mantiene cada documento y su traducción al español en paralelo, y comprueba que todo enlace relativo y ancla de encabezado se resuelve.
+- `SECURITY.md` indica la serie 0.5.x como la soportada; seguía diciendo 0.1.x.
+- La tabla de estado del README incluye la Feature 013 (Agent Catalog Expansion), que faltaba.
 
 ### Fixed
 
@@ -133,7 +137,8 @@ Primera versión.
 - `scripts/install-dev.sh` compila e instala una versión de desarrollo (`v0.1.0-dev+<commit>`) para pruebas manuales, y crea un proyecto sandbox con agentes falsos.
 - Releases con archivos para macOS y Linux (amd64 y arm64), `SHA256SUMS` y una attestation de procedencia SLSA firmada para cada archivo.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...dev
+[0.5.1]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/germanmunozs/ai-dev/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/germanmunozs/ai-dev/compare/v0.2.1...v0.3.0

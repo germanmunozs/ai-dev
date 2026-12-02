@@ -36,6 +36,7 @@ An agent finishing successfully, an artifact existing or a transition being vali
 | 010 Command Help and Shell Completion | `ai-dev <command> --help`, `ai-dev help <command>`, `ai-dev completion` | Implemented |
 | 011 Agent Detection and Role Configuration | `ai-dev setup`, `ai-dev setup show`, `ai-dev setup apply` | Implemented |
 | 012 Terminal Cockpit | `ai-dev tui` | Implemented |
+| 013 Agent Catalog Expansion | `ai-dev agents`, `ai-dev setup` (eight agents) | Implemented |
 | 014 Neovim Integration | `ai-dev open`, Neovim plugin in `nvim/` | Implemented |
 | 015 Project Event Watch | `ai-dev watch` | Implemented |
 | 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implemented |
