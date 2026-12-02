@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.1-dev+<commit>` instead of `v0.4.1-dev+<commit>`.
+- `.gitignore` ignores the `ai-dev` binary that the README's `go build -o ai-dev ./cmd/ai-dev` leaves at the repository root.
+
+### Fixed
+
+- `ai-dev agent run` no longer ignores interrupts while it waits for a standard input that never ends, such as a pipe left open by the process that started it, even when the instruction is given as an argument: SIGINT or SIGTERM now ends the wait with `execution_failed` and the reason `instruction read interrupted`.
+- `ai-dev agent run` and `ai-dev advise --ask` handle SIGTERM, and SIGHUP when the terminal closes, like SIGINT: the agent is stopped before ai-dev exits and the outcome is `execution_failed`. Before, ai-dev exited at once and left the agent running.
 
 ## [0.5.0] - 2026-12-01
 

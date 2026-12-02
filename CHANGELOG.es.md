@@ -13,6 +13,12 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 ### Changed
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.1-dev+<commit>` en lugar de `v0.4.1-dev+<commit>`.
+- `.gitignore` ignora el binario `ai-dev` que el `go build -o ai-dev ./cmd/ai-dev` del README deja en la raíz del repositorio.
+
+### Fixed
+
+- `ai-dev agent run` ya no ignora las interrupciones mientras espera una entrada estándar que nunca termina, como un pipe que deja abierto el proceso que lo lanzó, aunque la instrucción llegue como argumento: SIGINT o SIGTERM terminan ahora la espera con `execution_failed` y el motivo `instruction read interrupted`.
+- `ai-dev agent run` y `ai-dev advise --ask` tratan SIGTERM, y SIGHUP al cerrarse la terminal, como SIGINT: el agente se detiene antes de que ai-dev termine y el resultado es `execution_failed`. Antes, ai-dev terminaba al instante y dejaba el agente en marcha.
 
 ## [0.5.0] - 2026-12-01
 
