@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `ai-dev agent run` and `ai-dev advise --ask` handle SIGTERM, and SIGHUP when the terminal closes, like SIGINT: the agent is stopped before ai-dev exits and the outcome is `execution_failed`. Before, ai-dev exited at once and left the agent running.
 - `ai-dev workflow approve` and `ai-dev workflow abandon` say why a `persistence_failed` happened: a warning on standard error, `ai-dev: warning: human gate not persisted: <reason>`, names the step that failed and its error. Before, nothing said whether the lock, the read, the temporary file or the rename had failed.
 - `scripts/install.sh`: Ctrl-C or SIGTERM now stops the script, after removing its download folder; before, it went on to the next step. A failed install no longer leaves `.ai-dev.new` in the destination, and `--help` also works under `curl … | sh`.
+- `ai-dev watch` on Linux could keep running after the project directory was deleted. Linux reports no deletion of a directory a process still works in, so `watch` now checks the project's identity whenever any of its entries changes, and at each heartbeat.
 
 ## [0.5.0] - 2026-12-01
 

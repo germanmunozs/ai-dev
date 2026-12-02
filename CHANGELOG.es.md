@@ -22,6 +22,7 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 - `ai-dev agent run` y `ai-dev advise --ask` tratan SIGTERM, y SIGHUP al cerrarse la terminal, como SIGINT: el agente se detiene antes de que ai-dev termine y el resultado es `execution_failed`. Antes, ai-dev terminaba al instante y dejaba el agente en marcha.
 - `ai-dev workflow approve` y `ai-dev workflow abandon` dicen por qué se produjo un `persistence_failed`: un aviso en la salida de error, `ai-dev: warning: human gate not persisted: <reason>`, nombra el paso que falló y su error. Antes nada indicaba si había fallado el lock, la lectura, el fichero temporal o el rename.
 - `scripts/install.sh`: Ctrl-C o SIGTERM detienen ahora el script, tras borrar su carpeta de descarga; antes seguía con el paso siguiente. Una instalación fallida ya no deja `.ai-dev.new` en el destino, y `--help` funciona también con `curl … | sh`.
+- `ai-dev watch` en Linux podía seguir en marcha después de borrarse el directorio del proyecto. Linux no notifica el borrado de un directorio en el que un proceso sigue trabajando, así que `watch` comprueba ahora la identidad del proyecto cada vez que cambia cualquiera de sus entradas, y en cada heartbeat.
 
 ## [0.5.0] - 2026-12-01
 
