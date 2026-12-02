@@ -4,7 +4,7 @@
 
 ## Versiones soportadas
 
-Solo se corrigen vulnerabilidades en el último release publicado (hoy la serie 0.1.x) y en la rama `dev`, que es la línea de desarrollo activa. Mientras la versión mayor sea 0, una corrección llega en un release nuevo y no se publica en versiones anteriores.
+Solo se corrigen vulnerabilidades en el último release publicado (hoy la serie 0.5.x) y en la rama `dev`, que es la línea de desarrollo activa. Mientras la versión mayor sea 0, una corrección llega en un release nuevo y no se publica en versiones anteriores.
 
 ## Cómo reportar una vulnerabilidad
 
@@ -23,7 +23,7 @@ El responsable confirmará la recepción y coordinará contigo la corrección y 
 
 ## Alcance
 
-Interesan especialmente los fallos de las garantías descritas en el [modelo de seguridad](README.es.md#modelo-de-seguridad):
+Interesan especialmente los fallos de las garantías descritas en el [modelo de seguridad](docs/security-model.es.md#modelo-de-seguridad):
 - una señal automática que conceda autoridad, apruebe o mute sin una aprobación humana explícita;
 - una mutación de Git sin el plan confirmado y su autorización emitida (`MutationPermit`);
 - la ejecución de hooks, de un shell o de acceso a la red desde las invocaciones de Git;
@@ -37,7 +37,7 @@ Interesan especialmente los fallos de las garantías descritas en el [modelo de 
 - en `ai-dev new`, una escritura antes de escribir el digest del plan que no sea el archivo del plan, o en el destino que no sea el rename final; un `.git`, un enlace o un archivo especial generado que llegue al destino; un archivo del arnés que sustituya a uno generado o se mezcle con él; un metadato leído como opción o interpretado por una shell; una aceptación automática distinta de las dos que muestra el plan; o un repositorio Git, una configuración de agentes o un registro de Workflow creados por `ai-dev new`;
 - una vulnerabilidad en una dependencia de terceros (Bubble Tea, Lip Gloss y sus módulos) que sea alcanzable desde ai-dev.
 
-Quedan fuera de alcance las [limitaciones conocidas](README.es.md#limitaciones-conocidas) y los riesgos residuales aceptados que documentan las especificaciones (por ejemplo REC-06, REC-07 y DUR-01 en [`specs/008-git-management`](specs/008-git-management/)).
+Quedan fuera de alcance las [limitaciones conocidas](docs/known-limitations.es.md#limitaciones-conocidas) y los riesgos residuales aceptados que documentan las especificaciones (por ejemplo REC-06, REC-07 y DUR-01 en [`specs/008-git-management`](specs/008-git-management/)).
 
 **Modelo de confianza de `$NVIM` (Feature 014).** `ai-dev open` confía en `$NVIM` solo hasta donde llegan estas comprobaciones: una ruta absoluta cuyo `Lstat` indica un socket del usuario actual, y un par que responde a la API de Neovim con la versión 0.11.7 o posterior. Un proceso que puede cambiar `$NVIM` ya se ejecuta como el usuario. No se comprueban las credenciales del par tras conectar, porque la biblioteca estándar no tiene una llamada portable para ello en macOS; sustituir el socket entre la comprobación y la conexión requiere permiso de escritura en el propio directorio de sockets del usuario ([R-03](specs/014-neovim-integration/research.md)). El archivo se abre con un fragmento Lua constante que recibe la ruta como argumento y llama a `nvim_cmd` sin expansión de nombres de archivo, así que `%`, `#` y las comillas invertidas de un nombre nunca se expanden ni se ejecutan ([R-02](specs/014-neovim-integration/research.md)).
 
@@ -47,4 +47,4 @@ Quedan fuera de alcance las [limitaciones conocidas](README.es.md#limitaciones-c
 
 ## Dependencias de terceros
 
-Las dependencias se fijan por versión y checksum en `go.mod` y `go.sum`. Se elige la versión más reciente con al menos 14 días de publicada, y govulncheck se ejecuta en cada CI. La política completa está en el [README](README.es.md#dependencias-de-terceros).
+Las dependencias se fijan por versión y checksum en `go.mod` y `go.sum`. Se elige la versión más reciente con al menos 14 días de publicada, y govulncheck se ejecuta en cada CI. La política completa está en el [README](docs/development.es.md#dependencias-de-terceros).

@@ -6,7 +6,7 @@
 
 **Created**: 2026-11-20
 
-**Status**: Approved for planning. The owner authorized drafting it on 2026-11-20 ("si, autorizo todo y escribe la especificación de la 010"), from review finding P2-11, and approved it as written the same day ("si, apruebo la 010 y abre el bugfix"). This is a declared, unauthenticated assertion.
+**Status**: Implemented, released in v0.1.0. History: approved for planning. The owner authorized drafting it on 2026-11-20 ("si, autorizo todo y escribe la especificación de la 010"), from review finding P2-11, and approved it as written the same day ("si, apruebo la 010 y abre el bugfix"). This is a declared, unauthenticated assertion.
 
 **Input**: Feature 009 added a general help. A user still cannot ask one command for its options: `ai-dev workflow state --help` is a usage failure (exit 2), and `ai-dev help workflow` is too. The only way to learn a command's arguments is to get them wrong. There is also no shell completion.
 

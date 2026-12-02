@@ -56,7 +56,3 @@ func (deps GitManagementDependencies) executor() gitmanager.OperationExecutor {
 		},
 	})
 }
-
-func unavailableGitManagementDependencies() GitManagementDependencies {
-	return GitManagementDependencies{}
-}

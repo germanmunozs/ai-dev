@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-04
 
-**Status**: Draft
+**Status**: Implemented, released in v0.1.0.
 
 **Input**: User description: "Feature 005 — SDD Workflow. Define the SDD workflow capability that conceptually connects canonical workflow states (004: draft, specified, planned, tasked, implemented, approved, abandoned), canonical development roles (003: specification, planning, implementation, review, remediation), role-based agent selection (003), agent execution (002), Spec Kit artifacts and workflow state/transition evaluation (004) into a deterministic state-based development process. Define the responsibility boundary first; do not assume 005 invokes all capabilities. Preserve Human Authority: agent_succeeded != workflow transition != human approval. Do not implement Human Gates (006) or Interactive CLI (007). Do not redefine 002/003/004 vocabulary, mappings, rules or record semantics; no second source of truth. No irreversible automatic orchestration, implicit persistence, retries, fallback, background execution. Separate 'what should happen next' from 'authorizing it to happen'. The key open decision — whether 005 only inspects/evaluates/recommends or also executes the selected agent — must be raised as an explicit clarification, not assumed. Specification only."
 

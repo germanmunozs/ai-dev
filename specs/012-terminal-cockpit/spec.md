@@ -6,7 +6,7 @@
 
 **Created**: 2026-11-21
 
-**Status**: Approved for planning. Derived from the owner's draft "Feature 012 — Terminal Cockpit TUI for ai-dev" (dated 2026-11-20), after a review against the repository on 2026-11-21. The owner authorized drafting on 2026-11-21 ("si, abre la rama y escribe la especificación de la 012") and approved it as written, including Required Amendments A1 and A2, the same day ("si, apruebo la 012, haz el commit y ejecuta /speckit-plan"). This is a declared, unauthenticated assertion. Implementation still needs the plan and tasks.
+**Status**: Implemented, released in v0.1.0. History: approved for planning. Derived from the owner's draft "Feature 012 — Terminal Cockpit TUI for ai-dev" (dated 2026-11-20), after a review against the repository on 2026-11-21. The owner authorized drafting on 2026-11-21 ("si, abre la rama y escribe la especificación de la 012") and approved it as written, including Required Amendments A1 and A2, the same day ("si, apruebo la 012, haz el commit y ejecuta /speckit-plan"). This is a declared, unauthenticated assertion.
 
 **Input**: ai-dev is a set of commands. Each is good for automation, but a person has to remember which command answers which question, run several to see where a project stands, and copy identifiers between them. The cockpit is one interactive terminal workspace where a person sees the state of the project and its features at a glance, finds every available action from the keyboard, and starts any of them, without weakening any rule the commands already enforce.
 

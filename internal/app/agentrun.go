@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/germanmunozs/ai-dev/internal/agent"
 	"github.com/germanmunozs/ai-dev/internal/execution"
@@ -29,6 +31,11 @@ func RunAgentRun(
 	workdir string,
 	stdout, stderr io.Writer,
 ) int {
+	// SIGTERM, and SIGHUP when the terminal closes, are interrupts like the
+	// terminal's SIGINT, which the entrypoint already turns into
+	// cancellation, so the agent is stopped before ai-dev exits (FR-025).
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
 	usage := func() { fmt.Fprintln(stderr, agentRunUsage) }
 	flags := newFlagSet("agent run")
 	format := flags.String("format", "text", "output format: text or json")
@@ -38,7 +45,7 @@ func RunAgentRun(
 	}
 
 	requestedID := flags.Arg(0)
-	resolvedInstruction, err := instruction.Resolve(flags.Arg(1), flags.NArg() == 2, stdin, stdinIsInteractive)
+	resolvedInstruction, err := instruction.Resolve(ctx, flags.Arg(1), flags.NArg() == 2, stdin, stdinIsInteractive)
 	if err != nil {
 		return finishAgentRun(*format, execution.Report{
 			RequestedAgentID: requestedID,

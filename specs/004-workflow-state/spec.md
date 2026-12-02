@@ -4,7 +4,7 @@
 
 **Created**: 2026-09-30
 
-**Status**: Draft
+**Status**: Implemented, released in v0.1.0.
 
 **Input**: User description: "Feature: Workflow State. ai-dev needs a vendor-neutral workflow-state capability that can represent and report the current lifecycle state of a software-development feature. The purpose of this feature is to establish the domain model and observable contract for workflow state so later features can build SDD workflow orchestration and explicit Human Gates on top of it. Context: Feature 001 established environment/repository diagnostics. Feature 002 established explicit coding-agent execution and its execution outcomes. Feature 003 established deterministic development-role selection for: specification, planning, implementation, review, and remediation. Workflow state must remain conceptually separate from agent execution, agent availability, role selection, and future Human Gate approval. An agent reporting success must never by itself imply workflow approval or authorization to advance to another state. Human authority must be preserved. Define the smallest useful workflow-state capability. Keep the feature vendor-neutral. Do not assume or introduce automatic coding-agent execution, automatic role selection, routing/retry/fallback/chaining, SDD phase orchestration, Human Gate implementation, automatic approval, review/remediation loops, background execution, plugins or MCP orchestration, authentication or network-readiness management, permission/sandbox/approval bypasses, Git branch/merge/release automation, or an interactive/TUI workflow, unless required by an explicitly clarified product decision. Define observable behavior and product requirements, not implementation architecture."
 

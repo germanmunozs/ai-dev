@@ -191,7 +191,8 @@ func TestWriterPanicIsInternalError(t *testing.T) {
 }
 
 // F12: a change to an entry the loop does not observe, such as a file at the
-// project's top level, triggers no evaluation; a new entry of specs/ does.
+// project's top level, triggers no evaluation, only the identity check; a
+// new entry of specs/ does.
 func TestUnobservedEntriesAreIgnored(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness()

@@ -73,6 +73,7 @@ type loop struct {
 // Change keys (data-model.md).
 const (
 	keyProject       = "project"
+	keyIdentity      = "identity" // an unobserved entry of the project: only the identity is checked
 	keySpecs         = "specs"
 	keySetup         = "setup"
 	keyFeaturePrefix = "feature:"
@@ -143,7 +144,14 @@ func Run(ctx context.Context, opts Options, cfg Config) (result Result) {
 		case <-l.q.Resumed():
 			end = l.resumed()
 		case <-heartbeat.C:
-			l.push(Heartbeat, struct{}{})
+			// Linux sends no IN_DELETE_SELF while this process holds the
+			// project directory (its working directory), so the heartbeat
+			// bounds how long a removal can go unnoticed.
+			if l.gone() {
+				end = l.projectGone()
+			} else {
+				l.push(Heartbeat, struct{}{})
+			}
 		case <-revalidate:
 			l.evaluateEnvironment()
 		case c, ok := <-watcher.Events():
@@ -168,7 +176,7 @@ func (l *loop) notified(c fswatch.Change) *stopped {
 		return l.resync("watch_overflow")
 	case fswatch.Gone:
 		if l.keyOf(c.Path) == keyProject {
-			return &stopped{l.stop(Stopped{Reason: "project_gone", Detail: l.cfg.Project + " was removed or moved"}, 1)}
+			return l.projectGone()
 		}
 		l.mark(keySpecs) // a feature directory, specs or .ai-dev was removed
 	}
@@ -179,6 +187,10 @@ func (l *loop) notified(c fswatch.Change) *stopped {
 		if rel, err := filepath.Rel(l.cfg.Project, c.Path); err == nil && strings.Count(filepath.ToSlash(rel), "/") == 1 && strings.HasPrefix(filepath.ToSlash(rel), "specs/") {
 			l.mark(keySpecs)
 		}
+	} else if filepath.Dir(c.Path) == l.cfg.Project {
+		// Removing the project removes its other entries too; their
+		// notifications are the only ones Linux sends (see Run).
+		l.mark(keyIdentity)
 	}
 	return nil
 }
@@ -233,18 +245,26 @@ func (l *loop) schedule() {
 func (l *loop) evaluateDue() *stopped {
 	now := time.Now()
 	var keys []string
+	identity := false
 	for key, end := range l.pending {
 		if !end.After(now) {
-			keys = append(keys, key)
+			if key == keyIdentity {
+				identity = true
+			} else {
+				keys = append(keys, key)
+			}
 			delete(l.pending, key)
 		}
 	}
 	defer l.schedule()
-	if len(keys) == 0 {
+	if len(keys) == 0 && !identity {
 		return nil
 	}
-	if id, err := l.cfg.Identity(); err != nil || id != l.identity {
-		return &stopped{l.stop(Stopped{Reason: "project_gone", Detail: l.cfg.Project + " was removed or moved"}, 1)}
+	if l.gone() {
+		return l.projectGone()
+	}
+	if len(keys) == 0 {
+		return nil // only the identity was due (review F12)
 	}
 	rank := func(key string) int {
 		switch key {
@@ -281,6 +301,17 @@ func (l *loop) evaluateDue() *stopped {
 		}
 	}
 	return l.sync()
+}
+
+// gone reports whether the project path no longer names the directory
+// watched at start.
+func (l *loop) gone() bool {
+	id, err := l.cfg.Identity()
+	return err != nil || id != l.identity
+}
+
+func (l *loop) projectGone() *stopped {
+	return &stopped{l.stop(Stopped{Reason: "project_gone", Detail: l.cfg.Project + " was removed or moved"}, 1)}
 }
 
 func (l *loop) evaluateFeature(id string) {

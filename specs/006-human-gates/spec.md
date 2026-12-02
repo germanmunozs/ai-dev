@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-05
 
-**Status**: Draft
+**Status**: Implemented, released in v0.1.0.
 
 **Input**: User description: "Feature 006 — Human Gates. Introduce the smallest useful Human Gate capability: explicitly recording a human gate decision and, when authorized by that decision, applying and persisting the corresponding workflow-state transition defined by 004. Core invariant: agent_succeeded != workflow transition != human approval. An agent result, artifact existence, SDD recommendation, role selection, or valid transition must never by itself constitute human approval or authorization. The capability must be human-initiated and must never infer approval from previous commands, agent success, generated artifacts, current workflow state, or any other automated signal. 006 must not create a second source of truth for states, transition rules, roles, agent mappings, next-step rules, or artifact requirements owned by 002–005; must not invoke Claude Code, Codex, role selection, agent execution, or workflow-next; no orchestration, retries, fallback, multi-agent conversations, background execution, implicit approval, or interactive prompts. Preserve 001–005 observable behavior. Specification only."
 
