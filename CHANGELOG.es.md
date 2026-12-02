@@ -14,6 +14,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.1-dev+<commit>` en lugar de `v0.4.1-dev+<commit>`.
 
+### Fixed
+
+- `scripts/install.sh`: Ctrl-C o SIGTERM detienen ahora el script, tras borrar su carpeta de descarga; antes seguía con el paso siguiente. Una instalación fallida ya no deja `.ai-dev.new` en el destino, y `--help` funciona también con `curl … | sh`.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

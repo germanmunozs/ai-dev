@@ -118,7 +118,7 @@ jobs:
           done
 
       - name: Race detector
-        run: go test -race -count=3 -timeout 60m ./internal/gitstore ./internal/gitmanager ./internal/gitprocess ./internal/watch ./internal/fswatch ./internal/app ./cmd/ai-dev
+        run: go test -race -count=3 -timeout 60m ./...
 
       - name: Fuzz
         run: |
@@ -155,6 +155,13 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           "$RUNNER_TEMP/bin/staticcheck" ./...
           GOOS=darwin "$RUNNER_TEMP/bin/staticcheck" ./...
+
+      # The project's own shell scripts; .specify/scripts are Spec Kit's.
+      # The runner image provides ShellCheck.
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          shellcheck scripts/*.sh
 
   # T132 / VER-01: the real-Git suites against Git 2.45.0, the declared
   # minimum in internal/gitprocess/identify.go. The release tarball is
