@@ -320,12 +320,21 @@ func TestWatchSignals(t *testing.T) {
 }
 
 // Renaming or deleting the project ends with project_gone and exit 1
-// (US5 4, analysis U3).
+// (US5 4, analysis U3). "deleted slowly" removes the observed entries a
+// debounce window before the rest: Linux reports no IN_DELETE_SELF for
+// watch's working directory, so only the later entries reveal the removal.
 func TestWatchProjectGone(t *testing.T) {
 	bin := buildAIDev(t)
 	for name, remove := range map[string]func(string) error{
 		"renamed": func(dir string) error { return os.Rename(dir, dir+"-moved") },
 		"deleted": os.RemoveAll,
+		"deleted slowly": func(dir string) error {
+			if err := os.RemoveAll(filepath.Join(dir, "specs")); err != nil {
+				return err
+			}
+			time.Sleep(time.Second)
+			return os.RemoveAll(dir)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := watchFixture(t)

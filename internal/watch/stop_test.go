@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -115,6 +116,48 @@ func TestProjectIdentityChanged(t *testing.T) {
 			t.Fatalf("exit %d, reason %q", r.ExitCode, s.Reason)
 		}
 	})
+}
+
+// Linux sends no IN_DELETE_SELF for the working directory, so a removal
+// whose last notification is an unobserved entry (.specify, .git) must
+// still end with project_gone: through that entry, or the heartbeat.
+func TestProjectGoneWithoutGoneNotification(t *testing.T) {
+	for name, notify := range map[string]func(*harness){
+		"unobserved entry": func(h *harness) { h.notify("/p/.specify") },
+		"heartbeat":        func(*harness) {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness()
+				h.addFeature("f", "planned")
+				var removed atomic.Bool
+				h.config.Identity = func() (string, error) {
+					if removed.Load() {
+						return "", errors.New("no such directory")
+					}
+					return "dev:1", nil
+				}
+				done := make(chan Result, 1)
+				go func() { done <- Run(context.Background(), defaultOptions(), h.config) }()
+				synctest.Wait()
+				removed.Store(true)
+				notify(h)
+				var r Result
+				select {
+				case r = <-done:
+				case <-time.After(time.Minute):
+					t.Fatalf("still watching; events %v", h.out.types(t))
+				}
+				events := h.out.events(t)
+				if s := stoppedOf(t, events[len(events)-1]); r.ExitCode != 1 || s.Reason != "project_gone" {
+					t.Fatalf("exit %d, reason %q", r.ExitCode, s.Reason)
+				}
+				if name == "unobserved entry" && slices.Contains(h.out.types(t), Heartbeat) {
+					t.Fatalf("stopped only at the heartbeat: %v", h.out.types(t))
+				}
+			})
+		})
+	}
 }
 
 func TestWatcherUnavailableAtStart(t *testing.T) {

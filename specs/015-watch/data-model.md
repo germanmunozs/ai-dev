@@ -57,6 +57,7 @@ A `snapshot` serializes the whole Project Picture, restricted to `--feature` whe
 | Key | Marked by a notification on | Evaluates |
 |---|---|---|
 | `project` | the project directory | identity (`project_gone`), then `specs` and `setup` |
+| `identity` | any other entry of the project directory | identity only (`project_gone`); also checked at each heartbeat |
 | `specs` | `specs/` or its creation or removal | the feature listing: `feature_added` and `feature_removed` |
 | `feature:<id>` | `specs/<id>/` or a file in it | that Observed Feature |
 | `setup` | `.ai-dev/` or `agents.json` | `SetupJSON` |

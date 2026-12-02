@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.1-dev+<commit>` instead of `v0.4.1-dev+<commit>`.
 
+### Fixed
+
+- `ai-dev watch` on Linux could keep running after the project directory was deleted. Linux reports no deletion of a directory a process still works in, so `watch` now checks the project's identity whenever any of its entries changes, and at each heartbeat.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

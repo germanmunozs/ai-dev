@@ -14,6 +14,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.1-dev+<commit>` en lugar de `v0.4.1-dev+<commit>`.
 
+### Fixed
+
+- `ai-dev watch` en Linux podía seguir en marcha después de borrarse el directorio del proyecto. Linux no notifica el borrado de un directorio en el que un proceso sigue trabajando, así que `watch` comprueba ahora la identidad del proyecto cada vez que cambia cualquiera de sus entradas, y en cada heartbeat.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
