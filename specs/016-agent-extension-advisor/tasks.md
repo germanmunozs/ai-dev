@@ -359,6 +359,16 @@ Notes for review:
   Each new test was seen failing with its fix disabled, then passing. After the fixes: `gofmt -l .` empty; `go vet ./...` and `GOOS=linux go vet ./...` ok; `GOOS=windows go vet` ok for advise, adviseapply, planoutput, app, cockpit and gitmanager; `go test -race ./...` exit 0; builds for darwin, linux, windows, freebsd and `CGO_ENABLED=0` ok; `go.mod` and `go.sum` unchanged. The contract, data model, research, README, CHANGELOG and SECURITY (both languages) describe the new behaviour.
 - [ ] T051 The owner's manual check: quickstart steps 1 to 6.
 
+  **Pre-run of quickstart steps 1–5 (2026-12-02):** run by Claude Opus 5.5 (Claude Code) at the owner's request, with fake agents only, on macOS (Darwin 27.2.0, arm64). Binary built from `dev` at `fdb4e5d` (`v0.0.0-20261202175755-fdb4e5d21293`, Go 1.27.4); plan and apply ran in a throwaway clone, and plan files in a directory outside both.
+  - Step 1 (SC-001): 16 recommendations with evidence, among them `review-subagent/claude-code` citing `.specify/memory/constitution.md` line 85, `format-on-edit` from `go.mod` and `hosting-mcp` with hosting `github`; `speckit-skills/claude-code` `present`; targets claude-code and codex-cli from the built-in assignment; two `--format json` runs byte-identical (`cmp`); exit 0. The report also counts 20 files not inspected (`frontmatter_unparsed`): the Spec Kit skills, whose `metadata:` map the restricted reader does not parse (research R-02, T016).
+  - Step 2: `--kind hook` lists only hooks (4); `--agent opencode` lists "opencode: hook (unsupported)" under "Not offered"; `advise capabilities` has 40 entries in catalog order, and each of the 38 `supported` ones has sources, a verified version and a date.
+  - Step 3 (SC-011): with `origin` set to `https://user:secret123@github.com/x/y.git`, hosting `github` and 0 occurrences of `secret123` in the JSON output.
+  - Step 4 (SC-007, SC-008): `advise plan` showed both files in full and the digest, `git status` clean; a wrong digest gave `digest_mismatch`, exit 1, nothing written; the right digest gave `applied`, the two files untracked and nothing staged; repeating it gave `already_applied`, exit 0; `p2.json` applied after creating `.claude/settings.json` by hand gave `stale: target_changed`, exit 1, the tree unchanged; `--output ./inside.json` gave `unsafe_output_path: prohibited_area`, exit 2, no file created.
+  - Step 5 (US4): with a fake `claude` first on `PATH`, the report, then "Agent opinion (Claude Code)", then the fake's line; the fake received `--print -- <the fixed instruction>`. `--ask claude-code --format json` exited 2 and the fake was not started.
+  - Step 6 (the cockpit) was not run: it is interactive.
+
+  **Owner's check:** pending: step 6, and the review of steps 1–5 above, to be recorded here with the owner's name, the date and their words. Until then T051 stays open.
+
 ## Dependencies & Execution Order
 
 - **Phase 1** → **Phase 2** (T002 before T008; T003 → T004 → T005) → **US2** (Phase 3) → **US1** (Phase 4) → **US3** (Phase 5).
