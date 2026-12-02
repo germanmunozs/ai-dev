@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.1-dev+<commit>` instead of `v0.4.1-dev+<commit>`.
+- The README is short: what ai-dev is, its status, installation, a quick start and a map of the documentation. The rest moved unchanged to `docs/`: the command reference, the architecture and persistence, one file per feature, the security model, the known limitations and development. A test keeps each document and its Spanish translation in step, and every relative link and heading anchor resolving.
 
 ## [0.5.0] - 2026-12-01
 

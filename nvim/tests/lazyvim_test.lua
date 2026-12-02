@@ -34,7 +34,7 @@ function T.no_preset_key_collides_with_a_lazyvim_mapping()
 end
 
 -- readme_keys extracts the keys table of the preset block between the
--- markers of a README and evaluates it.
+-- markers of a document and evaluates it.
 local function readme_keys(file)
   local text = assert(h.read(h.repo_root() .. "/" .. file), file)
   local block = text:match("<!%-%- ai%-dev%-preset:begin %-%->(.-)<!%-%- ai%-dev%-preset:end %-%->")
@@ -61,8 +61,8 @@ end
 
 function T.the_readme_preset_blocks_equal_the_module()
   local keys = require("ai-dev.lazyvim").keys
-  h.eq(keys, readme_keys("README.md"), "README.md")
-  h.eq(keys, readme_keys("README.es.md"), "README.es.md")
+  h.eq(keys, readme_keys("docs/features/014-neovim-integration.md"), "014-neovim-integration.md")
+  h.eq(keys, readme_keys("docs/features/014-neovim-integration.es.md"), "014-neovim-integration.es.md")
 end
 
 local function keymaps()

@@ -52,7 +52,7 @@ The govulncheck and staticcheck versions are the ones CI pins. They are not adde
 CI also runs cross-builds, fuzzing and the real-Git suites against Git 2.45.0 (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 Review criteria:
-- a new dependency needs a justification and follows the [dependency policy](README.md#third-party-dependencies); today only the cockpit (`internal/cockpit`) uses third-party libraries;
+- a new dependency needs a justification and follows the [dependency policy](docs/development.md#third-party-dependencies); today only the cockpit (`internal/cockpit`) uses third-party libraries;
 - every functional requirement has its test;
 - existing public APIs and usage texts are not changed unless the specification asks for it;
 - fail closed: when in doubt, a typed refusal and never an assumed success;
