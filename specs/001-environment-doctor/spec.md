@@ -4,7 +4,7 @@
 
 **Created**: 2026-09-27
 
-**Status**: Draft
+**Status**: Implemented, released in v0.1.0.
 
 **Input**: User description: "Create the first feature specification for the AI Dev Orchestrator. Feature: Environment Doctor. Goal: Provide a command named `ai-dev doctor` that determines whether the current development environment and repository are ready to use the AI Dev Orchestrator. The doctor must inspect and report the readiness of: Git; Spec Kit; Claude Code; Codex CLI; the current Git repository; Spec Kit initialization in the current repository; the project constitution; the installed Claude and Codex Spec Kit integrations. Requirements: every check has an explicit success or failure result; failure of one check must not prevent independent checks from running; every failure explains what is missing or invalid; the command produces an overall readiness result; results must be useful to a human in a terminal; results must also be suitable for future automation; define objective and verifiable acceptance criteria; include relevant failure and edge cases; do not implement anything. Keep the specification technology-agnostic. Do not select a programming language, CLI framework, serialization library, or terminal UI library. Do not invent authentication-detection behavior for Claude or Codex; if authentication readiness is ambiguous, identify it for clarification. Follow the project constitution."
 

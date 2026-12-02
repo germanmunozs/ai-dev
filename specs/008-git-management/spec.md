@@ -6,7 +6,7 @@
 
 **Created**: 2026-10-10
 
-**Status**: Draft — Step 57 corrections applied; pending independent specification review
+**Status**: Implemented, released in v0.1.0. History: draft — Step 57 corrections applied. The independent review of the implementation is recorded in [review.md](review.md) (T118).
 
 **Input**: Formalize the approved Git Management contract for supervised macOS/Linux initialization without implementation.
 

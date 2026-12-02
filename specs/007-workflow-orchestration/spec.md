@@ -6,7 +6,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: Draft, revision 3 — Amendments 1–4 approved and applied. The final independent review gave GO with conditions, and its findings S-27 to S-30 are fixed here. G-SPEC (guided) still needs the owner's confirmation in a version-controlled review. No implementation is authorized.
+**Status**: Guided mode implemented, released in v0.1.0; the autonomous mode stays deferred and is not authorized (section "Deferred: Autonomous Mode Design Inputs"). History: draft revision 3 — Amendments 1–4 approved and applied; the final independent review gave GO with conditions, and its findings S-27 to S-30 are fixed here. G-SPEC (guided) then passed with the owner's confirmation, and the owner authorized G-IMPLEMENT for the guided slice on 2026-11-19 (plan.md).
 
 **Input**: User description: "Feature 007 — Workflow Orchestration. Formalize the consolidated draft (`feature-007-paquete-unificado-para-claude-DRAFT.md`, 2026-11-19) against the real contracts of Features 002–006 and the constitution. Guided read-only mode is normative; autonomous mode is specified but gated and disabled. Respect the approved architecture of OS-verifiable isolation and keep autonomous execution blocked until its security gates pass."
 

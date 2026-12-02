@@ -4,7 +4,7 @@
 
 **Created**: 2026-09-28
 
-**Status**: Draft
+**Status**: Implemented, released in v0.1.0.
 
 **Input**: User description: "Introduce agent selection by development role. Given an explicitly requested development role, determine which supported coding agent (from the 002-coding-agent-execution registry of canonical agent identities) ai-dev should select for it, and report that result to a human or automated caller. A development role (e.g., specification, planning, implementation, review, remediation) is a distinct domain concept from a coding agent; the generic role-selection model must stay vendor-neutral and must not leak Claude Code or Codex CLI concepts into it. Selection must be deterministic, read-only with respect to agents, and must not execute, launch, authenticate, or reconfigure any coding agent. The feature stops at role -> select -> report; it explicitly excludes execution as a consequence of selection, automatic SDD workflow execution, chained or fallback agents, multi-agent conversations, dynamic/LLM-based/probabilistic routing, scoring, persistent workflow state, and any future orchestration engine. The human must explicitly request a role selection; ai-dev must never independently decide that a development activity should occur."
 
