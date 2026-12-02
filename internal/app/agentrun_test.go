@@ -225,10 +225,16 @@ func TestRunDispatchesAgentRunToExactlyOneSelectedAgent(t *testing.T) {
 	}
 }
 
-type appCancellationLauncher struct{ launches int }
+// appCancellationLauncher interrupts the run once the agent is launched, as
+// a human interruption during the agent invocation would (FR-025).
+type appCancellationLauncher struct {
+	launches int
+	cancel   context.CancelFunc
+}
 
 func (l *appCancellationLauncher) Launch(ctx context.Context, _ system.Spec) (system.Handle, error) {
 	l.launches++
+	l.cancel()
 	return appCancellationHandle{ctx: ctx}, nil
 }
 
@@ -241,8 +247,8 @@ func (h appCancellationHandle) Wait() (system.ExitStatus, error) {
 
 func TestRunAgentRunHandledCancellationReportsFailureAndExitsOne(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	launcher := &appCancellationLauncher{}
+	defer cancel()
+	launcher := &appCancellationLauncher{cancel: cancel}
 	var stdout, stderr bytes.Buffer
 	code := RunAgentRun(ctx, []string{"claude-code", "stop"}, availableAgents(), launcher, bytes.NewReader(nil), false, "/project", &stdout, &stderr)
 	if code != 1 {
