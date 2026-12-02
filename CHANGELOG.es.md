@@ -15,6 +15,8 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.1-dev+<commit>` en lugar de `v0.4.1-dev+<commit>`.
 - `.gitignore` ignora el binario `ai-dev` que el `go build -o ai-dev ./cmd/ai-dev` del README deja en la raíz del repositorio.
 - El README es corto: qué es ai-dev, su estado, la instalación, un inicio rápido y un mapa de la documentación. El resto pasó sin cambios a `docs/`: la referencia de comandos, la arquitectura y la persistencia, un fichero por feature, el modelo de seguridad, las limitaciones conocidas y el desarrollo. Un test mantiene cada documento y su traducción al español en paralelo, y comprueba que todo enlace relativo y ancla de encabezado se resuelve.
+- `SECURITY.md` indica la serie 0.5.x como la soportada; seguía diciendo 0.1.x.
+- La tabla de estado del README incluye la Feature 013 (Agent Catalog Expansion), que faltaba.
 
 ### Fixed
 

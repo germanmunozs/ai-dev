@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `scripts/install-dev.sh` marks development builds as `v0.5.1-dev+<commit>` instead of `v0.4.1-dev+<commit>`.
 - `.gitignore` ignores the `ai-dev` binary that the README's `go build -o ai-dev ./cmd/ai-dev` leaves at the repository root.
 - The README is short: what ai-dev is, its status, installation, a quick start and a map of the documentation. The rest moved unchanged to `docs/`: the command reference, the architecture and persistence, one file per feature, the security model, the known limitations and development. A test keeps each document and its Spanish translation in step, and every relative link and heading anchor resolving.
+- `SECURITY.md` names the 0.5.x series as the supported one; it still said 0.1.x.
+- The README's status table lists Feature 013 (Agent Catalog Expansion), which was missing from it.
 
 ### Fixed
 

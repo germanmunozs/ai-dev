@@ -4,7 +4,7 @@
 
 ## Versiones soportadas
 
-Solo se corrigen vulnerabilidades en el último release publicado (hoy la serie 0.1.x) y en la rama `dev`, que es la línea de desarrollo activa. Mientras la versión mayor sea 0, una corrección llega en un release nuevo y no se publica en versiones anteriores.
+Solo se corrigen vulnerabilidades en el último release publicado (hoy la serie 0.5.x) y en la rama `dev`, que es la línea de desarrollo activa. Mientras la versión mayor sea 0, una corrección llega en un release nuevo y no se publica en versiones anteriores.
 
 ## Cómo reportar una vulnerabilidad
 

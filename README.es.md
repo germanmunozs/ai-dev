@@ -36,6 +36,7 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
 | 010 Command Help and Shell Completion | `ai-dev <comando> --help`, `ai-dev help <comando>`, `ai-dev completion` | Implementada |
 | 011 Agent Detection and Role Configuration | `ai-dev setup`, `ai-dev setup show`, `ai-dev setup apply` | Implementada |
 | 012 Terminal Cockpit | `ai-dev tui` | Implementada |
+| 013 Agent Catalog Expansion | `ai-dev agents`, `ai-dev setup` (ocho agentes) | Implementada |
 | 014 Neovim Integration | `ai-dev open`, plugin de Neovim en `nvim/` | Implementada |
 | 015 Project Event Watch | `ai-dev watch` | Implementada |
 | 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implementada |
