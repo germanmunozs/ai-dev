@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- `ai-dev watch` stops with `project_gone` as soon as it notices that the project directory was renamed or deleted while it updated the directories it observes; before, the notification could be lost and the removal was seen only at the next heartbeat, up to 15 seconds later.
+
 ### Changed
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.2-dev+<commit>` instead of `v0.5.1-dev+<commit>`.
