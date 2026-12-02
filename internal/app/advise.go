@@ -8,10 +8,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/germanmunozs/ai-dev/internal/advise"
 	"github.com/germanmunozs/ai-dev/internal/adviseapply"
@@ -52,6 +54,11 @@ var remoteURLsArgs = []string{"config", "--get-regexp", `^remote\..*\.url$`}
 // RunAdvise implements "ai-dev advise" (Feature 016). It writes nothing and
 // starts only the Git remote read; it reads the project through deps.Root.
 func RunAdvise(ctx context.Context, args []string, deps Dependencies) int {
+	// SIGTERM, and SIGHUP when the terminal closes, cancel like the
+	// terminal's SIGINT, which the entrypoint already turns into
+	// cancellation, so an agent started by --ask is stopped with ai-dev.
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
 	if len(args) > 0 {
 		switch args[0] {
 		case "capabilities":

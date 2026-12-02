@@ -45,18 +45,23 @@ func defaultOps() ops {
 }
 
 func (s *posixStore) Commit(featureID string, expected workflow.State, entry gate.Evidence) (status gate.CommitStatus, warnings []string) {
+	// fail gives Failed with the step that failed, so persistence_failed
+	// says why (audit finding 4).
+	fail := func(format string, args ...any) (gate.CommitStatus, []string) {
+		return gate.Failed, []string{failedWarningPrefix + fmt.Sprintf(format, args...)}
+	}
 	dir, ok := workflow.FeatureDir(featureID)
 	if !ok {
-		return gate.Failed, nil
+		return fail("the feature has no directory")
 	}
 	root, err := s.ops.openRoot(s.dir)
 	if err != nil {
-		return gate.Failed, nil
+		return fail("cannot open the project directory: %v", err)
 	}
 	defer root.Close()
 	dirFile, err := s.ops.openDir(root, dir)
 	if err != nil {
-		return gate.Failed, nil
+		return fail("cannot open the feature directory: %v", err)
 	}
 	defer func() {
 		if err := s.ops.closeDir(dirFile); err != nil {
@@ -68,11 +73,12 @@ func (s *posixStore) Commit(featureID string, expected workflow.State, entry gat
 		}
 	}()
 
-	switch classifyLock(s.ops.flock(dirFile)) {
+	lockErr := s.ops.flock(dirFile)
+	switch classifyLock(lockErr) {
 	case lockHeld:
 		return gate.Conflict, nil
 	case lockAmbiguous:
-		return gate.Failed, nil
+		return fail("cannot lock the feature directory: %v", lockErr)
 	}
 	s.ops.afterStep("locked")
 	openedInfo, err := dirFile.Stat()
@@ -100,25 +106,28 @@ func (s *posixStore) Commit(featureID string, expected workflow.State, entry gat
 		exists = false
 		existing = nil
 	} else if err != nil {
-		return gate.Failed, nil
+		return fail("cannot read %s: %v", workflow.RecordFileName, err)
 	} else {
 		info, err := s.ops.lstat(root, recordPath)
-		if err != nil || !info.Mode().IsRegular() || info.Mode()&fs.ModeSymlink != 0 {
-			return gate.Failed, nil
+		if err != nil {
+			return fail("cannot inspect %s: %v", workflow.RecordFileName, err)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&fs.ModeSymlink != 0 {
+			return fail("%s is not a regular file", workflow.RecordFileName)
 		}
 		perm = info.Mode().Perm()
 	}
 	data, err := buildRecord(existing, exists, entry.ToState, entry)
 	if err != nil {
-		return gate.Failed, nil
+		return fail("the existing Human Gate evidence cannot be preserved: %v", err)
 	}
 	tmpPath, err := temporaryPath(dir)
 	if err != nil {
-		return gate.Failed, nil
+		return fail("cannot name a temporary file: %v", err)
 	}
 	tmp, err := s.ops.openTmp(root, tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
-		return gate.Failed, nil
+		return fail("cannot create a temporary file: %v", err)
 	}
 	cleanup := true
 	defer func() {
@@ -129,23 +138,23 @@ func (s *posixStore) Commit(featureID string, expected workflow.State, entry gat
 	if exists {
 		if err := s.ops.chmodTmp(tmp, perm); err != nil {
 			_ = s.ops.closeTmp(tmp)
-			return gate.Failed, nil
+			return fail("cannot set the temporary file mode: %v", err)
 		}
 	}
 	if err := s.ops.writeTmp(tmp, data); err != nil {
 		_ = s.ops.closeTmp(tmp)
-		return gate.Failed, nil
+		return fail("cannot write the temporary file: %v", err)
 	}
 	if err := s.ops.syncTmp(tmp); err != nil {
 		_ = s.ops.closeTmp(tmp)
-		return gate.Failed, nil
+		return fail("cannot sync the temporary file: %v", err)
 	}
 	if err := s.ops.closeTmp(tmp); err != nil {
-		return gate.Failed, nil
+		return fail("cannot close the temporary file: %v", err)
 	}
 	s.ops.afterStep("tmp-written")
 	if err := s.ops.rename(root, tmpPath, recordPath); err != nil {
-		return gate.Failed, nil
+		return fail("cannot replace %s: %v", workflow.RecordFileName, err)
 	}
 	cleanup = false
 	s.ops.afterStep("renamed")

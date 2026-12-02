@@ -87,6 +87,10 @@ Every step operates on `dir = workflow.FeatureDir(featureID)` inside the `os.Roo
 | 9 | Post-commit: `dirFile.Sync()` (the directory flush, P-3) | A warning only; the status stays `Committed` |
 | — | Always, deferred after step 1 succeeded: `dirFile.Close()`, which releases the lock | A warning only; the status is unchanged. The kernel releases the lock at process exit in any case. |
 
+Every `Failed` above carries one warning naming the step and, when there is one, its error:
+`ai-dev: warning: human gate not persisted: <reason>` (for example `cannot replace
+workflow-state.json: <error>`). `Conflict` carries none.
+
 **Guarantees**:
 - Before step 8 returns, the complete prior record is the authoritative record. After it returns,
   the complete new record is. No reader can observe anything in between (FR-016, FR-020).

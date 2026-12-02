@@ -1,10 +1,12 @@
 package instruction
 
 import (
+	"context"
 	"errors"
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 type failReader struct {
@@ -94,7 +96,7 @@ func TestResolve(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Resolve(tt.arg, tt.hasArg, tt.stdin, tt.interactive)
+			got, err := Resolve(context.Background(), tt.arg, tt.hasArg, tt.stdin, tt.interactive)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Resolve() error = %v, want %v", err, tt.wantErr)
 			}
@@ -107,9 +109,33 @@ func TestResolve(t *testing.T) {
 
 func TestResolvePropagatesReadFailure(t *testing.T) {
 	want := errors.New("read failed")
-	_, err := Resolve("", false, errorReader{err: want}, false)
+	_, err := Resolve(context.Background(), "", false, errorReader{err: want}, false)
 	if !errors.Is(err, want) {
 		t.Fatalf("Resolve() error = %v, want wrapped %v", err, want)
+	}
+}
+
+// A pipe whose writer stays open never reaches end-of-input; cancellation
+// must still end the wait, with or without an argument (002 FR-025).
+func TestResolveInterruptedWhileStdinStaysOpen(t *testing.T) {
+	for _, hasArg := range []bool{false, true} {
+		reader, writer := io.Pipe()
+		defer writer.Close()
+		ctx, cancel := context.WithCancel(context.Background())
+		result := make(chan error, 1)
+		go func() {
+			_, err := Resolve(ctx, "argument instruction", hasArg, reader, false)
+			result <- err
+		}()
+		cancel()
+		select {
+		case err := <-result:
+			if !errors.Is(err, ErrInterrupted) {
+				t.Fatalf("hasArg=%v: Resolve() error = %v, want %v", hasArg, err, ErrInterrupted)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("hasArg=%v: Resolve() still blocked after cancellation", hasArg)
+		}
 	}
 }
 
