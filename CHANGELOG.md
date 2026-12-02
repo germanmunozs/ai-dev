@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.2-dev+<commit>` instead of `v0.5.1-dev+<commit>`.
+- The cockpit's dependencies are updated to Bubble Tea v2.1.2, Lip Gloss v2.1.1 and `charmbracelet/x/ansi` v0.11.10, patch releases with fixes only, each published at least 14 days before.
 
 ## [0.5.1] - 2026-12-02
 

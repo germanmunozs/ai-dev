@@ -17,6 +17,7 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 ### Changed
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.2-dev+<commit>` en lugar de `v0.5.1-dev+<commit>`.
+- Las dependencias del cockpit pasan a Bubble Tea v2.1.2, Lip Gloss v2.1.1 y `charmbracelet/x/ansi` v0.11.10, versiones de parche solo con correcciones, publicadas al menos 14 días antes.
 
 ## [0.5.1] - 2026-12-02
 
