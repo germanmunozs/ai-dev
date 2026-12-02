@@ -185,6 +185,42 @@ func TestInstallScript(t *testing.T) {
 		})
 	}
 
+	// Under "curl … | sh" the script has no file of its own to print.
+	t.Run("help from a pipe", func(t *testing.T) {
+		script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "install.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("/bin/sh", "-s", "--", "--help")
+		cmd.Stdin = strings.NewReader(string(script))
+		output, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(output), "sh install.sh --uninstall") {
+			t.Fatalf("help: %v\n%s", err, output)
+		}
+	})
+
+	// The final rename fails after the binary is staged: a read-only
+	// directory in the way makes mv refuse to move into it.
+	t.Run("no staged binary after a failed install", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores the read-only directory")
+		}
+		prefix := filepath.Join(t.TempDir(), "bin")
+		blocker := filepath.Join(prefix, "ai-dev")
+		if err := os.MkdirAll(blocker, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(blocker, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(blocker, 0o755) })
+		output, code := runInstaller(t, releases, "", "--version", "v9.9.9", "--prefix", prefix)
+		matches, _ := filepath.Glob(filepath.Join(prefix, ".ai-dev*"))
+		if code == 0 || len(matches) != 0 {
+			t.Fatalf("exit %d, leftovers %v\n%s", code, matches, output)
+		}
+	})
+
 	t.Run("tampered archive", func(t *testing.T) {
 		path := filepath.Join(releases, "download", "v9.9.9", asset)
 		file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)

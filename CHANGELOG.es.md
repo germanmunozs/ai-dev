@@ -24,6 +24,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 - `ai-dev workflow approve` y `ai-dev workflow abandon` dicen por qué se produjo un `persistence_failed`: un aviso en la salida de error, `ai-dev: warning: human gate not persisted: <reason>`, nombra el paso que falló y su error. Antes nada indicaba si había fallado el lock, la lectura, el fichero temporal o el rename.
 
+### Fixed
+
+- `scripts/install.sh`: Ctrl-C o SIGTERM detienen ahora el script, tras borrar su carpeta de descarga; antes seguía con el paso siguiente. Una instalación fallida ya no deja `.ai-dev.new` en el destino, y `--help` funciona también con `curl … | sh`.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

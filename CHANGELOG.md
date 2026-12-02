@@ -24,6 +24,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - `ai-dev workflow approve` and `ai-dev workflow abandon` say why a `persistence_failed` happened: a warning on standard error, `ai-dev: warning: human gate not persisted: <reason>`, names the step that failed and its error. Before, nothing said whether the lock, the read, the temporary file or the rename had failed.
 
+### Fixed
+
+- `scripts/install.sh`: Ctrl-C or SIGTERM now stops the script, after removing its download folder; before, it went on to the next step. A failed install no longer leaves `.ai-dev.new` in the destination, and `--help` also works under `curl … | sh`.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
