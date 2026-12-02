@@ -10,6 +10,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+### Fixed
+
+- `ai-dev watch` termina con `project_gone` en cuanto nota que el directorio del proyecto se renombró o borró mientras actualizaba los directorios que observa; antes el aviso podía perderse y la eliminación solo se veía en el siguiente heartbeat, hasta 15 segundos después.
+
 ### Changed
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.2-dev+<commit>` en lugar de `v0.5.1-dev+<commit>`.
