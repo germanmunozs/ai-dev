@@ -14,6 +14,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.3-dev+<commit>` en lugar de `v0.5.2-dev+<commit>`.
 
+### Fixed
+
+- `ai-dev new`: cuando la versión de Python elegida no está instalada y el plan ejecuta `uv add` (Python con `tests-lint-format`, y Django), el aviso `language_version_missing` dice ahora que `new apply` la necesita y nombra `uv python install <versión>`; antes decía que solo la necesitarían los comandos del propio proyecto, y la creación fallaba después con `generator_failed`.
+
 ## [0.5.2] - 2026-12-02
 
 ### Changed

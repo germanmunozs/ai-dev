@@ -98,6 +98,41 @@ func TestPlanWarnings(t *testing.T) {
 	}
 }
 
+// T052 (F1): `uv add` needs the language version, since every uv step runs
+// with UV_PYTHON_DOWNLOADS=never; `uv init` does not. Decided from the
+// plan's steps alone, so nothing is stored in the plan.
+func TestNeedsLanguageVersionAtApply(t *testing.T) {
+	cases := []struct {
+		ch         Choice
+		components []string
+		want       bool
+	}{
+		{pythonNone, nil, false},
+		{pythonNone, []string{"ci-commands", "agent-harness"}, false},
+		{pythonNone, []string{"tests-lint-format"}, true},
+		{djangoUV, nil, true},
+		{djangoUV, Components, true},
+		{goNone, Components, false},
+		{tsVanilla, Components, false},
+		{javaGradle, Components, false},
+		{javaMaven, Components, false},
+	}
+	for _, c := range cases {
+		r := request(c.ch)
+		r.Components = c.components
+		if slices.Contains(c.components, "speckit-constitution") {
+			r.CreatedOn = createdOn
+		}
+		plan, refusal := BuildPlan(r)
+		if refusal != nil {
+			t.Fatal(*refusal)
+		}
+		if got := NeedsLanguageVersionAtApply(plan); got != c.want {
+			t.Errorf("%+v %v: %v", c.ch, c.components, got)
+		}
+	}
+}
+
 // Components and agents: "sorted, unique" and "catalog order, unique",
 // defaults, and refusals.
 func TestPlanComponentsAndAgents(t *testing.T) {
