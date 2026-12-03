@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.3-dev+<commit>` instead of `v0.5.2-dev+<commit>`.
 
+### Fixed
+
+- `ai-dev new`: when the chosen Python version is not installed and the plan runs `uv add` (Python with `tests-lint-format`, and Django), the `language_version_missing` notice now says that `new apply` needs it and names `uv python install <version>`; before, it said that only the project's own commands would need it, and creation then failed with `generator_failed`.
+
 ## [0.5.2] - 2026-12-02
 
 ### Changed
