@@ -389,6 +389,11 @@ func (l *loop) sync() *stopped {
 	if err != nil {
 		return &stopped{l.stop(unavailable(err), 1)}
 	}
+	// A removal during Sync makes the watcher forget the project directory,
+	// and with it the Gone notification already queued.
+	if l.gone() {
+		return l.projectGone()
+	}
 	// A path just observed may have changed after it was read: evaluate it
 	// once more, which emits only on a real difference (review F2).
 	for _, path := range added {

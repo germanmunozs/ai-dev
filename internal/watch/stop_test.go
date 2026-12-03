@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -141,6 +140,7 @@ func TestProjectGoneWithoutGoneNotification(t *testing.T) {
 				go func() { done <- Run(context.Background(), defaultOptions(), h.config) }()
 				synctest.Wait()
 				removed.Store(true)
+				start := time.Now()
 				notify(h)
 				var r Result
 				select {
@@ -152,12 +152,52 @@ func TestProjectGoneWithoutGoneNotification(t *testing.T) {
 				if s := stoppedOf(t, events[len(events)-1]); r.ExitCode != 1 || s.Reason != "project_gone" {
 					t.Fatalf("exit %d, reason %q", r.ExitCode, s.Reason)
 				}
-				if name == "unobserved entry" && slices.Contains(h.out.types(t), Heartbeat) {
-					t.Fatalf("stopped only at the heartbeat: %v", h.out.types(t))
+				// The heartbeat stops without a heartbeat event, so only the
+				// time shows which one stopped watch.
+				if waited := time.Since(start); name == "unobserved entry" && waited >= heartbeatDefault {
+					t.Fatalf("stopped after %v, only at the heartbeat", waited)
 				}
 			})
 		})
 	}
+}
+
+// A removal during a Sync makes the watcher forget the project directory,
+// and with it the queued Gone notification (Linux drops the IN_MOVE_SELF of
+// a removed watch), so the Sync itself must reveal it, before the heartbeat.
+func TestProjectGoneDuringSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness()
+		h.addFeature("f", "planned")
+		var removed atomic.Bool
+		h.config.Identity = func() (string, error) {
+			if removed.Load() {
+				return "", errors.New("no such directory")
+			}
+			return "dev:1", nil
+		}
+		done := make(chan Result, 1)
+		go func() { done <- Run(context.Background(), defaultOptions(), h.config) }()
+		synctest.Wait()
+		h.watcher.mu.Lock()
+		h.watcher.onSync = func([]string) { removed.Store(true) }
+		h.watcher.mu.Unlock()
+		start := time.Now()
+		h.notify("/p/specs/f")
+		var r Result
+		select {
+		case r = <-done:
+		case <-time.After(time.Minute):
+			t.Fatalf("still watching; events %v", h.out.types(t))
+		}
+		events := h.out.events(t)
+		if s := stoppedOf(t, events[len(events)-1]); r.ExitCode != 1 || s.Reason != "project_gone" {
+			t.Fatalf("exit %d, reason %q", r.ExitCode, s.Reason)
+		}
+		if waited := time.Since(start); waited >= heartbeatDefault {
+			t.Fatalf("stopped after %v, only at the heartbeat", waited)
+		}
+	})
 }
 
 func TestWatcherUnavailableAtStart(t *testing.T) {

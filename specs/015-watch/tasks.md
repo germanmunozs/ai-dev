@@ -344,6 +344,14 @@
   - Measured by the tests: SC-001 p95 latency 251 ms over 40 state changes, and 17,312 KB RSS with 1,100 features and a blocked client.
 
 - [ ] T045 Owner's manual check: quickstart.md steps 1–6, including SC-004 (under 0.5% CPU and under 30 MB with 100 features, measured with `ps`). Record the values, the date and the platform here.
+
+  **SC-004 measurement (2026-12-02):** taken by Claude Opus 5.5 (Claude Code) at the owner's request, with a script that creates a project with 100 features (each with `spec.md`, `plan.md`, `tasks.md` and `workflow-state.json`), starts `watch --format json > /dev/null`, leaves it idle for 60 s and then samples `ps -o %cpu,rss` 13 times, every 10 s. Because `ps`'s `%cpu` is a lifetime average on Linux and a decaying average on macOS, the script also divides the CPU time used during the 120 s sampling window by its wall time; the window includes heartbeats and the environment revalidation that runs every 60 s. Binary `v0.5.1-dev+9e29d4e` (Go 1.27.4), the code of `dev` with #66 and #67.
+  - macOS (Darwin 27.2.0, arm64): 0.017% of one CPU over the window (`ps` `%cpu` 0.0 in 11 of 13 samples, 1.1 and 0.9 in the other two); RSS at most 12.4 MB (12,656 KB).
+  - Linux (kernel 7.1.10, arm64, a `golang:1.27` container in a Podman VM): 0.017% of one CPU over the window (`ps` `%cpu` 0.0 in all 13 samples); RSS at most 12.3 MB (12,600 KB). The container has no coding agents or Spec Kit, so its environment revalidation does less work than on a development machine.
+  - Limits: under 0.5% CPU and under 30 MB RSS. Both platforms pass: 0.02 s of CPU time in each 120 s window, and under half the memory limit.
+
+  **Owner's check:** pending: quickstart.md steps 1–5, and the review of the values above, to be recorded here with the owner's name, the date and their words. Until then T045 stays open.
+
 - [X] T046 Independent review before the PR (constitution VIII), as in 012–014. Record here the implementing agent, the reviewing agent, the findings and their resolution, and update the governing artifacts for any deviation.
 
   **Record (2026-11-26):** implementing agent Claude Opus 5.5 (Claude Code); independent reviewer Claude Fable 5.1, a separate read-only subagent run on `dev...9a78d25` against spec.md, plan.md, research.md, data-model.md, contracts/watch.md, the amendments and the constitution. The reviewer ran `go vet` (darwin, linux, windows), `go test -race` of the watch, fswatch, gate and gatestore packages and the `TestWatch` tests (all passing), compiled the Linux adapter, and probed the built binary on throwaway projects. No Critical findings; one High and four Medium, each reproduced with the binary. The owner approved the fixes ("si corrige"). Findings and resolution:
