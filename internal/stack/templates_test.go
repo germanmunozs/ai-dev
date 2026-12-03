@@ -28,3 +28,33 @@ func TestHarnessNeverRelaxes(t *testing.T) {
 	}
 	templatecheck.CheckNeverRelaxes(t, texts)
 }
+
+// T054 (F2): the Python stacks get the .gitignore `uv init --vcs git`
+// writes (uv 0.12.19), Django also db.sqlite3; no other stack gets one.
+func TestPythonGitignore(t *testing.T) {
+	const uvGitignore = "# Python-generated files\n__pycache__/\n*.py[oc]\nbuild/\ndist/\nwheels/\n*.egg-info\n\n# Virtual environments\n.venv\n"
+	for _, ch := range Builtin().Combinations() {
+		r := request(ch)
+		r.Components = []string{"tests-lint-format"}
+		plan, refusal := BuildPlan(r)
+		if refusal != nil {
+			t.Fatalf("%+v: %+v", ch, *refusal)
+		}
+		want := ""
+		switch {
+		case ch.Framework == "django":
+			want = uvGitignore + "db.sqlite3\n"
+		case ch.Language == "python":
+			want = uvGitignore
+		}
+		got := ""
+		for _, f := range plan.Harness {
+			if f.Path == ".gitignore" {
+				got = f.Content
+			}
+		}
+		if got != want {
+			t.Errorf("%+v: .gitignore %q, want %q", ch, got, want)
+		}
+	}
+}

@@ -29,7 +29,7 @@ func TestSyntheticTree(t *testing.T) {
 		{goNone, []string{"agent-harness"}, []string{"go.mod"}},
 		{javaMaven, []string{"agent-harness"}, []string{"pom.xml"}},
 		{kotlinSpring, []string{"agent-harness"}, []string{"build.gradle.kts"}},
-		{pythonNone, []string{"agent-harness", "tests-lint-format"}, []string{"pyproject.toml", "ruff.toml", "tests/test_example.py"}},
+		{pythonNone, []string{"agent-harness", "tests-lint-format"}, []string{".gitignore", "pyproject.toml", "ruff.toml", "tests/test_example.py"}},
 		{tsVanilla, Components, []string{".github/workflows/ci.yml", ".prettierrc.json", ".specify/memory/constitution.md", "Makefile", "package.json", "src/example.test.ts"}},
 	}
 	for _, c := range cases {
