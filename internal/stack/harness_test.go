@@ -64,7 +64,7 @@ func testsLintFormatFiles(ch Choice) []string {
 	case ch.Language == "kotlin":
 		return []string{"gradle/ai-dev-quality.init.gradle"}
 	case ch.Language == "python":
-		return []string{"ruff.toml", "tests/test_example.py"}
+		return []string{".gitignore", "ruff.toml", "tests/test_example.py"}
 	case ch.Language == "typescript":
 		return []string{".prettierrc.json", "src/example.test.ts"}
 	}

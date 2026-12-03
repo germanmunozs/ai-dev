@@ -72,7 +72,14 @@ func (c Catalog) testsLintFormat(ch Choices) []HarnessFile {
 	case "kotlin":
 		return []HarnessFile{f("gradle/ai-dev-quality.init.gradle", "quality-kotlin.init.gradle")}
 	case "python":
-		return []HarnessFile{f("ruff.toml", "ruff.toml"), f("tests/test_example.py", "test_example.py")}
+		// The .gitignore of `uv init --vcs git`, which the generator, run
+		// with --vcs none, does not write (T055, F2); Django adds its
+		// database file.
+		gitignore := "python.gitignore"
+		if ch.Framework == "django" {
+			gitignore = "django.gitignore"
+		}
+		return []HarnessFile{f(".gitignore", gitignore), f("ruff.toml", "ruff.toml"), f("tests/test_example.py", "test_example.py")}
 	case "typescript":
 		return []HarnessFile{f(".prettierrc.json", "prettierrc.json"), f("src/example.test.ts", "example.test.ts")}
 	}

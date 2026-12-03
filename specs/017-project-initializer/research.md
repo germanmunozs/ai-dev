@@ -139,8 +139,10 @@ None of the catalog's generators documents telemetry, so no telemetry variable i
 | Java / Gradle | JUnit (generated) | Checkstyle (`aiDevLint`) | google-java-format via Spotless | `gradle/ai-dev-quality.init.gradle`, `config/checkstyle/checkstyle.xml` |
 | Java / Maven | JUnit (generated) | Checkstyle | fmt-maven-plugin | `config/checkstyle/checkstyle.xml` |
 | Kotlin / Gradle | JUnit (generated) | compiler warnings as errors (`aiDevLint`) | ktlint via Spotless | `gradle/ai-dev-quality.init.gradle` |
-| Python | pytest | ruff check | ruff format | `ruff.toml`, `tests/test_example.py` |
+| Python | pytest | ruff check | ruff format | `.gitignore`, `ruff.toml`, `tests/test_example.py` |
 | TypeScript, JavaScript | Vitest | oxlint (template's, or added) | Prettier | `.prettierrc.json`, `src/example.test.{ts,js}` |
+
+  Python's `.gitignore` (Phase 9, T055) belongs to component (a): the generator runs with `--vcs none` and writes none, and the harness gives the one `uv init --vcs git` writes (uv 0.12.19), plus `db.sqlite3` for Django. It holds no `.pytest_cache/` or `.ruff_cache/`, which pytest and ruff already ignore with a `.gitignore` of their own; the other stacks get none (create-vite writes its own, Go produces no artifacts, and the JVM stacks wait for T057).
 
   The tool versions (Vitest, Prettier, oxlint, pytest, ruff, Spotless, google-java-format, ktlint, fmt-maven-plugin, Checkstyle and the CI setup actions) are not fixed here. Each is verified from its official source when the tasks build the catalog, and recorded there with the date, like every catalog entry.
 

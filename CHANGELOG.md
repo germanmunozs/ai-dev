@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- `ai-dev new`: the Python and Django projects get a `.gitignore` with the `tests-lint-format` component, the one `uv init --vcs git` writes (Django also ignores `db.sqlite3`), since the generator runs without Git and wrote none, which left the `__pycache__` files untracked.
+
 ### Changed
 
 - `scripts/install-dev.sh` marks development builds as `v0.5.3-dev+<commit>` instead of `v0.5.2-dev+<commit>`.

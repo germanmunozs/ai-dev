@@ -112,7 +112,7 @@ func newTree(root string) []string {
 	return paths
 }
 
-// SC-003, SC-006, SC-007: one stack per language with all four harness
+// SC-003, SC-006, SC-007: one stack per language, and Django, with all four harness
 // components, planned and applied by the built binary. The fakes receive
 // exactly the plan's argument vectors; the project holds every harness
 // file; no staging, repository or agent configuration is left.
@@ -123,6 +123,8 @@ func TestNewEndToEnd(t *testing.T) {
 		{"--lang", "kotlin", "--version", "25", "--build", "gradle"},
 		{"--lang", "go", "--version", "1.27", "--build", "go"},
 		{"--lang", "python", "--version", "3.15", "--build", "uv"},
+		// T054: Django too, for its .gitignore with no harness_collision.
+		{"--lang", "python", "--version", "3.15", "--framework", "django", "--framework-version", "6.1.3", "--build", "uv"},
 		{"--lang", "typescript", "--version", "24", "--build", "npm"},
 		{"--lang", "javascript", "--version", "24", "--framework", "react", "--framework-version", "9.4.0", "--build", "npm"},
 	}

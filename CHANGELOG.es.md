@@ -10,6 +10,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+### Added
+
+- `ai-dev new`: los proyectos Python y Django reciben un `.gitignore` con el componente `tests-lint-format`, el que escribe `uv init --vcs git` (Django ignora además `db.sqlite3`), porque el generador se ejecuta sin Git y no escribía ninguno, lo que dejaba sin ignorar los ficheros de `__pycache__`.
+
 ### Changed
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.3-dev+<commit>` en lugar de `v0.5.2-dev+<commit>`.
