@@ -47,7 +47,8 @@ Terminal B, one at a time:
 
 With A running:
 
-- Create `plan.md` in a feature in `specified`. A shows one `artifacts_changed`, then a `next_step_changed`.
+- Create `tasks.md` in a feature in `tasked` that has no `tasks.md` yet (its next step is `artifacts_inconsistent`). A shows one `artifacts_changed`, then a `next_step_changed` to `implement`.
+- Create `plan.md` in a feature in `specified`. A shows one `artifacts_changed` and no `next_step_changed`: the next step is `plan` with or without `plan.md`.
 - Save a file five times quickly. A shows one `artifacts_changed`.
 - `mkdir specs/099-new` shows `feature_added`; `rmdir specs/099-new` shows `feature_removed`.
 
@@ -55,7 +56,7 @@ With A running:
 
 With A started as `watch --environment-interval 5s`:
 
-- `ai-dev setup apply …` shows `agents_config_changed`.
+- `ai-dev setup apply --agent claude-code --role specification=claude-code --role planning=claude-code --role implementation=claude-code --role review=claude-code --role remediation=claude-code` shows `agents_config_changed`.
 - Writing `{` into `.ai-dev/agents.json` shows `agents_config_changed` with outcome `configuration_invalid`.
 - Removing a fake agent from `PATH` cannot be done inside a running process, so the automated tests cover that case with a fake executor.
 
