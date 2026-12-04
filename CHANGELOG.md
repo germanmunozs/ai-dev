@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - `ai-dev new`: the Python and Django projects get a `.gitignore` with the `tests-lint-format` component, the one `uv init --vcs git` writes (Django also ignores `db.sqlite3`), since the generator runs without Git and wrote none, which left the `__pycache__` files untracked.
+- `ai-dev new`: Java projects with Maven and no framework get a `.gitignore` of `target/` with the `tests-lint-format` component, since the Maven quickstart archetype writes none; `gradle init` and `spring init` write their own.
 
 ### Changed
 

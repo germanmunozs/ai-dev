@@ -68,6 +68,11 @@ func (c Catalog) testsLintFormat(ch Choices) []HarnessFile {
 		if ch.Build == "gradle" {
 			files = append(files, f("gradle/ai-dev-quality.init.gradle", "quality-java.init.gradle"))
 		}
+		// The Maven quickstart archetype writes no .gitignore, unlike
+		// `gradle init` and `spring init` (T057).
+		if ch.Build == "maven" && ch.Framework == "none" {
+			files = append([]HarnessFile{f(".gitignore", "maven.gitignore")}, files...)
+		}
 		return files
 	case "kotlin":
 		return []HarnessFile{f("gradle/ai-dev-quality.init.gradle", "quality-kotlin.init.gradle")}

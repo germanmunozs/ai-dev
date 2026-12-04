@@ -13,6 +13,7 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 ### Added
 
 - `ai-dev new`: los proyectos Python y Django reciben un `.gitignore` con el componente `tests-lint-format`, el que escribe `uv init --vcs git` (Django ignora además `db.sqlite3`), porque el generador se ejecuta sin Git y no escribía ninguno, lo que dejaba sin ignorar los ficheros de `__pycache__`.
+- `ai-dev new`: los proyectos Java con Maven y sin framework reciben un `.gitignore` de `target/` con el componente `tests-lint-format`, porque el arquetipo quickstart de Maven no escribe ninguno; `gradle init` y `spring init` escriben el suyo.
 
 ### Changed
 
