@@ -31,9 +31,13 @@ func TestHarnessNeverRelaxes(t *testing.T) {
 }
 
 // T054 (F2): the Python stacks get the .gitignore `uv init --vcs git`
-// writes (uv 0.12.19), Django also db.sqlite3; no other stack gets one.
-func TestPythonGitignore(t *testing.T) {
+// writes (uv 0.12.19), Django also db.sqlite3. T057: Java with Maven and no
+// framework gets Maven's build output, since the quickstart archetype writes
+// no .gitignore; `gradle init` and `spring init` write their own, so no
+// other stack gets one.
+func TestHarnessGitignore(t *testing.T) {
 	const uvGitignore = "# Python-generated files\n__pycache__/\n*.py[oc]\nbuild/\ndist/\nwheels/\n*.egg-info\n\n# Virtual environments\n.venv\n"
+	const mavenGitignore = "# Maven build output\ntarget/\n"
 	for _, ch := range Builtin().Combinations() {
 		r := request(ch)
 		r.Components = []string{"tests-lint-format"}
@@ -47,6 +51,8 @@ func TestPythonGitignore(t *testing.T) {
 			want = uvGitignore + "db.sqlite3\n"
 		case ch.Language == "python":
 			want = uvGitignore
+		case ch.Language == "java" && ch.Build == "maven" && ch.Framework == "none":
+			want = mavenGitignore
 		}
 		got := ""
 		for _, f := range plan.Harness {

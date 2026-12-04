@@ -120,6 +120,8 @@ func TestNewEndToEnd(t *testing.T) {
 	e := newEnvironment(t)
 	stacks := [][]string{
 		{"--lang", "java", "--version", "25", "--build", "gradle"},
+		// T057: Maven too, for its .gitignore with no harness_collision.
+		{"--lang", "java", "--version", "25", "--build", "maven"},
 		{"--lang", "kotlin", "--version", "25", "--build", "gradle"},
 		{"--lang", "go", "--version", "1.27", "--build", "go"},
 		{"--lang", "python", "--version", "3.15", "--build", "uv"},

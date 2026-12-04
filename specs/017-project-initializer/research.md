@@ -137,12 +137,14 @@ None of the catalog's generators documents telemetry, so no telemetry variable i
 |---|---|---|---|---|
 | Go | `go test ./...` | `go vet ./...` | `gofmt` | `internal/example/example.go`, `example_test.go` |
 | Java / Gradle | JUnit (generated) | Checkstyle (`aiDevLint`) | google-java-format via Spotless | `gradle/ai-dev-quality.init.gradle`, `config/checkstyle/checkstyle.xml` |
-| Java / Maven | JUnit (generated) | Checkstyle | fmt-maven-plugin | `config/checkstyle/checkstyle.xml` |
+| Java / Maven | JUnit (generated) | Checkstyle | fmt-maven-plugin | `.gitignore` (no framework), `config/checkstyle/checkstyle.xml` |
 | Kotlin / Gradle | JUnit (generated) | compiler warnings as errors (`aiDevLint`) | ktlint via Spotless | `gradle/ai-dev-quality.init.gradle` |
 | Python | pytest | ruff check | ruff format | `.gitignore`, `ruff.toml`, `tests/test_example.py` |
 | TypeScript, JavaScript | Vitest | oxlint (template's, or added) | Prettier | `.prettierrc.json`, `src/example.test.{ts,js}` |
 
-  Python's `.gitignore` (Phase 9, T055) belongs to component (a): the generator runs with `--vcs none` and writes none, and the harness gives the one `uv init --vcs git` writes (uv 0.12.19), plus `db.sqlite3` for Django. It holds no `.pytest_cache/` or `.ruff_cache/`, which pytest and ruff already ignore with a `.gitignore` of their own; the other stacks get none (create-vite writes its own, Go produces no artifacts, and the JVM stacks wait for T057).
+  Python's `.gitignore` (Phase 9, T055) belongs to component (a): the generator runs with `--vcs none` and writes none, and the harness gives the one `uv init --vcs git` writes (uv 0.12.19), plus `db.sqlite3` for Django. It holds no `.pytest_cache/` or `.ruff_cache/`, which pytest and ruff already ignore with a `.gitignore` of their own; the other stacks get none (create-vite writes its own, Go produces no artifacts), except Java with Maven and no framework.
+
+  Java with Maven and no framework gets a `.gitignore` of `target/`, Maven's build output (Phase 9, T057), also in component (a): the quickstart archetype writes none (Maven 3.10.2, 2026-12-04), so `target/` was left untracked after `make build`. `gradle init` writes its own (`.gradle`, `build`, `.kotlin`), and so does `spring init` (Spring Boot CLI 4.2.0) with Gradle and with Maven, so those stacks get none: the harness's would be a `harness_collision`.
 
   The tool versions (Vitest, Prettier, oxlint, pytest, ruff, Spotless, google-java-format, ktlint, fmt-maven-plugin, Checkstyle and the CI setup actions) are not fixed here. Each is verified from its official source when the tasks build the catalog, and recorded there with the date, like every catalog entry.
 
