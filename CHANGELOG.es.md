@@ -20,6 +20,7 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ### Fixed
 
+- `ai-dev new`: `make lint` y `make format` fallaban con `Task 'aiDevLint' not found` en los proyectos Java y Kotlin creados con Gradle y sin framework, porque `gradle init` pone el código en el subproyecto `app` y el init script del harness configuraba solo el proyecto raíz. Ahora configura cada proyecto que aplica el plugin de Java o de Kotlin, y busca la configuración de Checkstyle desde la raíz.
 - `ai-dev new`: cuando la versión de Python elegida no está instalada y el plan ejecuta `uv add` (Python con `tests-lint-format`, y Django), el aviso `language_version_missing` dice ahora que `new apply` la necesita y nombra `uv python install <versión>`; antes decía que solo la necesitarían los comandos del propio proyecto, y la creación fallaba después con `generator_failed`.
 
 ## [0.5.2] - 2026-12-02

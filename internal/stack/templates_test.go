@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/testutil/templatecheck"
@@ -55,6 +56,37 @@ func TestPythonGitignore(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%+v: .gitignore %q, want %q", ch, got, want)
+		}
+	}
+}
+
+// T058 (F3): gradle init makes a multi-project build with the code in
+// :app, so the init script must configure every project that applies the
+// plugin, not only the root, and find Checkstyle's configuration from the
+// root directory.
+func TestGradleInitScriptConfiguresEveryProject(t *testing.T) {
+	for _, ch := range Builtin().Combinations() {
+		if ch.Build != "gradle" {
+			continue
+		}
+		r := request(ch)
+		r.Components = []string{"tests-lint-format"}
+		plan, refusal := BuildPlan(r)
+		if refusal != nil {
+			t.Fatalf("%+v: %+v", ch, *refusal)
+		}
+		script := ""
+		for _, f := range plan.Harness {
+			if f.Path == "gradle/ai-dev-quality.init.gradle" {
+				script = f.Content
+			}
+		}
+		if !strings.Contains(script, "\nallprojects {\n") || strings.Contains(script, "rootProject {") {
+			t.Errorf("%+v: the init script does not configure every project:\n%s", ch, script)
+		}
+		if ch.Language == "java" && (!strings.Contains(script, "rootProject.file('config/checkstyle/checkstyle.xml')") ||
+			strings.Contains(script, "= file('config/")) {
+			t.Errorf("%+v: Checkstyle's configuration is not found from the root:\n%s", ch, script)
 		}
 	}
 }
