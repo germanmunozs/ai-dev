@@ -200,7 +200,7 @@ func TestHelpListsKeysAndReturns(t *testing.T) {
 	m, _ = press(t, m, "j", "?")
 	view := screen(m)
 	for _, want := range []string{"Tab", "Shift-Tab", "next or previous panel", "0-6", "focus the panel of that number",
-		"[ / ]", "sub-tab", "j/k", "Enter", "/", "Ctrl-P", "?", "r", "Esc", "q", "Ctrl-C"} {
+		"[ / ]", "sub-tab", "a click never confirms", "Shift-drag", "j/k", "Enter", "/", "Ctrl-P", "?", "r", "Esc", "q", "Ctrl-C"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("help lacks %q:\n%s", want, view)
 		}
