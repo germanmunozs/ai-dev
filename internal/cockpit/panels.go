@@ -60,9 +60,7 @@ func (m Model) panelContent(p panelID, w, h int) panelContent {
 		c.offset = m.mainScroll
 		return c
 	case logPanel:
-		c := plain([]string{"No command has run in this session."})
-		c.offset = m.logScroll
-		return c
+		return m.logContent(h)
 	case statusPanel:
 		return plain(m.statusLines(w))
 	case featuresPanel:
