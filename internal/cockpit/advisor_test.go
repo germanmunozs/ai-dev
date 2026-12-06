@@ -8,13 +8,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// toAdvisor moves from the Dashboard to the Advisor area.
+// toAdvisor focuses the Advisor panel.
 func toAdvisor(t *testing.T, m Model) Model {
 	t.Helper()
-	for m.AreaName() != "Advisor" {
-		m, _ = press(t, m, "tab")
-	}
-	return m
+	return goTo(t, m, "Advisor")
 }
 
 // shownCommand is the review's command as shown, with its wrapping undone.
@@ -27,11 +24,13 @@ func shownCommand(m Model) string {
 	return strings.ReplaceAll(view[start+len("Command:\n"):end], "\n  ", "")
 }
 
-// A1, R-13: the Advisor area follows Repository and precedes Help, and the
-// Dashboard counts the missing recommendations by priority.
+// A1, R-13: the Advisor area follows Repository (and is the last panel of
+// the left column, F018-FR-001), and the Dashboard counts the missing
+// recommendations by priority.
 func TestAdvisorPlacementAndSummary(t *testing.T) {
 	m, _ := newLoaded(t, defaultSource())
-	if i := slices.Index(areaOrder, "Advisor"); areaOrder[i-1] != "Repository" || areaOrder[i+1] != "Help" {
+	m = goTo(t, m, "Dashboard")
+	if i := slices.Index(areaOrder, "Advisor"); areaOrder[i-1] != "Repository" || i != len(areaOrder)-1 {
 		t.Fatalf("order %v", areaOrder)
 	}
 	if view := screen(m); !strings.Contains(view, "Advisor") || !strings.Contains(view, "1 missing: 1 high") {
@@ -39,12 +38,12 @@ func TestAdvisorPlacementAndSummary(t *testing.T) {
 	}
 	source := defaultSource()
 	source.advisor = AdvisorView{Lines: lines("No recommendations.")}
-	if m, _ := newLoaded(t, source); !strings.Contains(screen(m), "no missing recommendations") {
+	if m, _ := newLoaded(t, source); !strings.Contains(screen(goTo(t, m, "Dashboard")), "no missing recommendations") {
 		t.Fatalf("empty:\n%s", screen(m))
 	}
 	source = defaultSource()
 	source.advisor = AdvisorView{High: 2, Medium: 1, Low: 3}
-	if m, _ := newLoaded(t, source); !strings.Contains(screen(m), "6 missing: 2 high, 1 medium, 3 low") {
+	if m, _ := newLoaded(t, source); !strings.Contains(screen(goTo(t, m, "Dashboard")), "6 missing: 2 high, 1 medium, 3 low") {
 		t.Fatalf("counts:\n%s", screen(m))
 	}
 }

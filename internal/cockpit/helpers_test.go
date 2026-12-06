@@ -202,6 +202,30 @@ func typeText(t testing.TB, m Model, text string) Model {
 	return m
 }
 
+// areaPanels is the panel, and sub-tab, that presents each area (R-02).
+var areaPanels = map[string]struct {
+	panel  panelID
+	subTab int
+}{
+	"Dashboard": {statusPanel, 0}, "Features": {featuresPanel, 0}, "Environment": {envAgentsPanel, 0},
+	"Agents": {envAgentsPanel, 1}, "Repository": {repositoryPanel, 0}, "Advisor": {advisorPanel, 0},
+}
+
+// goTo focuses the panel of an area, as its number key or a click does.
+func goTo(t testing.TB, m Model, area string) Model {
+	t.Helper()
+	p, ok := areaPanels[area]
+	if !ok {
+		t.Fatalf("no area %q", area)
+	}
+	m.subTab = p.subTab
+	m.setFocus(p.panel)
+	if m.AreaName() != area {
+		t.Fatalf("goTo %s reached %s", area, m.AreaName())
+	}
+	return m
+}
+
 func screen(m Model) string { return ansi.Strip(m.View().Content) }
 
 func quits(cmd tea.Cmd) bool {
