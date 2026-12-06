@@ -41,7 +41,7 @@ An agent finishing successfully, an artifact existing or a transition being vali
 | 015 Project Event Watch | `ai-dev watch` | Implemented |
 | 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implemented |
 | 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implemented; the real-toolchain verification (SC-002) is pending |
-| 018 TUI Multipanel Layout | `ai-dev tui` (numbered panels, panel keys, mouse, command log) | Implemented; the owner's manual check is pending |
+| 018 TUI Multipanel Layout | `ai-dev tui` (numbered panels, panel keys, mouse, command log) | Implemented |
 
 Each feature has its specification, plan, contracts, data model and tasks in [`specs/`](specs/).
 

@@ -105,7 +105,7 @@
 - [X] T036 Update `internal/cockpit/bench_test.go` to render and handle a key and a click with 50 features at 160×50 in the full layout; run `go test -run '^$' -bench . ./internal/cockpit` and record ns/op here; pass if under 50 ms per key and per click (SC-002).
 - [X] T037 Run every gate of plan.md "Quality Gates" (`gofmt -l .`, `go vet ./...`, `go test -race ./...`, `staticcheck ./...` for linux and darwin, `govulncheck ./...`, `git diff main -- go.mod go.sum` empty, `go build ./cmd/ai-dev` for darwin, linux and windows) and record each result here (SC-008).
 - [X] T038 Independent review of the branch by a different agent or `/code-review`, recording implementing agent, reviewing agent, findings and resolution here and in the PR (constitution VIII).
-- [ ] T039 Owner's manual check: the nine steps of `quickstart.md` in a real terminal emulator on macOS, recorded here with the date and the owner's words (constitution IX). Pending until the owner performs it.
+- [X] T039 Owner's manual check: the nine steps of `quickstart.md` in a real terminal emulator on macOS, recorded here with the date and the owner's words (constitution IX). Pending until the owner performs it.
 
 ## Dependencies
 
@@ -215,3 +215,8 @@
 | F9 | The marked line was found by a `"> "` text prefix | `actionsBody`, `paletteBody` and `formBody` return their marked line's index; the main panel keeps each drawn line's body origin, and clicks on actions and buttons use those indices |
 
 - Gates after the fixes: gofmt, vet, staticcheck darwin/linux, govulncheck, builds darwin/linux/windows, `go.mod`/`go.sum` unchanged, `go test -race ./...` all ok. Benchmarks: 0.28 ms per key, 0.41 ms per click.
+
+### T039 owner's manual check (2026-12-06)
+
+- German Munoz, repository owner, reported on 2026-12-06 that he ran the manual check of `quickstart.md` (steps 1–9) in a real terminal, on the stack up to `feature/018-review-fixes` (#105): "hice la comprobación manual, todo funciona bien". This is a declared, unauthenticated assertion; the terminal emulator and its version were not stated.
+- With T039, every task of Feature 018 is done.
