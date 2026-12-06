@@ -104,7 +104,7 @@
 
 - [X] T036 Update `internal/cockpit/bench_test.go` to render and handle a key and a click with 50 features at 160×50 in the full layout; run `go test -run '^$' -bench . ./internal/cockpit` and record ns/op here; pass if under 50 ms per key and per click (SC-002).
 - [X] T037 Run every gate of plan.md "Quality Gates" (`gofmt -l .`, `go vet ./...`, `go test -race ./...`, `staticcheck ./...` for linux and darwin, `govulncheck ./...`, `git diff main -- go.mod go.sum` empty, `go build ./cmd/ai-dev` for darwin, linux and windows) and record each result here (SC-008).
-- [ ] T038 Independent review of the branch by a different agent or `/code-review`, recording implementing agent, reviewing agent, findings and resolution here and in the PR (constitution VIII).
+- [X] T038 Independent review of the branch by a different agent or `/code-review`, recording implementing agent, reviewing agent, findings and resolution here and in the PR (constitution VIII).
 - [ ] T039 Owner's manual check: the nine steps of `quickstart.md` in a real terminal emulator on macOS, recorded here with the date and the owner's words (constitution IX). Pending until the owner performs it.
 
 ## Dependencies
@@ -196,3 +196,22 @@
 - **T036:** `TestNavigationIsFast` now times 14 keys (including `3`, `]`, `0`, `2`) and clicks on five panels with 50 features in the full layout at 160×50: **0.35 ms per key, 0.36 ms per click** (limit 50 ms). Benchmarks: `BenchmarkNavigation-10  3081  346081 ns/op`, `BenchmarkClick-10  2067  510071 ns/op` (baseline T001: 293818 ns/op, 012 layout).
 - **T037:** on the final stack: `gofmt -l .` no output; `go vet ./...` exit 0; `staticcheck` v0.8.2 darwin and linux exit 0; `govulncheck` v1.10.0 no vulnerabilities; `go.mod`/`go.sum` identical to `main`, `go mod verify` all modules verified; `go build ./cmd/ai-dev` darwin, linux, windows exit 0; `go test -race ./...` 36 packages ok, none failing (SC-008).
 - **T038** (independent review) and **T039** (owner's manual check, quickstart steps 1–9) are pending the owner.
+
+### T038 independent review (2026-12-06)
+
+- **Implementing agent:** Claude Code (Claude Opus 5.5). **Reviewing agent:** `/code-review` in Claude Code, on `feature/018-phase9-gates` (Phases 2–9), the same model. **Why not a different agent (constitution VIII):** the owner chose `/code-review` on 2026-12-06 ("si, haz la revisión con /code-review"), after Codex had been recommended. This is a declared, unauthenticated assertion.
+- **Findings and resolution** (all nine applied at the owner's request, "si, aplica las 9 correcciones y abre el PR"; each of F1–F7 was reproduced before its fix by a regression test in `internal/cockpit/review_fixes_test.go` that failed, then passed):
+
+| # | Finding | Resolution |
+|---|---|---|
+| F1 | In ASCII mode `…` became `...` after padding: rows 2 cells wider than the window | glyphs replaced before measuring, cutting and padding; cut lines end with `...`; `TestASCIIModeInEveryMode` checks every row's width in eight modes at two sizes |
+| F2 | With Confirm focused the review's buttons lost the scroll anchor and could scroll away | the review marks its buttons line by index whichever button is focused; `TestMarkedLineStaysVisible` |
+| F3 | The wheel moved a list's selection under a review, a form, the palette or the help | under those modes the wheel scrolls only [0] and [6]; `TestWheelKeepsTheSelectionUnderAPendingAction` |
+| F4 | `↑`/`↓` (and the sanitizer's `�`) reached the screen in ASCII mode | replaced by `^`, `v`, `?` |
+| F5 | The wheel over another list reset [0]'s scroll | `scrollPanel` no longer calls `setFocus`; `TestWheelKeepsTheDetailScroll` |
+| F6 | An active filter line scrolled away, off by one | panels have fixed leading lines (the filter, the Features header); `TestFilterLineStaysVisible` |
+| F7 | A stale `mainScroll` left [0] blank | the offset is clamped when drawn; `TestStaleDetailScroll` |
+| F8 | The exit classification was duplicated (status line and log) | one `classify(err)` gives both; `TestStatusAndLogAgree` |
+| F9 | The marked line was found by a `"> "` text prefix | `actionsBody`, `paletteBody` and `formBody` return their marked line's index; the main panel keeps each drawn line's body origin, and clicks on actions and buttons use those indices |
+
+- Gates after the fixes: gofmt, vet, staticcheck darwin/linux, govulncheck, builds darwin/linux/windows, `go.mod`/`go.sum` unchanged, `go test -race ./...` all ok. Benchmarks: 0.28 ms per key, 0.41 ms per click.

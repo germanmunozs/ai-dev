@@ -69,7 +69,7 @@ func TestLogKeepsTheNewestAndScrollsToIt(t *testing.T) {
 	m, _ := newLoaded(t, defaultSource())
 	for i := range 205 {
 		m.running = Sanitize(fmt.Sprintf("ai-dev command %03d", i))
-		m.appendLog(nil)
+		m.appendLog("exit 0")
 	}
 	if len(m.log) != 200 || m.logDropped != 5 || m.log[0].Command.String() != "ai-dev command 005" {
 		t.Fatalf("%d entries, %d dropped, first %q", len(m.log), m.logDropped, m.log[0].Command)

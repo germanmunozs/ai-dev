@@ -20,7 +20,11 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	p, r, ok := plan.at(ev.X, ev.Y)
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
-		if ok {
+		// Under a review, a form, the palette or the help, the wheel only
+		// scrolls [0] and [6]: no list's selection changes beneath a
+		// pending action (review F3).
+		pending := m.mode != browseMode && m.mode != detailMode && m.mode != filterMode
+		if ok && !(pending && p != mainPanel && p != logPanel) {
 			switch ev.Button {
 			case tea.MouseWheelDown:
 				m.scrollPanel(p, 1)
@@ -85,11 +89,7 @@ func (m Model) line(p panelID, r rect, y int) (panelContent, int) {
 	if y <= r.y || y >= r.y+r.h-1 {
 		return c, -1
 	}
-	i := c.start(r.h-2) + y - r.y - 1
-	if i >= len(c.lines) {
-		return c, -1
-	}
-	return c, i
+	return c, c.at(y-r.y-1, r.h-2)
 }
 
 func (m *Model) clickRow(p panelID, r rect, y int) {
@@ -127,21 +127,18 @@ func (m *Model) clickSubTab(r rect, x int) {
 // clickAction moves the detail's action cursor to the action drawn at y.
 func (m *Model) clickAction(r rect, y int) {
 	c, i := m.line(mainPanel, r, y)
-	if i < 0 {
+	if i < 0 || c.actions < 0 {
 		return
 	}
-	text := strings.TrimPrefix(strings.TrimPrefix(ansi.Strip(c.lines[i]), "> "), "  ")
-	for n, action := range m.areaActions() {
-		if strings.HasPrefix(text, action.Title+" (") {
-			m.actionCursor = n
-		}
+	if n := c.origin[i] - c.actions; n >= 0 && n < len(m.areaActions()) {
+		m.actionCursor = n
 	}
 }
 
 // clickReview focuses the review button under x, y; it never presses it.
 func (m *Model) clickReview(r rect, x, y int) {
 	c, i := m.line(mainPanel, r, y)
-	if i < 0 {
+	if i < 0 || c.origin[i] != c.buttons {
 		return
 	}
 	text := ansi.Strip(c.lines[i])
@@ -171,9 +168,32 @@ func (m *Model) scrollPanel(p panelID, delta int) {
 		m.focus = focus
 	case statusPanel:
 	default:
-		area, focus := m.area, m.focus
-		m.setFocus(p)
+		// move works on m.area; the detail panel keeps its scroll unless
+		// its own selection moved (review F5).
+		area, scroll := m.area, m.mainScroll
+		m.area = panelArea(p, m.subTab)
 		m.move(delta)
-		m.area, m.focus = area, focus
+		if m.area != area {
+			m.mainScroll = scroll
+		}
+		m.area = area
 	}
+}
+
+// panelArea is the area panels 1–5 present.
+func panelArea(p panelID, subTab int) areaID {
+	switch p {
+	case statusPanel:
+		return dashboardArea
+	case envAgentsPanel:
+		if subTab == 1 {
+			return agentsArea
+		}
+		return environmentArea
+	case repositoryPanel:
+		return repositoryArea
+	case advisorPanel:
+		return advisorArea
+	}
+	return featuresArea
 }
