@@ -94,11 +94,11 @@
 
 ## Phase 8: Documentation
 
-- [ ] T031 [P] Update `docs/features/012-terminal-cockpit.md` and `docs/features/012-terminal-cockpit.es.md`: the layout, panels, keys, mouse and command log of `contracts/cockpit-layout.md`, linking to this feature; and add `docs/features/018-tui-multipanel-layout.md` and `.es.md` if the other features under `docs/features/` each have their own page (follow the existing pattern).
-- [ ] T032 [P] Update the cockpit sections of `README.md`, `README.es.md`, `docs/commands.md` and `docs/commands.es.md` (keys `0`–`6`, `[`/`]`, mouse, command log, the 100×30 and 80×24 sizes).
-- [ ] T033 [P] Add to `[Unreleased]` → `Changed` in `CHANGELOG.md` and `CHANGELOG.es.md`: "`ai-dev tui` shows numbered panels (Status, Features, Environment - Agents, Repository, Advisor, a detail panel and a command log) instead of tabs; `0`–`6` jump to a panel, `[`/`]` change sub-tab, and the mouse focuses, selects and scrolls but never confirms. Below 100×30 one panel is shown at a time." (and its Spanish translation).
-- [ ] T034 [P] Add a pointer in `specs/012-terminal-cockpit/contracts/cockpit.md`, under its title: "Layout, keys and mouse are amended by Feature 018: see `specs/018-tui-multipanel-layout/contracts/cockpit-layout.md`."
-- [ ] T035 [P] Update `docs/known-limitations.md` and `.es.md` if they describe the cockpit's layout or the absence of mouse support; add that mouse capture needs a modifier key for text selection in most terminals.
+- [X] T031 [P] Update `docs/features/012-terminal-cockpit.md` and `docs/features/012-terminal-cockpit.es.md`: the layout, panels, keys, mouse and command log of `contracts/cockpit-layout.md`, linking to this feature; and add `docs/features/018-tui-multipanel-layout.md` and `.es.md` if the other features under `docs/features/` each have their own page (follow the existing pattern).
+- [X] T032 [P] Update the cockpit sections of `README.md`, `README.es.md`, `docs/commands.md` and `docs/commands.es.md` (keys `0`–`6`, `[`/`]`, mouse, command log, the 100×30 and 80×24 sizes).
+- [X] T033 [P] Add to `[Unreleased]` → `Changed` in `CHANGELOG.md` and `CHANGELOG.es.md`: "`ai-dev tui` shows numbered panels (Status, Features, Environment - Agents, Repository, Advisor, a detail panel and a command log) instead of tabs; `0`–`6` jump to a panel, `[`/`]` change sub-tab, and the mouse focuses, selects and scrolls but never confirms. Below 100×30 one panel is shown at a time." (and its Spanish translation).
+- [X] T034 [P] Add a pointer in `specs/012-terminal-cockpit/contracts/cockpit.md`, under its title: "Layout, keys and mouse are amended by Feature 018: see `specs/018-tui-multipanel-layout/contracts/cockpit-layout.md`."
+- [X] T035 [P] Update `docs/known-limitations.md` and `.es.md` if they describe the cockpit's layout or the absence of mouse support; add that mouse capture needs a modifier key for text selection in most terminals.
 
 ## Phase 9: Polish and gates
 
@@ -181,3 +181,12 @@
 - The contract's single-layout example now shows the line as drawn (each number three cells, two leading spaces) and says what it names.
 - Gates: gofmt, vet, staticcheck darwin/linux, govulncheck, builds darwin/linux/windows, `go.mod`/`go.sum` unchanged, `go test -race ./...` all ok.
 - **Merge point:** with this phase, 80×24 terminals work again; the stack #96–#102 can be merged into `dev` (implementation strategy, step 2).
+
+### Phase 8 (2026-12-06)
+
+- T031: `docs/features/012-terminal-cockpit.md` and `.es.md` describe the panels, keys, mouse and focus marker; new `docs/features/018-tui-multipanel-layout.md` and `.es.md`, since every implemented feature with a user-facing command has its page.
+- T032: `README.md` and `README.es.md` gain the 018 row ("the owner's manual check is pending") and the page link. `docs/commands.md` already describes `ai-dev tui` generically and needed no change.
+- T033: `[Unreleased]` → `Changed` in both changelogs.
+- T034: pointer to this feature's contract in `specs/012-terminal-cockpit/contracts/cockpit.md`.
+- T035: known limitations (both languages): the command log lasts one session; with the mouse reported, most terminals select text with `Shift`.
+- `go test ./...` all ok after the changes.

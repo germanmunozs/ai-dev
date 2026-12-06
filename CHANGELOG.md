@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- `ai-dev tui` shows numbered panels (Status, Features, Environment - Agents, Repository, Advisor, a detail panel and a command log) instead of tabs; `0`–`6` jump to a panel, `[`/`]` change sub-tab, and the mouse focuses, selects and scrolls but never confirms. Below 100×30 one panel is shown at a time (018).
 - `scripts/install-dev.sh` marks development builds as `v0.5.3-dev+<commit>` instead of `v0.5.2-dev+<commit>`.
 
 ### Fixed

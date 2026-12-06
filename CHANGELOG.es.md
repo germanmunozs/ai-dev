@@ -17,6 +17,7 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ### Changed
 
+- `ai-dev tui` muestra paneles numerados (Status, Features, Environment - Agents, Repository, Advisor, un panel de detalle y un command log) en lugar de pestañas; `0`–`6` saltan a un panel, `[`/`]` cambian de sub-pestaña, y el ratón enfoca, selecciona y desplaza pero nunca confirma. Por debajo de 100×30 se muestra un panel a la vez (018).
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.3-dev+<commit>` en lugar de `v0.5.2-dev+<commit>`.
 
 ### Fixed

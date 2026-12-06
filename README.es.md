@@ -41,6 +41,7 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
 | 015 Project Event Watch | `ai-dev watch` | Implementada |
 | 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implementada |
 | 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implementada; falta la verificación con toolchains reales (SC-002) |
+| 018 TUI Multipanel Layout | `ai-dev tui` (paneles numerados, teclas de panel, ratón, command log) | Implementada; falta la comprobación manual del owner |
 
 Cada feature tiene su especificación, plan, contratos, modelo de datos y tareas en [`specs/`](specs/).
 
@@ -114,6 +115,7 @@ Para empezar un proyecto nuevo, `ai-dev new` lo crea a partir de un stack elegid
   - [015 · Project Event Watch](docs/features/015-project-event-watch.es.md)
   - [016 · Agent Extension Advisor](docs/features/016-agent-extension-advisor.es.md)
   - [017 · Project Initializer](docs/features/017-project-initializer.es.md)
+  - [018 · TUI Multipanel Layout](docs/features/018-tui-multipanel-layout.es.md)
 - [Modelo de seguridad](docs/security-model.es.md) y [limitaciones conocidas](docs/known-limitations.es.md).
 - [Desarrollo y calidad](docs/development.es.md): comprobaciones, dependencias de terceros, versiones de desarrollo y el proceso de ingeniería.
 - [Cómo contribuir](CONTRIBUTING.es.md), [política de seguridad](SECURITY.es.md) y [changelog](CHANGELOG.es.md).
