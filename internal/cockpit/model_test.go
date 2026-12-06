@@ -1,6 +1,7 @@
 package cockpit
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -198,7 +199,8 @@ func TestHelpListsKeysAndReturns(t *testing.T) {
 	m, _ := newLoaded(t, defaultSource())
 	m, _ = press(t, m, "j", "?")
 	view := screen(m)
-	for _, want := range []string{"Tab", "Shift-Tab", "j/k", "Enter", "/", "Ctrl-P", "?", "r", "Esc", "q", "Ctrl-C"} {
+	for _, want := range []string{"Tab", "Shift-Tab", "next or previous panel", "0-6", "focus the panel of that number",
+		"[ / ]", "sub-tab", "j/k", "Enter", "/", "Ctrl-P", "?", "r", "Esc", "q", "Ctrl-C"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("help lacks %q:\n%s", want, view)
 		}
@@ -338,5 +340,135 @@ func TestReviewShowsTheWholeCommand(t *testing.T) {
 		if w := len([]rune(line)); w > 80 {
 			t.Fatalf("line of width %d: %q", w, line)
 		}
+	}
+}
+
+// TestNumberKeysFocusPanels proves F018-FR-013 and User Story 2 scenario 1:
+// 0–6 focus their panel in browse mode, and from detail mode return to
+// browse.
+func TestNumberKeysFocusPanels(t *testing.T) {
+	m, _ := newLoaded(t, defaultSource())
+	for _, c := range []struct {
+		key   string
+		focus panelID
+		area  string
+	}{
+		{"1", statusPanel, "Dashboard"}, {"4", repositoryPanel, "Repository"}, {"3", envAgentsPanel, "Environment"},
+		{"5", advisorPanel, "Advisor"}, {"6", logPanel, "Advisor"}, {"0", mainPanel, "Advisor"}, {"2", featuresPanel, "Features"},
+	} {
+		m, _ = press(t, m, c.key)
+		if m.focus != c.focus || m.AreaName() != c.area || m.Mode() != "browse" {
+			t.Fatalf("%s: focus %d area %s mode %s", c.key, m.focus, m.AreaName(), m.Mode())
+		}
+	}
+	m, _ = press(t, m, "enter")
+	if m.Mode() != "detail" {
+		t.Fatalf("mode %s", m.Mode())
+	}
+	m, _ = press(t, m, "4")
+	if m.focus != repositoryPanel || m.Mode() != "browse" {
+		t.Fatalf("from detail: focus %d mode %s", m.focus, m.Mode())
+	}
+}
+
+// TestBracketsChangeTheSubTab proves User Story 2 scenario 3: ] and [ on
+// panel 3 switch Environment and Agents; elsewhere they do nothing.
+func TestBracketsChangeTheSubTab(t *testing.T) {
+	m, _ := newLoaded(t, defaultSource())
+	m, _ = press(t, m, "]")
+	if m.subTab != 0 || m.AreaName() != "Features" {
+		t.Fatalf("] outside panel 3: sub-tab %d area %s", m.subTab, m.AreaName())
+	}
+	m, _ = press(t, m, "3", "]")
+	if m.subTab != 1 || m.AreaName() != "Agents" || !strings.Contains(screen(m), ">[3] Environment [Agents]") {
+		t.Fatalf("]: sub-tab %d area %s\n%s", m.subTab, m.AreaName(), screen(m))
+	}
+	m, _ = press(t, m, "[")
+	if m.subTab != 0 || m.AreaName() != "Environment" {
+		t.Fatalf("[: sub-tab %d area %s", m.subTab, m.AreaName())
+	}
+	m, _ = press(t, m, "]", "2", "3")
+	if m.AreaName() != "Agents" {
+		t.Fatalf("the sub-tab was not kept: %s", m.AreaName())
+	}
+}
+
+// TestDetailAndLogPanelsScroll: with [0] or [6] focused, j and k scroll that
+// panel and move no selection.
+func TestDetailAndLogPanelsScroll(t *testing.T) {
+	source := defaultSource()
+	for i := range 80 {
+		source.rows[0].Detail = append(source.rows[0].Detail, Sanitize(fmt.Sprintf("detail line %02d", i)))
+	}
+	m, _ := newLoaded(t, source)
+	m, _ = press(t, m, "0", "j", "j", "j")
+	if m.mainScroll != 3 || m.SelectedFeature() != "001-alpha" {
+		t.Fatalf("scroll %d selection %s", m.mainScroll, m.SelectedFeature())
+	}
+	if main := panelText(m, mainPanel); strings.Contains(main, "Next: step_recommended") || !strings.HasPrefix(main, "Agent: claude-code") {
+		t.Fatalf("main panel not scrolled:\n%s", main)
+	}
+	m, _ = press(t, m, "k", "k", "k", "k")
+	if m.mainScroll != 0 {
+		t.Fatalf("scroll %d", m.mainScroll)
+	}
+	for range 200 {
+		m, _ = press(t, m, "j")
+	}
+	if main := panelText(m, mainPanel); !strings.Contains(main, "detail line 79") {
+		t.Fatalf("cannot scroll to the end:\n%s", main)
+	}
+	m, _ = press(t, m, "k")
+	if !strings.Contains(panelText(m, mainPanel), "detail line 78") {
+		t.Fatal("k does not scroll back at once from the end")
+	}
+	m, _ = press(t, m, "6", "j")
+	if m.logScroll != 0 || m.SelectedFeature() != "001-alpha" {
+		t.Fatalf("empty log scrolled: %d", m.logScroll)
+	}
+	m, _ = press(t, m, "0", "enter")
+	if m.Mode() != "detail" || m.AreaName() != "Features" {
+		t.Fatalf("Enter on [0]: %s %s", m.Mode(), m.AreaName())
+	}
+}
+
+// TestInputsKeepDigitsAndBrackets proves F018-FR-014.
+func TestInputsKeepDigitsAndBrackets(t *testing.T) {
+	m, _ := newLoaded(t, defaultSource())
+	filter, _ := press(t, m, "/")
+	filter = typeText(t, filter, "0[6]1")
+	if filter.focus != featuresPanel || filter.filters[featuresArea] != "0[6]1" {
+		t.Fatalf("filter: focus %d text %q", filter.focus, filter.filters[featuresArea])
+	}
+	form, _ := press(t, m, "enter", "enter")
+	form = typeText(t, form, "3]2[")
+	if form.focus != featuresPanel || form.form.inputs[0].value() != "3]2[" {
+		t.Fatalf("form: focus %d text %q", form.focus, form.form.inputs[0].value())
+	}
+	palette, _ := press(t, m, ":")
+	palette = typeText(t, palette, "5")
+	if palette.focus != featuresPanel || palette.paletteInput.value() != "5" {
+		t.Fatalf("palette: focus %d text %q", palette.focus, palette.paletteInput.value())
+	}
+	for _, md := range [][]string{{"?"}, {"enter", "enter", "x", "enter"}} {
+		other, _ := press(t, m, md...)
+		before := other.Mode()
+		other, _ = press(t, other, "4", "]")
+		if other.focus != featuresPanel || other.subTab != 0 || other.Mode() != before {
+			t.Fatalf("%s: focus %d sub-tab %d mode %s", before, other.focus, other.subTab, other.Mode())
+		}
+	}
+}
+
+// TestReturnKeepsFocusAndSubTab proves User Story 2 scenario 5.
+func TestReturnKeepsFocusAndSubTab(t *testing.T) {
+	m, _ := newLoaded(t, defaultSource())
+	m, _ = press(t, m, "3", "]", "enter", "enter") // Agents: review of setup
+	if m.Mode() != "review" {
+		t.Fatalf("mode %s", m.Mode())
+	}
+	m, _ = press(t, m, "esc", "esc", "?", "esc")
+	if m.focus != envAgentsPanel || m.subTab != 1 || m.AreaName() != "Agents" || m.Mode() != "browse" {
+		t.Fatalf("focus %d sub-tab %d area %s mode %s", m.focus, m.subTab, m.AreaName(), m.Mode())
 	}
 }

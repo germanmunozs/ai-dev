@@ -70,8 +70,11 @@ type Model struct {
 	// ones the main panel shows (F018-FR-010, R-02).
 	focus  panelID
 	subTab int // of panel [3]: 0 Environment, 1 Agents
-	area   areaID
-	mode   mode
+	// mainScroll and logScroll are the first lines shown by [0] and [6]
+	// when they have no marked line.
+	mainScroll, logScroll int
+	area                  areaID
+	mode                  mode
 	// back is the mode Esc returns to from help, the palette, a form or
 	// a review.
 	back mode
@@ -136,6 +139,9 @@ func New(cfg Config) Model {
 // setFocus focuses p and, for a panel that presents an area, selects that
 // area (data-model "Panel").
 func (m *Model) setFocus(p panelID) {
+	if p != mainPanel {
+		m.mainScroll = 0
+	}
 	m.focus = p
 	switch p {
 	case statusPanel:
@@ -377,7 +383,44 @@ func (m Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m.browseKey(name)
 }
 
+// panelKey handles the keys of F018-FR-013 shared by browse and detail
+// modes: a digit focuses its panel, and ] or [ change panel 3's sub-tab.
+// Both return to browse mode.
+func (m *Model) panelKey(name string) bool {
+	switch {
+	case len(name) == 1 && name[0] >= '0' && name[0] < '0'+byte(panelCount):
+		m.setFocus(panelID(name[0] - '0'))
+	case (name == "]" || name == "[") && m.focus == envAgentsPanel:
+		m.subTab = 1 - m.subTab // two sub-tabs: next and previous agree
+		m.setFocus(envAgentsPanel)
+	case name == "]" || name == "[":
+		return true
+	default:
+		return false
+	}
+	m.mode = browseMode
+	return true
+}
+
+// scroll moves panel [0] or [6] by delta lines, within its content.
+func (m *Model) scroll(delta int) {
+	p := m.focus
+	w, h := m.width-2, m.height-4
+	if r, ok := layout(m.width, m.height, m.focus, m.mode).rects[p]; ok {
+		w, h = r.w-2, r.h-2
+	}
+	last := max(0, len(m.panelContent(p, w, h).lines)-h)
+	if p == mainPanel {
+		m.mainScroll = max(0, min(m.mainScroll+delta, last))
+	} else {
+		m.logScroll = max(0, min(m.logScroll+delta, last))
+	}
+}
+
 func (m Model) browseKey(name string) (tea.Model, tea.Cmd) {
+	if m.panelKey(name) {
+		return m, nil
+	}
 	switch name {
 	case "q":
 		return m.quit(0)
@@ -386,15 +429,23 @@ func (m Model) browseKey(name string) (tea.Model, tea.Cmd) {
 	case "shift+tab":
 		m.setFocus((m.focus + panelCount - 1) % panelCount)
 	case "j", "down":
-		m.move(1)
+		if m.focus == mainPanel || m.focus == logPanel {
+			m.scroll(1)
+		} else {
+			m.move(1)
+		}
 	case "k", "up":
-		m.move(-1)
+		if m.focus == mainPanel || m.focus == logPanel {
+			m.scroll(-1)
+		} else {
+			m.move(-1)
+		}
 	case "enter":
 		if len(m.areaActions()) > 0 && (m.area != featuresArea || m.selectedRow() != nil) {
 			m.mode, m.actionCursor = detailMode, 0
 		}
 	case "/":
-		if m.area != dashboardArea {
+		if m.focus >= featuresPanel && m.focus <= advisorPanel {
 			m.mode = filterMode
 			m.filterInput = input{runes: []rune(m.filters[m.area]), cursor: len([]rune(m.filters[m.area]))}
 		}
@@ -409,6 +460,9 @@ func (m Model) browseKey(name string) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) detailKey(name string) (tea.Model, tea.Cmd) {
+	if m.panelKey(name) {
+		return m, nil
+	}
 	actions := m.areaActions()
 	switch name {
 	case "esc":
@@ -705,6 +759,7 @@ func (m *Model) move(delta int) {
 		return
 	}
 	m.cursor[m.area] = max(0, min(m.cursor[m.area]+delta, count-1))
+	m.mainScroll = 0
 	if row := m.selectedRow(); row != nil && m.area == featuresArea {
 		m.selectedID = row.ID
 	}

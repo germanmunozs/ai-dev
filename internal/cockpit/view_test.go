@@ -48,7 +48,7 @@ func TestFullLayoutDrawsEveryPanel(t *testing.T) {
 	}
 	rows := strings.Split(view, "\n")
 	last := rows[len(rows)-1]
-	if !strings.HasPrefix(last, "Tab ") || !strings.HasSuffix(last, "ai-dev v9.9.9") {
+	if !strings.HasPrefix(last, "Tab panel · 0-6 jump · ") || !strings.HasSuffix(last, "ai-dev v9.9.9") {
 		t.Errorf("bottom line %q", last)
 	}
 	if !strings.Contains(view, " 1 of 3 ") {
