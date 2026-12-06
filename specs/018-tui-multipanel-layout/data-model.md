@@ -7,8 +7,8 @@ All entities are view state in `internal/cockpit`. They exist only while the coc
 | Value | Number | Title | Content | Area it selects |
 |---|---|---|---|---|
 | `mainPanel` | 0 | Detail (or the title of the current form, review, palette or help) | detail and actions of `m.area`'s selection; forms, reviews, palette, help | — (keeps `m.area`) |
-| `statusPanel` | 1 | Status | 012 Dashboard rows and the evaluation time | `dashboardArea` |
-| `featuresPanel` | 2 | Features | 012 Features list | `featuresArea` |
+| `statusPanel` | 1 | Status | the five 012 Dashboard rows (no blank line, no key hint) and the evaluation time | `dashboardArea` |
+| `featuresPanel` | 2 | Features | 012 Features list: FEATURE and STATE, further columns only while each fits whole | `featuresArea` |
 | `envAgentsPanel` | 3 | Environment - Agents | 012 Environment or Agents lines, by sub-tab | `environmentArea` or `agentsArea` |
 | `repositoryPanel` | 4 | Repository | 012 Repository lines | `repositoryArea` |
 | `advisorPanel` | 5 | Advisor | 012 Advisor lines | `advisorArea` |

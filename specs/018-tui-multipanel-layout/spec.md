@@ -24,6 +24,13 @@
   - A mouse click must never become a confirmation: F012-FR-012 and F012-FR-013 forbid any single input from approving, abandoning or starting an agent.
   - While a command runs, the terminal is handed over to it (F012-FR-008); mouse reporting must therefore be off during the run, or the command would receive mouse sequences it never asked for.
 
+### Session 2026-12-06 (after `/speckit-analyze`)
+
+- **Authority record.** German Munoz, repository owner, asked on 2026-12-06 for the analysis findings C1, A1, U1, I1 and U2 to be applied as proposed ("si, aplícalos directamente y haz el commit"). This is a declared, unauthenticated assertion.
+- **A1:** the Features table of 012 has six columns and does not fit the left column. The Features panel shows the feature name and its state always, then the further columns in 012's order only while each fits whole; the selected feature's full row is in the main panel (F018-FR-009, FR-010).
+- **I1:** the cockpit opens with [2] Features focused (User Story 1).
+- **C1, U1, U2** change the plan's artifacts and tasks only: the palette keeps one entry per area, Environment and Agents included (F012-FR-014); the Status panel shows the Dashboard's five rows and the evaluation time, without 012's blank line and key hint; the locale check is a pure function.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See the whole project at a glance (Priority: P1)
@@ -36,7 +43,7 @@ A developer opens the cockpit and sees, on one screen, the project's status, its
 
 **Acceptance Scenarios**:
 
-1. **Given** a terminal at or above the full-layout threshold, **When** the cockpit opens, **Then** the left column shows the panels [1] Status, [2] Features, [3] Environment - Agents, [4] Repository and [5] Advisor, the right side shows the main panel [0] above the [6] Command log, and the bottom line shows the keys of the current mode and the ai-dev version.
+1. **Given** a terminal at or above the full-layout threshold, **When** the cockpit opens, **Then** [2] Features has the focus, the left column shows the panels [1] Status, [2] Features, [3] Environment - Agents, [4] Repository and [5] Advisor, the right side shows the main panel [0] above the [6] Command log, and the bottom line shows the keys of the current mode and the ai-dev version.
 2. **Given** the panels are being evaluated, **Then** each says so in its own frame, and the keyboard keeps responding (F012-FR-007).
 3. **Given** the Features panel is focused and a feature is selected, **Then** the main panel shows the same detail and the same actions, with availability and reason, that 012's feature detail shows.
 4. **Given** the focus moves to another panel, **Then** the main panel shows the detail of that panel's selected item, and the focused panel is marked both by a highlighted border and by a textual marker in its title.
@@ -139,9 +146,9 @@ A developer with a terminal between 80×24 and the full-layout threshold keeps e
 
 **Panels and content**
 
-- **FR-008**: The Status panel MUST show what 012's Dashboard shows (F012-FR-004, with the Advisor summary of Feature 016) and the time of the last evaluation (F012-FR-006). It MUST NOT show any fact no capability reports.
-- **FR-009**: The Features, Environment, Agents, Repository and Advisor content MUST be exactly what the corresponding 012 area shows for the same inputs (F012-FR-005); Environment and Agents are the two sub-tabs of panel [3].
-- **FR-010**: The main panel MUST show the detail of the item selected in the panel that last had the focus among [1]–[5], with that item's actions and their availability and reason (F012-FR-011). The forms, reviews, palette and help of Feature 012 MUST be shown in the main panel, or, in the single-panel layout, full screen.
+- **FR-008**: The Status panel MUST show the rows of 012's Dashboard (F012-FR-004, with the Advisor summary of Feature 016) and the time of the last evaluation (F012-FR-006). It MUST NOT show any fact no capability reports.
+- **FR-009**: The Features, Environment, Agents, Repository and Advisor content MUST be exactly what the corresponding 012 area shows for the same inputs (F012-FR-005); Environment and Agents are the two sub-tabs of panel [3]. Where 012's Features table is wider than the panel, the panel MUST show each feature's name and state, and further columns in 012's order only while each fits whole, never a cut word; the main panel MUST show every column of the selected feature.
+- **FR-010**: The main panel MUST show the detail of the item selected in the panel that last had the focus among [1]–[5], with that item's actions and their availability and reason (F012-FR-011); for a feature, this includes every column of its 012 row, each as `label: value`. The forms, reviews, palette and help of Feature 012 MUST be shown in the main panel, or, in the single-panel layout, full screen.
 - **FR-011**: The Command log MUST list, for each command the cockpit ran in the current session, oldest first and newest at the bottom, the local time it ended, the command exactly as its review showed it (sanitized as in F012-FR-016), and its exit code, or that it could not be launched. It MUST record only what the command itself reported (F012-FR-010), MUST keep at most the 200 most recent entries and say how many were dropped, and MUST exist only in memory: nothing is written and it is empty at each start (F012-FR-017).
 - **FR-012**: No panel MAY contain a credential, token, secret or environment value (F012-FR-018); the Command log shows only values the person typed into a form or that the review already showed.
 

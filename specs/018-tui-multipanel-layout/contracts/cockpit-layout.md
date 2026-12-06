@@ -5,13 +5,13 @@ This contract amends `specs/012-terminal-cockpit/contracts/cockpit.md`. The comm
 ## Full layout (≥ 100×30)
 
 ```text
-┌>[1] Status──────────────────┐┌ [0] Detail──────────────────────────────────┐
+┌ [1] Status──────────────────┐┌ [0] Detail──────────────────────────────────┐
 │Features   ready  18 feat…   ││ 018-tui-multipanel-layout                    │
 │Environment ready  …         ││ state: planned  next: tasks  agent: …        │
 │…                            ││                                              │
 │evaluated 10:42:07           ││ Actions                                      │
 └─────────────────────────────┘│ > Run the agent of the next step (available) │
-┌ [2] Features─────────────────┐│   Approve (available)                        │
+┌>[2] Features─────────────────┐│   Approve (available)                        │
 │> 018-tui-multipanel-layout  ││                                              │
 │  017-project-initializer    │└──────────────────────────────────────────────┘
 └──────────────────── 1 of 18─┘┌ [6] Command log──────────────────────────────┐
@@ -23,9 +23,11 @@ Tab panel · 0-6 jump · j/k move · Enter open · / filter · : palette · ? he
 
 The drawing is illustrative; the geometry is research R-03's.
 
+- The cockpit opens with [2] Features focused.
 - Titles: ` [N] Name`, focused `>[N] Name`. Panel 3 shows its sub-tabs with the current one in brackets.
 - The focused panel's border is highlighted (colour and bold) in addition to `>`.
 - A list panel whose rows exceed its height shows `K of N` in its bottom border, K the selected row.
+- Features shows FEATURE and STATE, then NEXT, AGENT, AVAILABILITY, SOURCE while each fits whole; [0] shows the selected feature's every column as `label: value`.
 - With `ASCII` true, borders are `+`, `-`, `|`, and `…`/`×` become `...`/`x`.
 
 ## Single layout (80×24 to below 100×30)
