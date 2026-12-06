@@ -21,7 +21,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Record the baseline: run `gofmt -l .`, `go vet ./...`, `go test -race ./...` and `go test -run '^$' -bench . ./internal/cockpit` on `981a6d8`'s code (unchanged on this branch) and note in this file, under "Implementation record", that they pass and the benchmark's ns/op, so later regressions are attributable.
+- [X] T001 Record the baseline: run `gofmt -l .`, `go vet ./...`, `go test -race ./...` and `go test -run '^$' -bench . ./internal/cockpit` on `981a6d8`'s code (unchanged on this branch) and note in this file, under "Implementation record", that they pass and the benchmark's ns/op, so later regressions are attributable.
 
 ## Phase 2: Foundational (blocks every story)
 
@@ -129,4 +129,7 @@
 
 ## Implementation record
 
-_(filled during implementation)_
+### T001 baseline (2026-12-06, darwin/arm64, Apple M1 Pro, Go 1.27.4, at `0aba495`)
+
+- `gofmt -l .`: no output. `go vet ./...`: exit 0. `go test -race ./...`: every package `ok`.
+- `go test -run '^$' -bench . ./internal/cockpit`: `BenchmarkNavigation-10  3553  293818 ns/op` (0.29 ms per key, 012 layout, 50 features).
