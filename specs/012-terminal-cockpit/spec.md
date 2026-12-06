@@ -37,6 +37,14 @@
   - **F012-FR-008:** the cockpit offers three more actions, each run through the same hand-over and confirmation: plan the selected recommendations (`ai-dev advise plan`), apply a plan (`ai-dev advise apply`), and ask an agent (`ai-dev advise --ask ID`) (F016-FR-027).
   - Every other area, view, action and key is unchanged.
 
+### Session 2026-12-06 (amended by Feature 018, A1–A3)
+
+- Feature 018 (`specs/018-tui-multipanel-layout/spec.md`), approved by the owner on 2026-12-06 ("si, apruebo la 018, haz el commit y ejecuta /speckit-plan"), amends F012-FR-003, F012-FR-004 and F012-FR-013. This is a declared, unauthenticated assertion. Once Feature 018 is implemented, the multipanel layout replaces the single-column layout:
+  - **F012-FR-003:** between 80×24 and 100×30 the cockpit draws only the focused panel, full screen (F018-FR-004); the notice below 80×24 is unchanged.
+  - **F012-FR-004:** the areas become the panels of F018-FR-001: the Dashboard becomes the Status panel; Environment and Agents become two sub-tabs of one panel; Features, Repository and Advisor keep their content; a main panel shows the detail of the selection and a Command log lists the commands run in the session, in memory only; Help is the `?` overlay only.
+  - **F012-FR-013:** the keys `0`–`6` focus a panel and `[`/`]` change sub-tab (F018-FR-013); mouse clicks focus and select and the wheel scrolls (F018-FR-016). No key, mouse event or sequence of them approves, abandons or starts an agent without the review and the explicit `Enter` on the focused Confirm (F018-FR-017).
+  - Every other area, view, action and key is unchanged.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open the cockpit and find my way (Priority: P1)
