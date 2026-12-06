@@ -17,9 +17,15 @@ type Config struct {
 	Source  Source
 	Runner  Runner
 	Now     func() time.Time
+	// Version is drawn on the bottom line; ASCII asks for plain borders
+	// and markers. internal/app sets both, since the cockpit reads no
+	// environment (R-04, R-08).
+	Version string
+	ASCII   bool
 }
 
-// areaID is one area (F012-FR-004), in Tab order.
+// areaID is one area of 012 (F012-FR-004). The panels present the areas
+// (F018-FR-009); Help is the ? overlay only (F018 A2).
 type areaID int
 
 const (
@@ -29,11 +35,10 @@ const (
 	agentsArea
 	repositoryArea
 	advisorArea
-	helpArea
 	areaCount
 )
 
-var areaNames = [areaCount]string{"Dashboard", "Features", "Environment", "Agents", "Repository", "Advisor", "Help"}
+var areaNames = [areaCount]string{"Dashboard", "Features", "Environment", "Agents", "Repository", "Advisor"}
 
 // mode is the interaction state (data-model.md). "too small" is not a mode:
 // it overlays any mode and confirms nothing.
@@ -60,8 +65,13 @@ const minWidth, minHeight = 80, 24
 type Model struct {
 	cfg           Config
 	width, height int
-	area          areaID
-	mode          mode
+	// focus is the panel that receives the keys. area is the area of the
+	// last focused panel among [1]–[5]: its detail and actions are the
+	// ones the main panel shows (F018-FR-010, R-02).
+	focus  panelID
+	subTab int // of panel [3]: 0 Environment, 1 Agents
+	area   areaID
+	mode   mode
 	// back is the mode Esc returns to from help, the palette, a form or
 	// a review.
 	back mode
@@ -117,7 +127,28 @@ func New(cfg Config) Model {
 	if cfg.Context == nil {
 		cfg.Context = context.Background()
 	}
-	return Model{cfg: cfg, area: dashboardArea}
+	return Model{cfg: cfg, focus: featuresPanel, area: featuresArea}
+}
+
+// setFocus focuses p and, for a panel that presents an area, selects that
+// area (data-model "Panel").
+func (m *Model) setFocus(p panelID) {
+	m.focus = p
+	switch p {
+	case statusPanel:
+		m.area = dashboardArea
+	case featuresPanel:
+		m.area = featuresArea
+	case envAgentsPanel:
+		m.area = environmentArea
+		if m.subTab == 1 {
+			m.area = agentsArea
+		}
+	case repositoryPanel:
+		m.area = repositoryArea
+	case advisorPanel:
+		m.area = advisorArea
+	}
 }
 
 // ExitCode is the process exit code once the program has quit:
@@ -348,9 +379,9 @@ func (m Model) browseKey(name string) (tea.Model, tea.Cmd) {
 	case "q":
 		return m.quit(0)
 	case "tab":
-		m.area = (m.area + 1) % areaCount
+		m.setFocus((m.focus + 1) % panelCount)
 	case "shift+tab":
-		m.area = (m.area + areaCount - 1) % areaCount
+		m.setFocus((m.focus + panelCount - 1) % panelCount)
 	case "j", "down":
 		m.move(1)
 	case "k", "up":
@@ -360,7 +391,7 @@ func (m Model) browseKey(name string) (tea.Model, tea.Cmd) {
 			m.mode, m.actionCursor = detailMode, 0
 		}
 	case "/":
-		if m.area != dashboardArea && m.area != helpArea {
+		if m.area != dashboardArea {
 			m.mode = filterMode
 			m.filterInput = input{runes: []rune(m.filters[m.area]), cursor: len([]rune(m.filters[m.area]))}
 		}
@@ -418,20 +449,37 @@ func (m *Model) openPalette() {
 	m.paletteInput, m.paletteCursor = input{}, 0
 }
 
-// paletteEntry is one palette line: an area or an action.
+// paletteEntry is one palette line: a panel, the help or an action.
 type paletteEntry struct {
 	title     string
-	area      areaID
+	panel     panelID
+	subTab    int
+	help      bool
 	action    *Action
 	available bool
 	reason    string
 }
 
+// goToEntries keep one entry per area (F012-FR-014, analysis C1): the
+// Environment and Agents entries focus [3] on their sub-tab.
+var goToEntries = []paletteEntry{
+	{title: "Go to Detail", panel: mainPanel},
+	{title: "Go to Status", panel: statusPanel},
+	{title: "Go to Features", panel: featuresPanel},
+	{title: "Go to Environment", panel: envAgentsPanel},
+	{title: "Go to Agents", panel: envAgentsPanel, subTab: 1},
+	{title: "Go to Repository", panel: repositoryPanel},
+	{title: "Go to Advisor", panel: advisorPanel},
+	{title: "Go to Command log", panel: logPanel},
+	{title: "Help", help: true},
+}
+
 func (m Model) paletteEntries() []paletteEntry {
 	query := strings.ToLower(m.paletteInput.value())
 	var entries []paletteEntry
-	for id := areaID(0); id < areaCount; id++ {
-		entries = append(entries, paletteEntry{title: "Go to " + areaNames[id], area: id, available: true})
+	for _, entry := range goToEntries {
+		entry.available = true
+		entries = append(entries, entry)
 	}
 	row := m.selectedRow()
 	for _, action := range Actions() {
@@ -461,8 +509,16 @@ func (m Model) paletteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		entry := entries[m.paletteCursor]
+		if entry.help {
+			m.mode = helpMode
+			return m, nil
+		}
 		if entry.action == nil {
-			m.area, m.mode = entry.area, browseMode
+			if entry.panel == envAgentsPanel {
+				m.subTab = entry.subTab
+			}
+			m.setFocus(entry.panel)
+			m.mode = browseMode
 			return m, nil
 		}
 		if !entry.available {

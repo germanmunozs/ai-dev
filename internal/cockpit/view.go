@@ -108,8 +108,6 @@ func (m Model) areaBody() []string {
 		return m.dashboardBody()
 	case featuresArea:
 		return m.featuresBody()
-	case helpArea:
-		return m.helpBody()
 	}
 	return m.linesBody(m.area)
 }

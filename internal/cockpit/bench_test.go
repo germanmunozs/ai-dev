@@ -13,7 +13,6 @@ func fiftyFeatures(t testing.TB) Model {
 		source.rows = append(source.rows, featureRow(fmt.Sprintf("%03d-feature-with-a-longer-name", i+1), "tasked"))
 	}
 	m, _ := newLoaded(t, source)
-	m, _ = press(t, m, "tab")
 	return m
 }
 
