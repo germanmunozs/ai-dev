@@ -60,7 +60,9 @@ func (m Model) render() string {
 	plan := layout(m.width, m.height, m.focus, m.mode)
 	rows := make([]string, m.height)
 	if plan.kind == single {
-		rows[0] = m.panelNumbers()
+		for p := range plan.rects {
+			rows[0] = m.panelNumbers(p)
+		}
 	}
 	ids := make([]panelID, 0, len(plan.rects))
 	for p := range panelCount {
@@ -164,8 +166,9 @@ func (m Model) drawPanel(p panelID, r rect) []string {
 }
 
 // panelNumbers is the single layout's first line: every panel number, the
-// focused one marked, and the focused panel's name (F018-FR-004).
-func (m Model) panelNumbers() string {
+// focused one marked, and the name of the panel shown, which is [0] in the
+// modes that live there (F018-FR-004).
+func (m Model) panelNumbers(shown panelID) string {
 	var b strings.Builder
 	for p := range panelCount {
 		if p == m.focus {
@@ -174,7 +177,11 @@ func (m Model) panelNumbers() string {
 			fmt.Fprintf(&b, "  %d", p)
 		}
 	}
-	return pad(b.String()+"   "+panelNames[m.focus], m.width)
+	name := panelNames[shown]
+	if shown == mainPanel {
+		name = mainTitles[m.mode]
+	}
+	return pad(b.String()+"   "+name, m.width)
 }
 
 // bottomLine shows the mode's keys and, right-aligned, the version; the

@@ -33,14 +33,14 @@ The drawing is illustrative; the geometry is research R-03's.
 ## Single layout (80×24 to below 100×30)
 
 ```text
- 0  1 >2  3  4  5  6   Features
+  0  1 >2  3  4  5  6   Features
 ┌>[2] Features──────────────────────────────────────────────────────────────┐
 │> 018-tui-multipanel-layout  planned   tasks   …                            │
 └────────────────────────────────────────────────────────────── 1 of 18─────┘
 Tab panel · 0-6 jump · j/k move · Enter open · ? help · q quit   ai-dev v0.6.0
 ```
 
-In detail, form, review, palette and help modes the panel drawn is [0].
+Each number takes three cells, so a click on it focuses that panel. In detail, form, review, palette and help modes the panel drawn is [0], and the line names it (`Detail`, `Form`, `Review`, `Palette`, `Help`) while the marker stays on the focused number.
 
 ## Below 80×24
 

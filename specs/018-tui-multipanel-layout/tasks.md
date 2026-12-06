@@ -87,8 +87,8 @@
 
 **Goal**: one panel between 80×24 and 100×30, no state lost on resize. **Independent test**: resize sequences in every mode.
 
-- [ ] T029 [P] [US5] Single-layout tests in `internal/cockpit/view_test.go` and `model_test.go`, written before T030 (F018-FR-004, FR-005, User Story 5, SC-007, contracts "Single layout"): at 80×24 and 99×29, the first line lists ` 0  1 >2  3  4  5  6` with the focused number marked by `>` and the focused panel's name, then the focused panel's frame, then the key line; `0` and `6` draw panel 0 and the log; detail, form, review, palette and help modes draw panel 0; for each mode, a sequence of `WindowSizeMsg` 120×40 → 90×26 → 70×20 → 90×26 → 160×50 keeps focus, sub-tab, area cursors, filters, form values and field, review args and `confirmFocused`, palette input, and at 70×20 shows the 012 size notice and confirms nothing on `enter`.
-- [ ] T030 [US5] Implement the `single` branch in `internal/cockpit/view.go` (panel-number line, focused or main panel, key line) and confirm that no state is reset in the `tea.WindowSizeMsg` case of `Update`. Make T029 pass.
+- [X] T029 [P] [US5] Single-layout tests in `internal/cockpit/view_test.go` and `model_test.go`, written before T030 (F018-FR-004, FR-005, User Story 5, SC-007, contracts "Single layout"): at 80×24 and 99×29, the first line lists ` 0  1 >2  3  4  5  6` with the focused number marked by `>` and the focused panel's name, then the focused panel's frame, then the key line; `0` and `6` draw panel 0 and the log; detail, form, review, palette and help modes draw panel 0; for each mode, a sequence of `WindowSizeMsg` 120×40 → 90×26 → 70×20 → 90×26 → 160×50 keeps focus, sub-tab, area cursors, filters, form values and field, review args and `confirmFocused`, palette input, and at 70×20 shows the 012 size notice and confirms nothing on `enter`.
+- [X] T030 [US5] Implement the `single` branch in `internal/cockpit/view.go` (panel-number line, focused or main panel, key line) and confirm that no state is reset in the `tea.WindowSizeMsg` case of `Update`. Make T029 pass.
 
 **Checkpoint:** every story is complete.
 
@@ -174,3 +174,10 @@
 - **T028:** no change needed; Bubble Tea's renderer reset suffices (R-06).
 - The help's mouse lines, deferred from T018 (deviation 6), are added here.
 - Gates: gofmt, vet, staticcheck darwin/linux, govulncheck, builds darwin/linux/windows, `go.mod`/`go.sum` unchanged, `go test -race ./...` all ok (3 min 54 s). Benchmark 0.35 ms per key.
+
+### Phase 7 (2026-12-06)
+
+- T029–T030 done, test first. `TestSingleLayout` found one fault: the panel-number line named the focused panel while [0] was drawn in detail, form, palette and help modes; it now names the panel shown, and the marker stays on the focused number. `TestResizeKeepsState` (120×40 → 90×26 → 70×20 → 90×26 → 160×50 → 80×24 → 120×40, seven modes) passed at once: focus, sub-tab, cursors, filters, form values and field, action cursor, review and Confirm focus, palette input are kept, and Enter under the notice confirms nothing.
+- The contract's single-layout example now shows the line as drawn (each number three cells, two leading spaces) and says what it names.
+- Gates: gofmt, vet, staticcheck darwin/linux, govulncheck, builds darwin/linux/windows, `go.mod`/`go.sum` unchanged, `go test -race ./...` all ok.
+- **Merge point:** with this phase, 80×24 terminals work again; the stack #96–#102 can be merged into `dev` (implementation strategy, step 2).
