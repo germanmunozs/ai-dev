@@ -199,7 +199,7 @@ func TestCockpitRestoresTheTerminalInPTY(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := startCockpit(t, bin, cockpitProject(t), agents)
-			c.waitFor("ai-dev tui · Features")
+			c.waitFor(">[2] Features")
 			// The attribute check sees the mode change, so equality after
 			// the exit is meaningful.
 			if terminalAttributes(t, c.master) == c.before {
@@ -246,7 +246,7 @@ func fakeClaudePath(t *testing.T, sleep bool) string {
 // runAgentFromCockpit opens the Features area and starts "run agent" on
 // 001-alpha with the instruction, up to the confirmation.
 func runAgentFromCockpit(c *cockpitTerminal, instruction string) {
-	c.waitFor("ai-dev tui · Features")
+	c.waitFor(">[2] Features")
 	c.waitFor("001-alpha")
 	c.send("\r")
 	c.waitFor("Run the agent of the next step (available)")
@@ -373,7 +373,7 @@ func TestCockpitRecordsDecisionsLikeTheCommandInPTY(t *testing.T) {
 	t.Run("approve then abandon", func(t *testing.T) {
 		project, twin := cockpitProject(t), cockpitProject(t)
 		c := startCockpit(t, bin, project, agents)
-		c.waitFor("ai-dev tui · Features")
+		c.waitFor(">[2] Features")
 		c.waitFor("001-alpha")
 
 		decideFromCockpit(c, 1, "Germán", "specified", "")
@@ -408,7 +408,7 @@ func TestCockpitRecordsDecisionsLikeTheCommandInPTY(t *testing.T) {
 	t.Run("refused approve", func(t *testing.T) {
 		project, twin := cockpitProject(t), cockpitProject(t)
 		c := startCockpit(t, bin, project, agents)
-		c.waitFor("ai-dev tui · Features")
+		c.waitFor(">[2] Features")
 		c.waitFor("001-alpha")
 		decideFromCockpit(c, 1, "x", "bogus", "")
 		c.waitFor("Press Enter to return.")

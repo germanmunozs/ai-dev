@@ -28,9 +28,9 @@ func (m Model) View() tea.View {
 	case m.width == 0:
 		content = ""
 	case m.tooSmall():
-		content = fmt.Sprintf("Terminal too small: %d×%d, need %d×%d.", m.width, m.height, minWidth, minHeight)
+		content = m.glyphs(fmt.Sprintf("Terminal too small: %d×%d, need %d×%d.", m.width, m.height, minWidth, minHeight))
 	default:
-		content = m.render()
+		content = m.glyphs(m.render())
 	}
 	view := tea.NewView(content)
 	view.AltScreen = true
@@ -38,56 +38,153 @@ func (m Model) View() tea.View {
 	return view
 }
 
-func (m Model) render() string {
-	header := m.header()
-	var body []string
-	switch m.mode {
-	case helpMode:
-		body = m.helpBody()
-	case paletteMode:
-		body = m.paletteBody()
-	case formMode:
-		body = m.formBody()
-	case reviewMode:
-		body = m.reviewBody()
-	case runningMode:
-		body = []string{"The command is running in this terminal."}
-	default:
-		body = m.areaBody()
+// asciiGlyphs replace the cockpit's few non-ASCII glyphs when the locale is
+// not UTF-8 (F018-FR-006, R-04).
+var asciiGlyphs = strings.NewReplacer("…", "...", "×", "x", "·", "-", "▏", "|")
+
+func (m Model) glyphs(s string) string {
+	if m.cfg.ASCII {
+		return asciiGlyphs.Replace(s)
 	}
-	footer := []string{faintStyle.Render(m.fit(modeKeys[m.mode])), m.fit(m.status.String())}
-	height := m.height - len(header) - len(footer)
-	lines := make([]string, 0, m.height)
-	lines = append(lines, header...)
-	for i := 0; i < height; i++ {
-		if i < len(body) {
-			lines = append(lines, body[i])
-		} else {
-			lines = append(lines, "")
-		}
-	}
-	lines = append(lines, footer...)
-	return strings.Join(lines, "\n")
+	return s
 }
 
-// fit truncates a plain line to the window width.
-func (m Model) fit(line string) string { return ansi.Truncate(line, m.width, "…") }
-
-func (m Model) header() []string {
-	evaluated := "evaluating…"
-	if !m.evaluatedAt.IsZero() && !m.loading() {
-		evaluated = "evaluated " + m.evaluatedAt.Format("15:04:05")
+// render draws the panels of layout() and the bottom line (F018-FR-001,
+// FR-004). Every line is exactly the window's width.
+func (m Model) render() string {
+	plan := layout(m.width, m.height, m.focus, m.mode)
+	rows := make([]string, m.height)
+	if plan.kind == single {
+		rows[0] = m.panelNumbers()
 	}
-	title := titleStyle.Render(m.fit("ai-dev tui · " + areaNames[m.area] + " · " + evaluated))
-	var tabs []string
-	for id := areaID(0); id < areaCount; id++ {
-		if id == m.area {
-			tabs = append(tabs, "["+areaNames[id]+"]")
-		} else {
-			tabs = append(tabs, " "+areaNames[id]+" ")
+	ids := make([]panelID, 0, len(plan.rects))
+	for p := range panelCount {
+		if _, ok := plan.rects[p]; ok {
+			ids = append(ids, p)
 		}
 	}
-	return []string{title, m.fit(strings.Join(tabs, " "))}
+	// Panels are drawn left to right, so a row is the concatenation of the
+	// panels that cover it in that order.
+	slices.SortStableFunc(ids, func(a, b panelID) int { return plan.rects[a].x - plan.rects[b].x })
+	for _, p := range ids {
+		r := plan.rects[p]
+		for i, line := range m.drawPanel(p, r) {
+			rows[r.y+i] += line
+		}
+	}
+	rows[plan.bar] = m.bottomLine()
+	return strings.Join(rows, "\n")
+}
+
+// fit truncates a plain line to the window width, or wraps it inside the
+// main panel.
+func (m Model) fit(line string) string {
+	if m.wrap {
+		return ansi.Wrap(line, m.width, "")
+	}
+	return ansi.Truncate(line, m.width, "…")
+}
+
+// pad cuts or fills line to exactly w cells.
+func pad(line string, w int) string {
+	line = ansi.Truncate(line, w, "…")
+	return line + strings.Repeat(" ", max(0, w-ansi.StringWidth(line)))
+}
+
+var focusStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true)
+
+// panelTitle is " [N] Name" or, focused, ">[N] Name" (F018-FR-002, FR-003,
+// R-04); sub-tabs show the current one in brackets.
+func (m Model) panelTitle(p panelID, c panelContent) string {
+	marker := " "
+	if p == m.focus {
+		marker = ">"
+	}
+	name := panelNames[p]
+	if p == mainPanel {
+		name = mainTitles[m.mode]
+	}
+	if len(c.tabs) > 0 {
+		tabs := make([]string, len(c.tabs))
+		for i, tab := range c.tabs {
+			tabs[i] = tab
+			if i == c.tab {
+				tabs[i] = "[" + tab + "]"
+			}
+		}
+		name = strings.Join(tabs, " ")
+	}
+	return fmt.Sprintf("%s[%d] %s", marker, p, name)
+}
+
+// mainTitles name the main panel by what it shows.
+var mainTitles = map[mode]string{browseMode: "Detail", detailMode: "Detail", filterMode: "Detail", paletteMode: "Palette",
+	formMode: "Form", reviewMode: "Review", runningMode: "Running", helpMode: "Help"}
+
+// drawPanel draws p's border, title, position and content in r.
+func (m Model) drawPanel(p panelID, r rect) []string {
+	border := lipgloss.NormalBorder()
+	if m.cfg.ASCII {
+		border = lipgloss.ASCIIBorder()
+	}
+	edge := func(s string) string { return s }
+	if p == m.focus {
+		edge = func(s string) string { return focusStyle.Render(s) }
+	}
+	inner, height := r.w-2, r.h-2
+	c := m.panelContent(p, inner, height)
+
+	title := ansi.Truncate(m.panelTitle(p, c), inner, "…")
+	top := edge(border.TopLeft) + edge(title) + edge(strings.Repeat(border.Top, inner-ansi.StringWidth(title))+border.TopRight)
+	label := ""
+	if c.total > 0 {
+		label = fmt.Sprintf(" %d of %d ", c.position, c.total)
+		if ansi.StringWidth(label)+1 > inner {
+			label = ""
+		}
+	}
+	fill := inner - ansi.StringWidth(label)
+	bottom := edge(border.BottomLeft + strings.Repeat(border.Bottom, max(0, fill-1)) + label + strings.Repeat(border.Bottom, min(1, fill)) + border.BottomRight)
+
+	start := c.offset
+	if c.selected >= 0 {
+		start = max(0, c.selected-height+1)
+	}
+	out := []string{top}
+	for i := range height {
+		line := ""
+		if start+i < len(c.lines) {
+			line = c.lines[start+i]
+		}
+		out = append(out, edge(border.Left)+pad(line, inner)+edge(border.Right))
+	}
+	return append(out, bottom)
+}
+
+// panelNumbers is the single layout's first line: every panel number, the
+// focused one marked, and the focused panel's name (F018-FR-004).
+func (m Model) panelNumbers() string {
+	var b strings.Builder
+	for p := range panelCount {
+		if p == m.focus {
+			fmt.Fprintf(&b, " >%d", p)
+		} else {
+			fmt.Fprintf(&b, "  %d", p)
+		}
+	}
+	return pad(b.String()+"   "+panelNames[m.focus], m.width)
+}
+
+// bottomLine shows the mode's keys and, right-aligned, the version; the
+// keys are cut first (R-08).
+func (m Model) bottomLine() string {
+	version := "ai-dev"
+	if m.cfg.Version != "" {
+		version += " " + m.cfg.Version
+	}
+	keysWidth := max(0, m.width-ansi.StringWidth(version))
+	keys := ansi.Truncate(modeKeys[m.mode], max(0, keysWidth-1), "…")
+	return faintStyle.Render(pad(keys, keysWidth)) + pad(version, m.width-keysWidth)
 }
 
 func (m Model) loading() bool {
@@ -100,16 +197,6 @@ func (m Model) loading() bool {
 		}
 	}
 	return false
-}
-
-func (m Model) areaBody() []string {
-	switch m.area {
-	case dashboardArea:
-		return m.dashboardBody()
-	case featuresArea:
-		return m.featuresBody()
-	}
-	return m.linesBody(m.area)
 }
 
 func (m Model) dashboardBody() []string {
@@ -195,57 +282,6 @@ func lastNonEmpty(lines []Text) string {
 	return ""
 }
 
-func (m Model) featuresBody() []string {
-	switch m.featureStatus {
-	case loading:
-		return []string{"evaluating…"}
-	case failed:
-		return []string{"failed: the features cannot be evaluated", m.fit(m.featureErr.String())}
-	}
-	if len(m.features) == 0 {
-		return []string{"No features under specs/.",
-			m.fit("A feature is created with Spec Kit (/speckit-specify), which writes specs/NNN-name/spec.md.")}
-	}
-	visible := m.visibleRows()
-	out := []string{m.filterLine(featuresArea)}
-	columns := [][]string{{"FEATURE", "STATE", "NEXT", "AGENT", "AVAILABILITY", "SOURCE"}}
-	for _, index := range visible {
-		row := m.features[index]
-		next := row.Next.String()
-		columns = append(columns, []string{row.Name.String(), row.State.String(), next,
-			row.Agent.String(), row.Availability.String(), row.Source.String()})
-	}
-	table := alignColumns(columns)
-	out = append(out, faintStyle.Render(m.fit("  "+table[0])))
-	selected := min(m.cursor[featuresArea], len(visible)-1)
-	listHeight := m.height - 4 - 2
-	if m.mode == detailMode {
-		listHeight = 3
-	}
-	start := max(0, selected-listHeight+1)
-	for i := start; i < len(visible) && i-start < listHeight; i++ {
-		line := "  " + table[i+1]
-		if i == selected {
-			out = append(out, selectedStyle.Render(m.fit("> "+table[i+1])))
-			continue
-		}
-		out = append(out, m.fit(line))
-	}
-	if len(visible) == 0 {
-		out = append(out, "No feature matches the filter.")
-	}
-	if m.mode == detailMode {
-		if row := m.selectedRow(); row != nil {
-			out = append(out, "")
-			for _, line := range row.Detail {
-				out = append(out, m.fit(line.String()))
-			}
-			out = append(out, m.actionsBody(row)...)
-		}
-	}
-	return out
-}
-
 // alignColumns pads each column to its widest cell.
 func alignColumns(rows [][]string) []string {
 	widths := make([]int, len(rows[0]))
@@ -288,37 +324,11 @@ func (m Model) actionsBody(row *FeatureRow) []string {
 			state = "unavailable: " + reason
 		}
 		line := fmt.Sprintf("%s (%s)", action.Title, state)
-		if i == m.actionCursor {
+		if m.mode == detailMode && i == m.actionCursor {
 			out = append(out, selectedStyle.Render(m.fit("> "+line)))
 		} else {
 			out = append(out, m.fit("  "+line))
 		}
-	}
-	return out
-}
-
-func (m Model) linesBody(id areaID) []string {
-	a := m.lineAreas[id]
-	switch a.status {
-	case loading:
-		return []string{"evaluating…"}
-	case failed:
-		return []string{"failed: this view cannot be evaluated", m.fit(a.err.String())}
-	}
-	out := []string{m.filterLine(id)}
-	lines := m.visibleLines(id)
-	height := m.height - 4 - 1
-	if m.mode == detailMode {
-		height -= len(m.areaActions()) + 2
-	}
-	start := min(m.cursor[id], max(len(lines)-1, 0))
-	for i := start; i < len(lines) && i-start < height; i++ {
-		out = append(out, m.fit(lines[i].String()))
-	}
-	if m.mode == detailMode {
-		out = append(out, m.actionsBody(nil)...)
-	} else if len(m.areaActions()) > 0 {
-		out = append(out, "", faintStyle.Render(m.fit("Enter: actions for this area")))
 	}
 	return out
 }

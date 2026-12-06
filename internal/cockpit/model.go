@@ -100,7 +100,10 @@ type Model struct {
 
 	status      Text
 	pendingTerm bool
-	exitCode    int
+	// wrap makes fit wrap instead of cut, for the 012 bodies drawn in the
+	// main panel, where nothing a person must read may be lost.
+	wrap     bool
+	exitCode int
 }
 
 type formState struct {
