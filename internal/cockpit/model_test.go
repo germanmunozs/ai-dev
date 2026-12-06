@@ -330,7 +330,7 @@ func TestReviewShowsTheWholeCommand(t *testing.T) {
 		t.Fatalf("the typed end and cursor are hidden:\n%s", screen(m))
 	}
 	m, _ = press(t, m, "enter")
-	joined := strings.ReplaceAll(strings.ReplaceAll(screen(m), "\n  ", ""), "\n", "")
+	joined := strings.ReplaceAll(strings.ReplaceAll(panelText(m, mainPanel), "\n  ", ""), "\n", "")
 	if !strings.Contains(joined, "--reason="+reason+" -- 001-alpha specified") {
 		t.Fatalf("the review does not show the whole command:\n%s", screen(m))
 	}

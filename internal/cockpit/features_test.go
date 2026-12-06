@@ -9,18 +9,27 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// TestFeaturesTable proves US2 scenario 1: one row per feature with state,
-// next activity, agent, availability and source.
+// TestFeaturesTable proves US2 scenario 1 with F018-FR-009 and FR-010: the
+// panel lists every feature with its state, and the main panel shows the
+// selected feature's next activity, agent, availability and source.
 func TestFeaturesTable(t *testing.T) {
 	m, _ := newLoaded(t, defaultSource())
-	// Features has the focus when the cockpit opens (F018 I1).
-	view := screen(m)
-	for _, want := range []string{"FEATURE", "STATE", "NEXT", "AGENT", "AVAILABILITY", "SOURCE",
-		"001-alpha", "draft", "step_recommended", "claude-code", "available", "built_in",
-		"002-done", "approved", "workflow_terminal", "003-broken", "state_invalid"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("features table lacks %q:\n%s", want, view)
+	panel := panelText(m, featuresPanel)
+	for _, want := range []string{"FEATURE", "STATE", "001-alpha", "draft", "002-done", "approved", "003-broken", "state_invalid"} {
+		if !strings.Contains(panel, want) {
+			t.Errorf("features panel lacks %q:\n%s", want, panel)
 		}
+	}
+	main := panelText(m, mainPanel)
+	for _, want := range []string{"Feature: 001-alpha", "State: draft", "Next: step_recommended", "Agent: claude-code",
+		"Availability: available", "Source: built_in"} {
+		if !strings.Contains(main, want) {
+			t.Errorf("main panel lacks %q:\n%s", want, main)
+		}
+	}
+	m, _ = press(t, m, "j")
+	if main := panelText(m, mainPanel); !strings.Contains(main, "Next: workflow_terminal") {
+		t.Errorf("main panel does not follow the selection:\n%s", main)
 	}
 }
 
@@ -100,8 +109,10 @@ func TestNoFeatures(t *testing.T) {
 	source := defaultSource()
 	source.rows = nil
 	m, _ := newLoaded(t, source)
-	// Features has the focus when the cockpit opens (F018 I1).
-	if !strings.Contains(screen(m), "No features under specs/.") || !strings.Contains(screen(m), "/speckit-specify") {
+	// Features has the focus when the cockpit opens (F018 I1); the
+	// explanation wraps inside the panel.
+	text := strings.ReplaceAll(panelText(m, featuresPanel), "\n", "")
+	if !strings.Contains(text, "No features under specs/.") || !strings.Contains(text, "/speckit-specify") {
 		t.Fatalf("no explanation:\n%s", screen(m))
 	}
 	if _, cmd := press(t, m, "enter"); cmd != nil {

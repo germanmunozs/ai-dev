@@ -15,6 +15,8 @@ const (
 	panelCount
 )
 
+var panelNames = [panelCount]string{"Detail", "Status", "Features", "Environment - Agents", "Repository", "Advisor", "Command log"}
+
 // Below the full-layout threshold one panel is drawn at a time (F018-FR-004).
 const fullWidth, fullHeight = 100, 30
 

@@ -16,7 +16,7 @@ func toAdvisor(t *testing.T, m Model) Model {
 
 // shownCommand is the review's command as shown, with its wrapping undone.
 func shownCommand(m Model) string {
-	view := screen(m)
+	view := panelText(m, mainPanel)
 	start, end := strings.Index(view, "Command:\n"), strings.Index(view, "\n\nChanges:")
 	if start < 0 || end < start {
 		return ""

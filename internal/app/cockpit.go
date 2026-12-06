@@ -23,6 +23,7 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/sdd"
 	"github.com/germanmunozs/ai-dev/internal/selection"
 	"github.com/germanmunozs/ai-dev/internal/system"
+	"github.com/germanmunozs/ai-dev/internal/version"
 	"github.com/germanmunozs/ai-dev/internal/workflow"
 )
 
@@ -62,7 +63,21 @@ func cockpitConfig(ctx context.Context, deps Dependencies, executable string, ga
 		Source:  cockpitSource{executor: deps.Executor, root: deps.Root, git: deps.Git},
 		Runner: cockpitRunner{ctx: ctx, launcher: deps.Launcher, executable: executable, gate: gate,
 			stdin: deps.Stdin, stdout: deps.Stdout, stderr: deps.Stderr},
+		Version: version.Version,
+		ASCII:   !utf8Locale(os.Getenv),
 	}
+}
+
+// utf8Locale reports whether the locale, as POSIX resolves it (the first
+// non-empty of LC_ALL, LC_CTYPE, LANG), is UTF-8 (F018 R-04). Only this
+// boolean reaches the cockpit, never a value (F012-FR-018).
+func utf8Locale(getenv func(string) string) bool {
+	for _, name := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
+		if v := strings.ToLower(getenv(name)); v != "" {
+			return strings.Contains(v, "utf-8") || strings.Contains(v, "utf8")
+		}
+	}
+	return false
 }
 
 // signalGate decides, when a signal is received, whether a command owns
