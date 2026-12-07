@@ -73,8 +73,13 @@ type Model struct {
 	// mainScroll and logScroll are the first lines shown by [0] and [6]
 	// when they have no marked line.
 	mainScroll, logScroll int
-	area                  areaID
-	mode                  mode
+	// log is this session's commands; running is the one in flight, as
+	// its review showed it (F018-FR-011).
+	log        []LogEntry
+	logDropped int
+	running    Text
+	area       areaID
+	mode       mode
 	// back is the mode Esc returns to from help, the palette, a form or
 	// a review.
 	back mode
@@ -331,6 +336,7 @@ func (m Model) commandReturned(err error) (tea.Model, tea.Cmd) {
 	default:
 		m.status = Sanitize("The command could not be run: " + err.Error())
 	}
+	m.appendLog(err)
 	m.mode = m.back
 	if m.pendingTerm {
 		return m.quit(143)
@@ -411,9 +417,9 @@ func (m *Model) scroll(delta int) {
 	}
 	last := max(0, len(m.panelContent(p, w, h).lines)-h)
 	if p == mainPanel {
-		m.mainScroll = max(0, min(m.mainScroll+delta, last))
+		m.mainScroll = max(0, min(min(m.mainScroll, last)+delta, last))
 	} else {
-		m.logScroll = max(0, min(m.logScroll+delta, last))
+		m.logScroll = max(0, min(min(m.logScroll, last)+delta, last))
 	}
 }
 
@@ -665,6 +671,7 @@ func (m Model) reviewKey(name string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		args := m.review.args
+		m.running = Sanitize(m.cfg.Runner.Preview(args))
 		m.review = reviewState{}
 		m.mode = runningMode
 		m.status = Text{}

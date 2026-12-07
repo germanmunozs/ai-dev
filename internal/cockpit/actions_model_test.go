@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// openRunAgentReview goes from the dashboard to the review of "run agent"
+// openRunAgentReview goes from the Features panel to the review of "run agent"
 // on 001-alpha with the given instruction.
 func openRunAgentReview(t *testing.T, m Model, instruction string) Model {
 	t.Helper()
@@ -312,5 +312,63 @@ func TestLineAreasShowTheReports(t *testing.T) {
 	m = goTo(t, m, "Repository")
 	if !strings.Contains(screen(m), "repository:     normal") {
 		t.Fatalf("repository:\n%s", screen(m))
+	}
+}
+
+// TestActionsFromTheDetailPanelAndPalette proves F018-FR-020 and User Story
+// 3 scenario 1: started with [0] focused or from the palette, an action
+// runs the same argument vector as from its area in 012.
+func TestActionsFromTheDetailPanelAndPalette(t *testing.T) {
+	cases := []struct {
+		area   string
+		detail []string // keys after focusing [0], up to the review
+		title  string
+		values []string
+		want   []string
+	}{
+		{"Features", []string{"enter", "enter"}, "Run the agent", []string{"do it"}, []string{"agent", "run", "--", "claude-code", "do it"}},
+		{"Features", []string{"enter", "j", "enter"}, "Approve the feature", []string{"me", "specified", ""},
+			[]string{"workflow", "approve", "--approver=me", "--", "001-alpha", "specified"}},
+		{"Agents", []string{"enter", "enter"}, "Configure agents", nil, []string{"setup"}},
+		{"Repository", []string{"enter", "enter"}, "Initialize repository", nil, []string{"init"}},
+		{"Advisor", []string{"enter", "j", "j", "enter"}, "Ask an agent", []string{"codex-cli"}, []string{"advise", "--ask=codex-cli"}},
+	}
+	fill := func(m Model, values []string) Model {
+		for _, v := range values {
+			m = typeText(t, m, v)
+			m, _ = press(t, m, "enter")
+		}
+		return m
+	}
+	for _, c := range cases {
+		base, _ := newLoaded(t, defaultSource())
+		base = goTo(t, base, c.area)
+
+		viaMain, mainRunner := withRunner(base)
+		viaMain, _ = press(t, viaMain, "0")
+		viaMain, _ = press(t, viaMain, c.detail...)
+		viaMain = fill(viaMain, c.values)
+
+		viaPalette, paletteRunner := withRunner(base)
+		viaPalette, _ = press(t, viaPalette, ":")
+		viaPalette = typeText(t, viaPalette, c.title)
+		viaPalette, _ = press(t, viaPalette, "enter")
+		viaPalette = fill(viaPalette, c.values)
+
+		for name, m := range map[string]Model{"[0]": viaMain, "palette": viaPalette} {
+			if m.Mode() != "review" {
+				t.Fatalf("%s %s: mode %s\n%s", c.title, name, m.Mode(), screen(m))
+			}
+		}
+		if shownCommand(viaMain) != shownCommand(viaPalette) {
+			t.Errorf("%s: reviews differ:\n%s\n%s", c.title, shownCommand(viaMain), shownCommand(viaPalette))
+		}
+		press(t, viaMain, "tab", "enter")
+		press(t, viaPalette, "tab", "enter")
+		for name, r := range map[string]*fakeRunner{"[0]": mainRunner, "palette": paletteRunner} {
+			if !reflect.DeepEqual(r.calls, [][]string{c.want}) {
+				t.Errorf("%s from %s: calls %q, want %q", c.title, name, r.calls, c.want)
+			}
+		}
 	}
 }
