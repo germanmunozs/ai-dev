@@ -91,7 +91,7 @@
 
 - [X] T036 Run every gate of plan.md "Quality Gates", including `go test -race ./...` once with the network disabled (for example `sandbox-exec` deny network on macOS or `unshare -n` on Linux; otherwise record that it was not possible and rely on the boundary and source tests), and record each result here (SC-006). This run, with T011's boundary test, is SC-006's evidence; T012's assertion only guards the default.
 - [X] T037 Independent review of the branch by `/code-review`, recording implementing agent, reviewing agent, findings and resolution here and in the PR (constitution VIII).
-- [ ] T038 Owner's manual check: the eight steps of `quickstart.md` on macOS, recorded here with the date and the owner's words (constitution IX). Pending until the owner performs it; steps 1–3 need a v0.7.0 release, so they may be run after publishing, against the previous release installed with `install.sh`.
+- [X] T038 Owner's manual check: the eight steps of `quickstart.md` on macOS, recorded here with the date and the owner's words (constitution IX). Pending until the owner performs it; steps 1–3 need a v0.7.0 release, so they may be run after publishing, against the previous release installed with `install.sh`.
 
 ## Dependencies
 
@@ -180,3 +180,4 @@
   1. `TestNoticeFlow/server_never_answers` failed its cleanup on macOS CI: the lookup, which outlives the command by design, wrote the cache while the test's temporary directory was being removed. The test now waits for the attempt to be recorded (the fix first made in Phase 8, moved to Phase 5).
   2. `TestNoticePTY` failed on Linux CI only. The test's environment lookup returned HOME for every variable, so on Linux it resolved `XDG_STATE_HOME` to HOME and wrote the cache to `$HOME/ai-dev`, while the binary, whose environment holds HOME only, reads `$HOME/.local/state/ai-dev`; macOS uses HOME alone. The lookup now returns HOME only. Two earlier attempts, on the assumption that Linux dropped the PTY's last line (no session leader, the slave kept open while reading), did not fix it; the diagnostic added with the second one (the cache and the binary's version in the failure message) showed the wrong directory. The test keeps the slave open while reading and the diagnostic, which are harmless.
   3. After these, CI passes on all nine PRs (#109–#117): `gates` on macOS and Ubuntu, `git-minimum`, `static-analysis`.
+- **T038 (2026-12-07), owner's manual check:** the owner reported that the manual check passed ("hice la comprobación manual, todo funciona bien"). This is a declared, unauthenticated assertion. Steps 1–3 of `quickstart.md` need a published release newer than the installed one; the report does not say against which release they were run.
