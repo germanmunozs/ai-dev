@@ -47,6 +47,7 @@ Refusal or failure (standard error, exit 1):
 ai-dev: update: refused: not_writable: cannot write /usr/local/bin; reinstall with scripts/install.sh --prefix <a directory you can write>
 ai-dev: update: failed: checksum_mismatch: ai-dev_v0.7.0_linux_amd64.tar.gz does not match SHA256SUMS; nothing was changed
 ai-dev: update: refused: not_a_release: v0.6.1-dev+abc123 is a development build; install a release with scripts/install.sh
+ai-dev: update: refused: platform_unsupported: windows/amd64 is not supported; on Windows use ai-dev inside WSL2
 ```
 
 Progress lines go to standard output; refusals and failures to standard error, one line each.

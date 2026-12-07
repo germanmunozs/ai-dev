@@ -24,6 +24,14 @@
   - `scripts/install.sh` lets an environment variable change where releases are downloaded from, for its tests. A binary that replaces itself must not offer that: anyone able to set the variable could install an arbitrary build that only matches its own checksum file. The release source is fixed in the build; tests replace it without an environment variable.
   - A build whose version is not a release (`vX.Y.Z-dev+<commit>` from `scripts/install-dev.sh`, `unknown` from a plain `go build`) cannot be compared with a release; it neither updates nor shows the notice.
 
+### Session 2026-12-07 (after `/speckit-analyze`)
+
+- **Authority record.** German Munoz, repository owner, asked on 2026-12-07 for the analysis findings C1, U1, A1 and the LOW findings to be applied as proposed ("si, aplícalas todas y haz el commit"). This is a declared, unauthenticated assertion.
+- **U1:** a `platform_unsupported` refusal names WSL2, not the install script (FR-009).
+- **A1:** FR-018 restricts the network rule to the ai-dev process itself; programs it runs keep their own network use.
+- **I2:** help requests never show the notice (FR-016).
+- **C1, I1, I3, G1, G2, T1, E1** change the plan, research, data model and tasks only: a rollback and recovery section in the plan, `Version` in `UpdateDependencies`, the 15 s limit of the lookup in `update`, a concurrency test, the evidence of SC-006, one name for the cache, and the lookup on usage errors.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Update to the latest release with one command (Priority: P1)
@@ -50,7 +58,7 @@ A developer runs `ai-dev update --check` to learn whether a newer release exists
 
 **Why this priority**: It lets a person, or a script, decide before replacing anything.
 
-**Independent Test**: Against the local release stand-in, run the check with a current and an older installed build, in both formats, and check the report and the exit code, and that nothing was written except the notice cache.
+**Independent Test**: Against the local release stand-in, run the check with a current and an older installed build, in both formats, and check the report and the exit code, and that nothing was written except the update-check cache.
 
 **Acceptance Scenarios**:
 
@@ -98,28 +106,28 @@ A developer running ai-dev commands in a terminal, or the cockpit, sees a one-li
 
 - **FR-001**: `ai-dev update [--check] [--format text|json]` MUST exist, and `ai-dev --update` MUST be equivalent to `ai-dev update`. It MUST appear in the help, the per-command help with its exit codes, and the shell completions (Features 009 and 010).
 - **FR-002**: The latest release MUST be the newest published, non-pre-release release of the official ai-dev repository whose tag is `vX.Y.Z`. It MUST be found without credentials. The release source MUST be fixed in the build and MUST NOT be changeable through the environment, configuration or arguments.
-- **FR-003**: `ai-dev update --check` MUST report the installed version, the latest version and whether an update is available, and MUST change nothing except the notice cache (FR-013). It exits 0 when the report was obtained, whether or not an update is available, and 1 when the latest release could not be determined or the installed build is not a release.
+- **FR-003**: `ai-dev update --check` MUST report the installed version, the latest version and whether an update is available, and MUST change nothing except the update-check cache (FR-013). It exits 0 when the report was obtained, whether or not an update is available, and 1 when the latest release could not be determined or the installed build is not a release.
 - **FR-004**: `ai-dev update` MUST, when a newer release exists, download that release's archive for the current platform and its `SHA256SUMS`, and MUST stop before any change if the archive's checksum is missing from the list or differs from it.
 - **FR-005**: When the GitHub CLI (`gh`) is available, ai-dev MUST verify the archive's signed provenance attestation for the official repository and MUST stop before any change if it does not verify. When `gh` is not available, the output MUST say that only the checksum was verified, not the signed provenance. ai-dev MUST NOT pass, read or store any credential for this.
 - **FR-006**: ai-dev MUST check that the archive holds a regular file named `ai-dev` and that this binary reports the expected version, and MUST stop before any change otherwise.
 - **FR-007**: The replacement MUST be atomic: the new binary is staged next to the installed file and renamed over it, with the permissions of an executable. On every failure or interruption, the installed file MUST be unchanged, and no staged or downloaded file MUST remain.
 - **FR-008**: ai-dev MUST NOT install a version older than or equal to the installed one; in that case it reports that it is up to date, downloads nothing and exits 0.
-- **FR-009**: `ai-dev update` MUST refuse with exit 1, stating the reason and changing nothing, when: the installed build is not a release (FR-010); the platform is not supported (`platform_unsupported`); or the directory of the installed file is not writable by the person. It MUST NEVER ask for or use elevated privileges. A refusal MUST name `scripts/install.sh` as the alternative.
+- **FR-009**: `ai-dev update` MUST refuse with exit 1, stating the reason and changing nothing, when: the installed build is not a release (FR-010); the platform is not supported (`platform_unsupported`); or the directory of the installed file is not writable by the person. It MUST NEVER ask for or use elevated privileges. A `not_a_release` or `not_writable` refusal MUST name `scripts/install.sh` as the alternative; a `platform_unsupported` refusal MUST name WSL2, as the other stateful operations do.
 - **FR-010**: A build is a release only when its version is exactly `vX.Y.Z`. Development builds (`vX.Y.Z-dev+<commit>`), builds reporting `unknown` and any other form MUST be treated as not comparable.
 - **FR-011**: The text output MUST state each step as the install script does (download, checksum verified, attestation verified or not, installed path and version). The JSON output MUST be one object with a schema version, the installed and latest versions, the outcome (`up_to_date`, `update_available`, `updated`, `refused` or `failed`), which verifications were done, the installed path when one was replaced, and the reason of a refusal or failure. Exit codes follow the uniform convention: 0 positive result, 1 refusal or failure, 2 usage.
-- **FR-012**: The update MUST change only the installed ai-dev file and the notice cache: no shell startup file, configuration, credential, project file or other program.
+- **FR-012**: The update MUST change only the installed ai-dev file and the update-check cache: no shell startup file, configuration, credential, project file or other program.
 
 **The new-version notice**
 
 - **FR-013**: ai-dev MUST keep, per person and outside any project, a cache holding the latest release version it saw and the time of the last lookup attempt, written atomically and readable only by the person. A missing, unreadable or invalid cache MUST be treated as absent.
 - **FR-014**: A command eligible for the notice (FR-016) MUST look up the latest release only when the last attempt is 24 hours old or more. A failed attempt counts as an attempt. The lookup MUST run alongside the command; the command's output and exit code MUST NOT depend on it, and the command MUST end at most 1 second later than without it. Otherwise no network contact is made.
 - **FR-015**: When the cache names a release newer than the installed build, an eligible command MUST write, after all of its own output, exactly one line to standard error naming the installed and the newer version and `ai-dev update`. Network, cache and parse failures MUST produce no output and MUST NOT change the exit code.
-- **FR-016**: A command is eligible for the notice only when all hold: it is not `version`, `help`, `completion`, `update` or `tui` (FR-017); its format is text; standard output and standard error are both terminals; the variable `AI_DEV_NO_UPDATE_CHECK` is unset or empty; the variable `CI` is unset or empty; the installed build is a release (FR-010); and the platform is supported. An ineligible command MUST neither look up nor write a notice.
+- **FR-016**: A command is eligible for the notice only when all hold: it is not `version`, `help`, `completion`, `update` or `tui` (FR-017), nor a help request (`--help`, `-h` or `help <command>`); its format is text; standard output and standard error are both terminals; the variable `AI_DEV_NO_UPDATE_CHECK` is unset or empty; the variable `CI` is unset or empty; the installed build is a release (FR-010); and the platform is supported. An ineligible command MUST neither look up nor write a notice.
 - **FR-017**: `ai-dev tui` MUST follow the same lookup rules (FR-013, FR-014, FR-016 except the format and the command name), and when a newer release is known, the cockpit's bottom line MUST say that an update is available and name the version, in words. If the lookup finishes after the cockpit opened, the cockpit MAY show the result once it arrives; it MUST NOT poll. The cockpit itself MUST NOT contact the network or read or write files (F012-FR-017 unchanged). No stderr notice follows the cockpit.
 
 **Network and trust**
 
-- **FR-018**: The only network contact of ai-dev MUST be HTTPS requests for the official repository's public release information and assets, on GitHub's hosts, with redirects followed only to HTTPS GitHub hosts. Requests MUST carry no credential, cookie, project data, path, environment value or identifier of the person or machine, and ai-dev MUST NOT send telemetry.
+- **FR-018**: The only network contact of the ai-dev process itself MUST be HTTPS requests for the official repository's public release information and assets, on GitHub's hosts, with redirects followed only to HTTPS GitHub hosts. Requests MUST carry no credential, cookie, project data, path, environment value or identifier of the person or machine, and ai-dev MUST NOT send telemetry. Programs that ai-dev runs (`gh` in FR-005, agents in 002, generators in 017) use the network on their own account, as before.
 - **FR-019**: Every response MUST be treated as untrusted: read up to a fixed size, with a time limit; a version MUST be used or displayed only if it is a valid `vX.Y.Z`; no other text from a response MUST reach the terminal.
 - **FR-020**: Every requirement of Features 001–018 not listed in the Required Amendments MUST hold unchanged. In particular, `ai-dev version` still never contacts the network (F009-FR-001), and the standard output, JSON output and exit code of every existing command are unchanged.
 
@@ -137,7 +145,7 @@ A developer running ai-dev commands in a terminal, or the cockpit, sees a one-li
 
 - **Release**: a published, non-pre-release version of ai-dev with tag `vX.Y.Z`, one archive per platform, a checksum list and a signed provenance attestation per archive.
 - **Installed Build**: the ai-dev file the running process was started from, after resolving symbolic links, and the version it reports.
-- **Update Check Cache**: per person, outside any project: the latest release version seen and the time of the last lookup attempt. It holds nothing else.
+- **Update-Check Cache** (`update-check.json`): per person, outside any project: the latest release version seen and the time of the last lookup attempt. It holds nothing else.
 - **Update Outcome**: up to date, update available, updated, refused or failed, with the verifications done and the reason.
 
 ## Success Criteria *(mandatory)*

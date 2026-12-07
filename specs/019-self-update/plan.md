@@ -38,7 +38,7 @@ Add `ai-dev update [--check]` (alias `--update`), which finds the latest release
 | II. Architecture Before Framework | PASS: the boundary follows the spec: one package owns every network and archive operation; the CLI decides eligibility and output; the cockpit stays presentation-only |
 | III. Simplicity and YAGNI | PASS: standard library only (R-01); no background process (R-08); one cache file next to existing state (R-09); no update channels, versions or rollback beyond the atomic rename |
 | IV. Testable by Design | PASS: every network, verification and cleanup path is driven by TLS test servers and fixtures; eligibility is a pure function; the 1-second bound and the no-network rule are tested (R-11) |
-| V. Security by Design | PASS: threats and mitigations below; human approval is the owner's (spec), and `update` runs only on the person's own command |
+| V. Security by Design | PASS: threats and mitigations below; human approval is the owner's (spec), and `update` runs only on the person's own command; rollback and recovery are documented below before the release is authorized |
 | VI. Observability by Design | PASS: every step of `update` is printed or reported in JSON with a reason code; the notice path is silent by design (F019-FR-015) and its state is the inspectable cache file |
 | VII. Reproducibility | PASS: no change to `go.mod`/`go.sum`; tests need no network; same CI |
 | VIII. AI-Assisted Engineering | PASS: implemented by Claude Code; an independent review before the PR, recorded with findings and resolution |
@@ -88,7 +88,7 @@ internal/cockpit
   view.go      bottom line suffix
 ```
 
-`UpdateDependencies` (in `internal/app`) bundles `Source *update.Source`, `LookupEnv`, `Now`, `Executable` (`os.Executable`), `StateDir` (from `gitmanager.ResolveStateRoot`'s parent), `GOOS`, `GOARCH` and the `system.Executor` used for `gh` and the staged binary. A nil `Source` disables lookups and notices; tests leave it nil unless they test this feature.
+`UpdateDependencies` (in `internal/app`) bundles `Source *update.Source`, `LookupEnv`, `Now`, `Executable` (`os.Executable`), `StateDir` (from `gitmanager.ResolveStateRoot`'s parent), `GOOS`, `GOARCH`, `Version` (`version.Read().Version`) and the `system.Executor` used for `gh` and the staged binary. A nil `Source` disables lookups and notices; tests leave it nil unless they test this feature.
 
 ### Key decisions
 
@@ -111,6 +111,16 @@ internal/cockpit
 - `internal/app/app.go`: `topLevelUsage` names `update` (A1).
 - Test helpers that run the built binary: `AI_DEV_NO_UPDATE_CHECK=1`.
 - `docs/commands(.es).md`, `docs/security-model(.es).md` (first network use, what is sent, the hosts, the opt-out), `docs/known-limitations(.es).md` (without `gh`; SIGKILL), new `docs/features/019-self-update(.es).md`, `docs/features/018-…` (bottom line), README(.es) (status row, update instructions next to the install script), CHANGELOG(.es) `[Unreleased]` Added. Release as v0.7.0 (R-13).
+
+### Rollback and recovery
+
+Required by the constitution ("Development Workflow and Quality Gates") before the release is authorized.
+
+- **A person who wants the previous version:** `ai-dev update` never downgrades (F019-FR-008), so the way back is the install script, which this feature leaves unchanged: `sh install.sh --version vX.Y.Z`. The documentation states it next to `ai-dev update`.
+- **A defective release:** publish a fixed patch release; `/releases/latest` then points to it and `ai-dev update` reaches it. If the defect is serious, mark the bad release as a pre-release on GitHub: `/releases/latest` returns to the previous release at once, the notice stops pointing to the bad one, and `update` stops installing it. Releases are not deleted, so their attestations stay verifiable.
+- **A defective `update` command:** the install script is an independent path that does not run the installed binary, so people on a release whose `update` is broken recover with `sh install.sh`.
+- **A defective notice:** `AI_DEV_NO_UPDATE_CHECK=1` turns it off with no reinstall; the cache file can be deleted at any time.
+- **This feature's first release (v0.7.0):** nobody has `update` before installing v0.7.0 with the install script, so a defect in it cannot block anyone's way to v0.7.1.
 
 ## Quality Gates
 

@@ -17,7 +17,7 @@
 
 Set only by code (`cmd/ai-dev/main.go` or a test), never by the environment (R-03).
 
-## Update Check Cache (`update-check.json`)
+## Update-Check Cache (`update-check.json`)
 
 | Field | Type | Rule |
 |---|---|---|
