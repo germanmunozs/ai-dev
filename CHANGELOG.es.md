@@ -10,6 +10,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+### Changed
+
+- `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.6.1-dev+<commit>` en lugar de `v0.5.3-dev+<commit>`.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added
