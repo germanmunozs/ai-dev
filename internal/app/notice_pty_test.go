@@ -32,8 +32,12 @@ func TestNoticePTY(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	home := t.TempDir()
+	// The binary's environment holds HOME only, so XDG_STATE_HOME is unset.
 	dir, ok := updateStateDir(UpdateDependencies{GOOS: runtime.GOOS, LookupEnv: func(k string) (string, bool) {
-		return home, k == "HOME"
+		if k == "HOME" {
+			return home, true
+		}
+		return "", false
 	}})
 	if !ok {
 		t.Fatal("no state directory")
@@ -80,11 +84,9 @@ func runInPTY(t *testing.T, bin string, env []string, args ...string) string {
 	defer master.Close()
 	cmd := exec.Command(bin, args...)
 	cmd.Env = env
-	// The command is not made a session leader, and this process keeps the
-	// slave open until the output is read: on Linux, closing the last
-	// slave descriptor, or the exit of a session leader with a controlling
-	// terminal, can drop output not yet read, and the notice is the last
-	// line. The descriptors are a terminal for the command either way.
+	// This process keeps the slave open until the reader has drained the
+	// command's output, so the reader ends only after the last line, the
+	// notice. The descriptors are a terminal for the command.
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	if err := cmd.Start(); err != nil {
 		slave.Close()
