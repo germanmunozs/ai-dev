@@ -1,9 +1,15 @@
 package app
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -259,4 +265,114 @@ func checkJSON(t *testing.T, e *updateEnv, wantCode int, args ...string) map[str
 		}
 	}
 	return wire
+}
+
+// serveRelease adds release tag's linux/amd64 archive and SHA256SUMS to the
+// stand-in; the archive holds an ai-dev file with content body.
+func (s *releaseStandIn) serveRelease(t *testing.T, tag, body string) {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	tw.WriteHeader(&tar.Header{Name: "ai-dev", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(body))})
+	tw.Write([]byte(body))
+	tw.Close()
+	gz.Close()
+	archive := buf.Bytes()
+	asset := "ai-dev_" + tag + "_linux_amd64.tar.gz"
+	sum := sha256.Sum256(archive)
+	base := "/owner/repo/releases/download/" + tag + "/"
+	s.mux.HandleFunc(base+asset, func(w http.ResponseWriter, _ *http.Request) { w.Write(archive) })
+	s.mux.HandleFunc(base+"SHA256SUMS", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, "%s  %s\n", hex.EncodeToString(sum[:]), asset)
+	})
+}
+
+// TestUpdateInstalls proves User Story 1 scenarios 1–3 and the contract's
+// text and JSON output.
+func TestUpdateInstalls(t *testing.T) {
+	s := newReleaseStandIn(t, "v0.7.0")
+	s.serveRelease(t, "v0.7.0", "new build\n")
+	report := `{"schema_version":"ai-dev.version/v1","version":"v0.7.0"}`
+
+	e := newUpdateEnv(t, s, "v0.6.0")
+	e.deps.Executor = &fakeExecutor{stdout: report}
+	code, stdout, stderr := e.run(t)
+	want := "Installed: v0.6.0. Latest release: v0.7.0.\n" +
+		"Downloading ai-dev v0.7.0 for linux/amd64...\n" +
+		"Checksum verified.\n" +
+		"Note: the GitHub CLI (gh) is not installed, so only the checksum was verified, not the signed provenance.\n" +
+		"Updated " + resolved(t, e.installed) + " to v0.7.0.\n"
+	if code != 0 || stderr != "" || stdout != want {
+		t.Fatalf("update: exit %d\nstdout %q\nwant   %q\nstderr %q", code, stdout, want, stderr)
+	}
+	if data, _ := os.ReadFile(e.installed); string(data) != "new build\n" {
+		t.Fatalf("installed %q", data)
+	}
+
+	e = newUpdateEnv(t, s, "v0.6.0")
+	e.deps.Executor = &fakeExecutor{stdout: report, paths: map[string]string{"gh": "/usr/bin/gh"}}
+	wire := checkJSON(t, e, 0, "--format", "json")
+	verification, _ := wire["verification"].(map[string]any)
+	if wire["outcome"] != "updated" || wire["path"] != resolved(t, e.installed) || verification["checksum"] != "verified" || verification["attestation"] != "verified" {
+		t.Fatalf("update JSON: %v", wire)
+	}
+
+	// Up to date: nothing is downloaded.
+	before := s.requests.Load()
+	e = newUpdateEnv(t, s, "v0.7.0")
+	if code, stdout, _ := e.run(t); code != 0 || stdout != "ai-dev v0.7.0 is the latest release; nothing to update.\n" {
+		t.Fatalf("up to date: exit %d, stdout %q", code, stdout)
+	}
+	if s.requests.Load() != before+1 {
+		t.Errorf("up to date made %d requests, want only the lookup", s.requests.Load()-before)
+	}
+	if data, _ := os.ReadFile(e.installed); string(data) != "old build\n" {
+		t.Errorf("up to date changed the file")
+	}
+}
+
+// TestUpdateInstallFailures proves User Story 1 scenario 4 and F019-FR-009.
+func TestUpdateInstallFailures(t *testing.T) {
+	s := newReleaseStandIn(t, "v0.7.0")
+	s.serveRelease(t, "v0.7.0", "new build\n")
+
+	e := newUpdateEnv(t, s, "v0.6.0")
+	e.deps.Executor = &fakeExecutor{stdout: `{"version":"v0.6.9"}`}
+	code, stdout, stderr := e.run(t)
+	if code != 1 || !strings.HasPrefix(stdout, "Installed: v0.6.0. Latest release: v0.7.0.\n") ||
+		!strings.HasPrefix(stderr, "ai-dev: update: failed: version_mismatch: ") || strings.Count(stderr, "\n") != 1 {
+		t.Fatalf("version mismatch: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if data, _ := os.ReadFile(e.installed); string(data) != "old build\n" {
+		t.Errorf("the file changed")
+	}
+
+	if os.Geteuid() != 0 {
+		e = newUpdateEnv(t, s, "v0.6.0")
+		dir := filepath.Dir(e.installed)
+		os.Chmod(dir, 0o555)
+		defer os.Chmod(dir, 0o755)
+		code, _, stderr = e.run(t)
+		if code != 1 || !strings.HasPrefix(stderr, "ai-dev: update: refused: not_writable: ") || !strings.Contains(stderr, "scripts/install.sh --prefix") {
+			t.Fatalf("not writable: exit %d, stderr %q", code, stderr)
+		}
+	}
+
+	e = newUpdateEnv(t, s, "v0.6.0")
+	e.deps.Executable = func() (string, error) { return "", errors.New("no executable") }
+	if code, _, stderr := e.run(t); code != 1 || !strings.HasPrefix(stderr, "ai-dev: update: failed: replace_failed: ") {
+		t.Fatalf("no executable: exit %d, stderr %q", code, stderr)
+	}
+}
+
+// resolved is path with its symbolic links resolved (on macOS the
+// temporary directory is under the /var link).
+func resolved(t *testing.T, path string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }

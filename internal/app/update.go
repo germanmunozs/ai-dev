@@ -6,6 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/update"
@@ -71,11 +75,44 @@ func RunUpdate(ctx context.Context, args []string, deps UpdateDependencies, stdo
 		}
 		return out.done(report, fmt.Sprintf("ai-dev %s is newer than the latest release, %s; nothing to update.", report.Installed, report.Latest))
 	}
-	report.Outcome = "update_available"
-	// Without --check, Phase 4 (T020) installs the release here; until then
-	// both forms report.
-	_ = *check
-	return out.done(report, fmt.Sprintf("Installed: %s. Latest release: %s. Run \"ai-dev update\" to install it.", report.Installed, report.Latest))
+	if *check {
+		report.Outcome = "update_available"
+		return out.done(report, fmt.Sprintf("Installed: %s. Latest release: %s. Run \"ai-dev update\" to install it.", report.Installed, report.Latest))
+	}
+	out.line(fmt.Sprintf("Installed: %s. Latest release: %s.", report.Installed, report.Latest))
+	return installLatest(ctx, deps, latest, report, out)
+}
+
+// installLatest replaces the running build with latest. SIGINT, SIGTERM and
+// SIGHUP cancel it, so its cleanup runs and the installed file is left as
+// it was (F019-FR-007, research R-05).
+func installLatest(ctx context.Context, deps UpdateDependencies, latest update.Version, report updateReport, out updateOutput) int {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	target, err := installedFile(deps)
+	if err != nil {
+		return out.stop(report, err)
+	}
+	result, err := update.Install(ctx, deps.Source, deps.Executor, target, latest, deps.GOOS, deps.GOARCH, out.line)
+	if err != nil {
+		return out.stop(report, err)
+	}
+	report.Outcome, report.Path = "updated", result.Path
+	report.Verification = &updateVerification{Checksum: "verified", Attestation: result.Attestation}
+	return out.done(report, fmt.Sprintf("Updated %s to %s.", result.Path, report.Latest))
+}
+
+// installedFile is the file the running ai-dev was started from, after
+// resolving symbolic links: the link is kept and its target replaced.
+func installedFile(deps UpdateDependencies) (string, error) {
+	path, err := deps.Executable()
+	if err == nil {
+		path, err = filepath.EvalSymlinks(path)
+	}
+	if err != nil {
+		return "", &update.Error{Reason: update.ReplaceFailed, Detail: "cannot find the running ai-dev: " + update.Clean(err.Error())}
+	}
+	return path, nil
 }
 
 // updatable refuses, before any request, a build that is not a release or
@@ -119,6 +156,13 @@ func lookupLatest(ctx context.Context, deps UpdateDependencies) (update.Version,
 type updateOutput struct {
 	json           bool
 	stdout, stderr io.Writer
+}
+
+// line writes a progress line; JSON mode writes only the final report.
+func (o updateOutput) line(text string) {
+	if !o.json {
+		fmt.Fprintln(o.stdout, text)
+	}
 }
 
 // done ends with a positive outcome (exit 0).
