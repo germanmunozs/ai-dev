@@ -89,7 +89,7 @@
 
 ## Phase 8: Polish and gates
 
-- [ ] T036 Run every gate of plan.md "Quality Gates", including `go test -race ./...` once with the network disabled (for example `sandbox-exec` deny network on macOS or `unshare -n` on Linux; otherwise record that it was not possible and rely on the boundary and source tests), and record each result here (SC-006). This run, with T011's boundary test, is SC-006's evidence; T012's assertion only guards the default.
+- [X] T036 Run every gate of plan.md "Quality Gates", including `go test -race ./...` once with the network disabled (for example `sandbox-exec` deny network on macOS or `unshare -n` on Linux; otherwise record that it was not possible and rely on the boundary and source tests), and record each result here (SC-006). This run, with T011's boundary test, is SC-006's evidence; T012's assertion only guards the default.
 - [ ] T037 Independent review of the branch by `/code-review`, recording implementing agent, reviewing agent, findings and resolution here and in the PR (constitution VIII).
 - [ ] T038 Owner's manual check: the eight steps of `quickstart.md` on macOS, recorded here with the date and the owner's words (constitution IX). Pending until the owner performs it; steps 1–3 need a v0.7.0 release, so they may be run after publishing, against the previous release installed with `install.sh`.
 
@@ -145,3 +145,19 @@
   2. **T030:** in the cockpit, `internal/app` waits for the whole lookup (at most 5 s) before sending on the channel: the cockpit keeps running, so the 1-second bound of commands does not apply. The app tests are in a new file, `internal/app/cockpit_update_test.go`.
 - **Phase 6 gates:** `gofmt -l .` empty; `go vet ./...`; `staticcheck ./...` (darwin, linux); `GOOS=windows go build ./...`; `go test -race ./...` exit 0; the cockpit boundary test passes.
 - **Phase 7 (T031–T035):** besides the files the tasks name, `docs/architecture(.es).md` gained the `update` package, its boundary rule and the cache in the persistence table, and `SECURITY(.es).md` gained the scope of `ai-dev update` and the notice. The documentation tests (translations in step, links and anchors) pass.
+- **T036 (2026-12-07), every gate of plan.md:**
+
+  | Gate | Result |
+  |---|---|
+  | Format | `gofmt -l .`: no output |
+  | Vet | `go vet ./...`: pass |
+  | Static analysis | `staticcheck ./...` v0.8.2 for darwin and linux: pass |
+  | Vulnerabilities | `govulncheck ./...` v1.10.0: no vulnerabilities found (`net/http` now reachable) |
+  | Dependencies | `git diff origin/main -- go.mod go.sum`: empty |
+  | Build | `go build ./cmd/ai-dev` for darwin, linux, windows: pass |
+  | Boundaries | cockpit, guide and `internal/update` network boundary tests: pass |
+  | Tests without network | `go test -race ./...` under `sandbox-exec` with outbound network to any non-localhost address denied (checked first: `curl https://github.com` fails, a localhost server answers): every package passes except `TestWatchBlockedClient`, which the sandbox prevents from running `/bin/ps`. That test passes outside the sandbox; it uses no network. |
+  | Notice bound | `TestNoticeFlow/server_never_answers`: the command ends within 1.2 s with a server that never answers, with the same output and exit code |
+  | Regression | suites of 001–018 pass, with only the usage-line and catalog expectations of amendment A1 updated |
+
+  Found and fixed by this run: `TestNoticeFlow/server_never_answers` could fail its cleanup because the lookup, which outlives the command by design, wrote the cache while the test's temporary directory was being removed. The test now waits for the lookup's attempt to be recorded; it passed 20 runs in a row under `-race`. This is SC-006's evidence, with T011's boundary test; T012's assertion only guards the default.
