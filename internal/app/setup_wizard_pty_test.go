@@ -60,7 +60,7 @@ func startSetupTerminal(t *testing.T, bin, project, agents string) *setupTermina
 	master, slave := openPTY(t)
 	cmd := exec.Command(bin, "setup")
 	cmd.Dir = project
-	cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm", "PATH=" + agents}
+	cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm", "PATH=" + agents, noUpdateCheck}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := cmd.Start(); err != nil {

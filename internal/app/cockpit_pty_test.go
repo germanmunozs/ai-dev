@@ -70,7 +70,7 @@ func startCockpit(t *testing.T, bin, project, agents string) *cockpitTerminal {
 	c := &cockpitTerminal{t: t, master: master, slave: slave, before: terminalAttributes(t, master)}
 	c.cmd = exec.Command(bin, "tui")
 	c.cmd.Dir = project
-	c.cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm-256color", "PATH=" + agents + ":/usr/bin:/bin"}
+	c.cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm-256color", "PATH=" + agents + ":/usr/bin:/bin", noUpdateCheck}
 	c.cmd.Stdin, c.cmd.Stdout, c.cmd.Stderr = slave, slave, slave
 	c.cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := c.cmd.Start(); err != nil {

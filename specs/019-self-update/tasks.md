@@ -19,8 +19,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Record the baseline: run `gofmt -l .`, `go vet ./...` and `go test -race ./...` on `ae9dc78`'s code (unchanged on this branch) and note under "Implementation record" that they pass.
-- [ ] T002 [P] Set `AI_DEV_NO_UPDATE_CHECK=1` in the environment of every test that runs the built binary in a pseudo-terminal (`internal/app/cockpit_pty_test.go`, `completion_pty_test.go`, `setup_wizard_pty_test.go`, `new_wizard_pty_test.go`, and any other `*_test.go` found by `grep -rln 'pty' --include='*_test.go' cmd internal` that starts the binary with a terminal on stdout and stderr), so no later phase lets a test reach GitHub (research R-11). Tests still pass.
+- [X] T001 Record the baseline: run `gofmt -l .`, `go vet ./...` and `go test -race ./...` on `ae9dc78`'s code (unchanged on this branch) and note under "Implementation record" that they pass.
+- [X] T002 [P] Set `AI_DEV_NO_UPDATE_CHECK=1` in the environment of every test that runs the built binary in a pseudo-terminal (`internal/app/cockpit_pty_test.go`, `completion_pty_test.go`, `setup_wizard_pty_test.go`, `new_wizard_pty_test.go`, and any other `*_test.go` found by `grep -rln 'pty' --include='*_test.go' cmd internal` that starts the binary with a terminal on stdout and stderr), so no later phase lets a test reach GitHub (research R-11). Tests still pass.
 
 ## Phase 2: Foundational (blocks every story)
 
@@ -112,3 +112,6 @@
 4. One PR per phase, stacked on `feature/019-self-update`, as in 018.
 
 ## Implementation record
+
+- **T001 (2026-12-07):** on `ae9dc78`'s code, `gofmt -l .` printed nothing, `go vet ./...` passed and `go test -race ./...` exited 0.
+- **T002:** the four PTY test files of `internal/app` (`cockpit_pty_test.go`, `completion_pty_test.go`, `setup_wizard_pty_test.go`, `new_wizard_pty_test.go`) set `AI_DEV_NO_UPDATE_CHECK=1` through the constant `noUpdateCheck`. The `cmd/ai-dev` tests that run the binary read its output through a pipe, so they are never eligible for the notice; they need no change.
