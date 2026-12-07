@@ -64,6 +64,7 @@ type release struct {
 	sums     string
 	missing  bool // serve no archive
 	stall    chan struct{}
+	midBody  bool // with stall: send headers and part of the body first
 	requests atomic.Int32
 }
 
@@ -115,6 +116,11 @@ func serve(t *testing.T, r *release) (*Source, *httptest.Server) {
 	mux.HandleFunc(base+assetName(r.tag), func(w http.ResponseWriter, req *http.Request) {
 		r.requests.Add(1)
 		if r.stall != nil {
+			if r.midBody {
+				w.Header().Set("Content-Length", fmt.Sprint(len(r.archive)))
+				w.Write(r.archive[:len(r.archive)/2])
+				w.(http.Flusher).Flush()
+			}
 			close(r.stall)
 			<-req.Context().Done()
 			return
@@ -410,15 +416,17 @@ func TestInstallDownloadTimeout(t *testing.T) {
 	saved := archiveTimeout
 	archiveTimeout = 300 * time.Millisecond
 	defer func() { archiveTimeout = saved }()
-	r := goodRelease(t, "v0.7.0")
-	r.stall = make(chan struct{})
-	src, _ := serve(t, r)
-	target, _ := installed(t)
-	start := time.Now()
-	_, err := install(t, src, &fakeExec{reports: versionJSON("v0.7.0")}, target, context.Background())
-	var e *Error
-	if !errors.As(err, &e) || e.Reason != DownloadFailed || time.Since(start) > 5*time.Second {
-		t.Fatalf("stalled download: %v after %v", err, time.Since(start))
+	for _, midBody := range []bool{false, true} {
+		r := goodRelease(t, "v0.7.0")
+		r.stall, r.midBody = make(chan struct{}), midBody
+		src, _ := serve(t, r)
+		target, _ := installed(t)
+		start := time.Now()
+		_, err := install(t, src, &fakeExec{reports: versionJSON("v0.7.0")}, target, context.Background())
+		var e *Error
+		if !errors.As(err, &e) || e.Reason != DownloadFailed || time.Since(start) > 5*time.Second {
+			t.Fatalf("stalled download (mid-body %v): %v after %v", midBody, err, time.Since(start))
+		}
+		assertUnchanged(t, target)
 	}
-	assertUnchanged(t, target)
 }
