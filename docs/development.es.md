@@ -49,7 +49,7 @@ Desde la Feature 012 el binario depende de Bubble Tea v2 y Lip Gloss v2 (22 mód
 
 ## Instalar una versión de desarrollo para probar
 
-Para probar cambios que aún no están en un release, [`scripts/install-dev.sh`](../scripts/install-dev.sh) compila este checkout y deja el binario en `~/.local/bin/ai-dev`. Marca la versión como `v0.5.3-dev+<commit>`, con `.dirty` si hay cambios sin commit. No edita archivos de arranque del shell, configuración ni credenciales: si `~/.local/bin` no está en el `PATH`, indica qué añadir.
+Para probar cambios que aún no están en un release, [`scripts/install-dev.sh`](../scripts/install-dev.sh) compila este checkout y deja el binario en `~/.local/bin/ai-dev`. Marca la versión como `v0.6.1-dev+<commit>`, con `.dirty` si hay cambios sin commit. No edita archivos de arranque del shell, configuración ni credenciales: si `~/.local/bin` no está en el `PATH`, indica qué añadir.
 
 ```sh
 scripts/install-dev.sh                      # compilar e instalar (--prefix DIR para otro destino)
@@ -65,14 +65,14 @@ El sandbox es un repositorio git con una feature (`specs/001-demo`) y unos `clau
 Un build local informa de la versión que Go le asigna y de su commit. Para un release se fija la versión al enlazar:
 
 ```sh
-go build -ldflags "-X github.com/germanmunozs/ai-dev/internal/version.Version=v0.5.2" -o ai-dev ./cmd/ai-dev
+go build -ldflags "-X github.com/germanmunozs/ai-dev/internal/version.Version=v0.6.0" -o ai-dev ./cmd/ai-dev
 ```
 
 También se puede instalar con `go install github.com/germanmunozs/ai-dev/cmd/ai-dev@latest`, o descargar un binario de [Releases](https://github.com/germanmunozs/ai-dev/releases). Cada release trae un archivo por plataforma (macOS y Linux, amd64 y arm64), `SHA256SUMS` y una attestation de procedencia firmada. Para verificarlo antes de usarlo:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing
-gh attestation verify ai-dev_v0.5.2_darwin_arm64.tar.gz --repo germanmunozs/ai-dev
+gh attestation verify ai-dev_v0.6.0_darwin_arm64.tar.gz --repo germanmunozs/ai-dev
 ```
 
 **Publicar un release** (responsable del proyecto):
