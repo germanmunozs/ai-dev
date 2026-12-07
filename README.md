@@ -41,6 +41,7 @@ An agent finishing successfully, an artifact existing or a transition being vali
 | 015 Project Event Watch | `ai-dev watch` | Implemented |
 | 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implemented |
 | 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implemented; the real-toolchain verification (SC-002) is pending |
+| 018 TUI Multipanel Layout | `ai-dev tui` (numbered panels, panel keys, mouse, command log) | Implemented; the owner's manual check is pending |
 
 Each feature has its specification, plan, contracts, data model and tasks in [`specs/`](specs/).
 
@@ -114,6 +115,7 @@ To start a new project instead, `ai-dev new` creates it from a chosen stack and 
   - [015 · Project Event Watch](docs/features/015-project-event-watch.md)
   - [016 · Agent Extension Advisor](docs/features/016-agent-extension-advisor.md)
   - [017 · Project Initializer](docs/features/017-project-initializer.md)
+  - [018 · TUI Multipanel Layout](docs/features/018-tui-multipanel-layout.md)
 - [Security model](docs/security-model.md) and [known limitations](docs/known-limitations.md).
 - [Development and quality](docs/development.md): checks, third-party dependencies, development builds and the engineering process.
 - [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md) and [changelog](CHANGELOG.md).

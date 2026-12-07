@@ -8,6 +8,7 @@
 - **Versión mínima de Git (2.45), resuelto:** el job de CI `git-minimum` compila Git 2.45.0 en el runner, desde el tarball oficial con su SHA-256 fijado, y ejecuta con él las suites que usan Git de verdad (VER-01, T132). Ya pasó en verde por primera vez (job 136054532762), así que la versión mínima queda verificada con Git real.
 - **Ventana residual de recuperación (REC-06):** si el proceso muere después de crear el commit y antes de instalar el índice, la recuperación usa los comandos de Git (`git read-tree HEAD` o borrar `.git/index.lock`).
 - **Claims huérfanos (REC-07):** una autorización cuyo claim quedó huérfano por un crash antes de la intención no se reasigna; hay que emitir una nueva.
+- **Ratón en el cockpit (018):** mientras `ai-dev tui` recibe el ratón, la mayoría de terminales solo seleccionan texto manteniendo `Shift`.
 - **SIGKILL:** no se puede aplazar; se recupera por la vía de crash.
 - **Instrucción `-` en Codex CLI (002, enmienda 1):** si la instrucción es exactamente `-`, Codex CLI lee el prompt de stdin en vez de recibir `-`.
 - **Pérdida de energía (DUR-01):** no se simuló a nivel de bloque (T134, cerrada como declinada por el responsable). El orden de fsync y de sincronización de directorios está cubierto por inyección de fallos en cada paso y por SIGKILL en cada paso duradero.
@@ -18,4 +19,4 @@
   - orquestación en segundo plano;
   - operaciones Git remotas (push, fetch);
   - commits más allá del inicial;
-  - en el cockpit (012): historial de ejecuciones, sesiones autónomas, estado, diff, push o merge de Git, temas y teclas configurables, y la integración con Neovim.
+  - en el cockpit (012, 018): un historial de ejecuciones que se conserve entre sesiones (el command log dura una sesión), sesiones autónomas, estado, diff, push o merge de Git, temas y teclas configurables, y la integración con Neovim.
