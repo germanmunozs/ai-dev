@@ -31,6 +31,10 @@
 - **I1:** the cockpit opens with [2] Features focused (User Story 1).
 - **C1, U1, U2** change the plan's artifacts and tasks only: the palette keeps one entry per area, Environment and Agents included (F012-FR-014); the Status panel shows the Dashboard's five rows and the evaluation time, without 012's blank line and key hint; the locale check is a pure function.
 
+### Session 2026-12-07 (amended by Feature 019, A2)
+
+- Feature 019 (`specs/019-self-update/spec.md`), approved by the owner on 2026-12-07 ("si, apruebo la 019, haz el commit y ejecuta /speckit-plan"), amends F018-FR-001. This is a declared, unauthenticated assertion. Once Feature 019 is implemented, the bottom line may also say, in words, that an update is available and name the version (F019-FR-017). The cockpit still neither polls, nor uses the network or files (F012-FR-006, F012-FR-017 unchanged).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See the whole project at a glance (Priority: P1)

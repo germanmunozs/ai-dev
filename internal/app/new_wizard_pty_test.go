@@ -27,7 +27,7 @@ func TestNewWizardInPTY(t *testing.T) {
 
 	master, slave := openPTY(t)
 	cmd := exec.Command(bin, "new", "--project-dir", target)
-	cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm", "PATH=" + fakes + ":/usr/bin:/bin", "AI_DEV_FAKE_LOG=" + log}
+	cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm", "PATH=" + fakes + ":/usr/bin:/bin", "AI_DEV_FAKE_LOG=" + log, noUpdateCheck}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := cmd.Start(); err != nil {
@@ -108,7 +108,7 @@ func TestNewWizardOffersInPTY(t *testing.T) {
 
 	master, slave := openPTY(t)
 	cmd := exec.Command(bin, "new", "--project-dir", target)
-	cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm", "PATH=" + fakes + ":/usr/bin:/bin", "AI_DEV_FAKE_LOG=" + log}
+	cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm", "PATH=" + fakes + ":/usr/bin:/bin", "AI_DEV_FAKE_LOG=" + log, noUpdateCheck}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := cmd.Start(); err != nil {
