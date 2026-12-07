@@ -2,7 +2,6 @@ package cockpit
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -329,16 +328,9 @@ func (m Model) commandReturned(err error) (tea.Model, tea.Cmd) {
 	if m.mode != runningMode {
 		return m, nil
 	}
-	var exit CommandExit
-	switch {
-	case err == nil:
-		m.status = Sanitize("The command exited with code 0.")
-	case errors.As(err, &exit):
-		m.status = Sanitize("The command " + strings.TrimPrefix(exit.Error(), "the command ") + ".")
-	default:
-		m.status = Sanitize("The command could not be run: " + err.Error())
-	}
-	m.appendLog(err)
+	status, outcome := classify(err)
+	m.status = Sanitize(status)
+	m.appendLog(outcome)
 	m.mode = m.back
 	if m.pendingTerm {
 		return m.quit(143)

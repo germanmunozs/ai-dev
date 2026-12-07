@@ -18,20 +18,24 @@ type LogEntry struct {
 // logCap is the number of entries kept; older ones are counted, not shown.
 const logCap = 200
 
-// appendLog records the command in flight with the outcome err reports, the
-// same classification as the status line (R-07), and scrolls to it.
-func (m *Model) appendLog(err error) {
+// classify is the one reading of a command's end: the status line and the
+// log entry (R-07, review F8).
+func classify(err error) (status, outcome string) {
 	var exit CommandExit
-	outcome := "exit 0"
 	switch {
 	case err == nil:
+		return "The command exited with code 0.", "exit 0"
 	case errors.As(err, &exit) && exit.Signaled:
-		outcome = "terminated by a signal"
+		return "The command was terminated by a signal.", "terminated by a signal"
 	case errors.As(err, &exit):
-		outcome = fmt.Sprintf("exit %d", exit.Code)
-	default:
-		outcome = "could not be launched"
+		return fmt.Sprintf("The command exited with code %d.", exit.Code), fmt.Sprintf("exit %d", exit.Code)
 	}
+	return "The command could not be run: " + err.Error(), "could not be launched"
+}
+
+// appendLog records the command in flight with its outcome and scrolls to
+// it.
+func (m *Model) appendLog(outcome string) {
 	m.log = append(m.log, LogEntry{Ended: m.cfg.Now(), Command: m.running, Outcome: Sanitize(outcome)})
 	if len(m.log) > logCap {
 		m.logDropped += len(m.log) - logCap

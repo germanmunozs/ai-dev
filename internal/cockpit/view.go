@@ -30,7 +30,7 @@ func (m Model) View() tea.View {
 	case m.tooSmall():
 		content = m.glyphs(fmt.Sprintf("Terminal too small: %d×%d, need %d×%d.", m.width, m.height, minWidth, minHeight))
 	default:
-		content = m.glyphs(m.render())
+		content = m.render()
 	}
 	view := tea.NewView(content)
 	// Mouse reporting is off while a command owns the terminal and while
@@ -43,15 +43,26 @@ func (m Model) View() tea.View {
 	return view
 }
 
-// asciiGlyphs replace the cockpit's few non-ASCII glyphs when the locale is
-// not UTF-8 (F018-FR-006, R-04).
-var asciiGlyphs = strings.NewReplacer("…", "...", "×", "x", "·", "-", "▏", "|")
+// asciiGlyphs replace the cockpit's few non-ASCII glyphs, and the
+// sanitizer's replacement character, when the locale is not UTF-8
+// (F018-FR-006, R-04, review F4).
+var asciiGlyphs = strings.NewReplacer("…", "...", "×", "x", "·", "-", "▏", "|", "↑", "^", "↓", "v", "�", "?")
 
+// glyphs is applied to every line before it is measured, cut and padded, so
+// a replacement never changes a line's width after the fact (review F1).
 func (m Model) glyphs(s string) string {
 	if m.cfg.ASCII {
 		return asciiGlyphs.Replace(s)
 	}
 	return s
+}
+
+// tail ends a cut line.
+func (m Model) tail() string {
+	if m.cfg.ASCII {
+		return "..."
+	}
+	return "…"
 }
 
 // render draws the panels of layout() and the bottom line (F018-FR-001,
@@ -80,6 +91,9 @@ func (m Model) render() string {
 		}
 	}
 	rows[plan.bar] = m.bottomLine()
+	if plan.kind == single {
+		rows[0] = pad(m.glyphs(rows[0]), m.width, m.tail())
+	}
 	return strings.Join(rows, "\n")
 }
 
@@ -93,8 +107,8 @@ func (m Model) fit(line string) string {
 }
 
 // pad cuts or fills line to exactly w cells.
-func pad(line string, w int) string {
-	line = ansi.Truncate(line, w, "…")
+func pad(line string, w int, tail string) string {
+	line = ansi.Truncate(line, w, tail)
 	return line + strings.Repeat(" ", max(0, w-ansi.StringWidth(line)))
 }
 
@@ -141,7 +155,7 @@ func (m Model) drawPanel(p panelID, r rect) []string {
 	inner, height := r.w-2, r.h-2
 	c := m.panelContent(p, inner, height)
 
-	title := ansi.Truncate(m.panelTitle(p, c), inner, "…")
+	title := ansi.Truncate(m.glyphs(m.panelTitle(p, c)), inner, m.tail())
 	top := edge(border.TopLeft) + edge(title) + edge(strings.Repeat(border.Top, inner-ansi.StringWidth(title))+border.TopRight)
 	label := ""
 	if c.total > 0 {
@@ -153,14 +167,13 @@ func (m Model) drawPanel(p panelID, r rect) []string {
 	fill := inner - ansi.StringWidth(label)
 	bottom := edge(border.BottomLeft + strings.Repeat(border.Bottom, max(0, fill-1)) + label + strings.Repeat(border.Bottom, min(1, fill)) + border.BottomRight)
 
-	start := c.start(height)
 	out := []string{top}
 	for i := range height {
 		line := ""
-		if start+i < len(c.lines) {
-			line = c.lines[start+i]
+		if at := c.at(i, height); at >= 0 {
+			line = c.lines[at]
 		}
-		out = append(out, edge(border.Left)+pad(line, inner)+edge(border.Right))
+		out = append(out, edge(border.Left)+pad(m.glyphs(line), inner, m.tail())+edge(border.Right))
 	}
 	return append(out, bottom)
 }
@@ -181,7 +194,7 @@ func (m Model) panelNumbers(shown panelID) string {
 	if shown == mainPanel {
 		name = mainTitles[m.mode]
 	}
-	return pad(b.String()+"   "+name, m.width)
+	return b.String() + "   " + name
 }
 
 // bottomLine shows the mode's keys and, right-aligned, the version; the
@@ -192,8 +205,8 @@ func (m Model) bottomLine() string {
 		version += " " + m.cfg.Version
 	}
 	keysWidth := max(0, m.width-ansi.StringWidth(version))
-	keys := ansi.Truncate(modeKeys[m.mode], max(0, keysWidth-1), "…")
-	return faintStyle.Render(pad(keys, keysWidth)) + pad(version, m.width-keysWidth)
+	keys := ansi.Truncate(m.glyphs(modeKeys[m.mode]), max(0, keysWidth-1), m.tail())
+	return faintStyle.Render(pad(keys, keysWidth, m.tail())) + pad(version, m.width-keysWidth, m.tail())
 }
 
 func (m Model) loading() bool {
@@ -323,9 +336,10 @@ func (m Model) filterLine(id areaID) string {
 	return ""
 }
 
-// actionsBody lists the area's actions with their availability.
-func (m Model) actionsBody(row *FeatureRow) []string {
-	out := []string{"", titleStyle.Render("Actions")}
+// actionsBody lists the area's actions with their availability, and the
+// index of the line of the chosen one in detail mode, or -1.
+func (m Model) actionsBody(row *FeatureRow) ([]string, int) {
+	out, selected := []string{"", titleStyle.Render("Actions")}, -1
 	for i, action := range m.areaActions() {
 		ok, reason := action.Available(row)
 		state := "available"
@@ -334,12 +348,13 @@ func (m Model) actionsBody(row *FeatureRow) []string {
 		}
 		line := fmt.Sprintf("%s (%s)", action.Title, state)
 		if m.mode == detailMode && i == m.actionCursor {
+			selected = len(out)
 			out = append(out, selectedStyle.Render(m.fit("> "+line)))
 		} else {
 			out = append(out, m.fit("  "+line))
 		}
 	}
-	return out
+	return out, selected
 }
 
 func (m Model) helpBody() []string {
@@ -357,8 +372,9 @@ func (m Model) helpBody() []string {
 	return append(out, "", m.fit("Actions run the ai-dev command itself, after you review and confirm it."))
 }
 
-func (m Model) paletteBody() []string {
-	out := []string{m.fit("> " + m.paletteInput.render(true, m.width-2)), ""}
+// paletteBody returns the palette and the index of its chosen entry, or -1.
+func (m Model) paletteBody() ([]string, int) {
+	out, selected := []string{m.fit("> " + m.paletteInput.render(true, m.width-2)), ""}, -1
 	for i, entry := range m.paletteEntries() {
 		line := entry.title
 		if entry.action != nil {
@@ -369,16 +385,18 @@ func (m Model) paletteBody() []string {
 			}
 		}
 		if i == m.paletteCursor {
+			selected = len(out)
 			out = append(out, selectedStyle.Render(m.fit("> "+line)))
 		} else {
 			out = append(out, m.fit("  "+line))
 		}
 	}
-	return out
+	return out, selected
 }
 
-func (m Model) formBody() []string {
-	out := []string{titleStyle.Render(m.fit(m.form.action.Title))}
+// formBody returns the form and the index of the current field's line.
+func (m Model) formBody() ([]string, int) {
+	out, selected := []string{titleStyle.Render(m.fit(m.form.action.Title))}, -1
 	if m.form.action.Feature {
 		out = append(out, m.fit("feature: "+m.form.row.Name.String()))
 	}
@@ -393,6 +411,9 @@ func (m Model) formBody() []string {
 			marker = "> "
 		}
 		prefix := marker + label + ": "
+		if i == m.form.field {
+			selected = len(out)
+		}
 		out = append(out, m.fit(prefix+m.form.inputs[i].render(i == m.form.field, m.width-ansi.StringWidth(prefix))))
 		hint := m.form.action.hintFor(m.form.row, i)
 		if m.form.action.ID == AdviseAsk {
@@ -405,9 +426,11 @@ func (m Model) formBody() []string {
 	if m.form.err != "" {
 		out = append(out, "", m.fit("refused: "+m.form.err))
 	}
-	return out
+	return out, selected
 }
 
+// reviewBody returns the review; its last line, the buttons, is always the
+// one to keep visible, whichever button is focused (review F2).
 func (m Model) reviewBody() []string {
 	back, confirm := "[ Back ]", "[ Confirm ]"
 	if m.review.confirmFocused {

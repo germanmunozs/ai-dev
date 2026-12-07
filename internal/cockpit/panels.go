@@ -9,14 +9,21 @@ import (
 
 // panelContent is what one panel draws inside its border: the lines, the
 // row each line shows (-1 for others, so a click maps to a row, R-03), the
-// line to keep visible, and the first line to show when none is selected.
+// leading lines that never scroll (a filter, a header), the line to keep
+// visible, and the first line to show when none is selected.
 type panelContent struct {
 	tabs     []string
 	tab      int
 	lines    []string
 	rowOf    []int
+	fixed    int
 	selected int // line index, -1 for none
 	offset   int
+	// origin is, for the main panel, the body line each drawn line wraps;
+	// actions and buttons are the body lines of the first action and of
+	// the review's buttons, -1 when absent (review F9).
+	origin           []int
+	actions, buttons int
 	// position and total are drawn as "K of N" (F018-FR-007); total 0
 	// draws nothing.
 	position, total int
@@ -38,13 +45,25 @@ func wrapped(lines []string, w int) []string {
 	return out
 }
 
-// start is the first line drawn in a panel of height rows: enough to show
-// the selected line, or the offset.
+// start is the first scrolled line drawn in a panel of height rows, after
+// the fixed ones: enough to show the selected line, or the offset.
 func (c panelContent) start(height int) int {
 	if c.selected >= 0 {
-		return max(0, c.selected-height+1)
+		return max(c.fixed, c.selected-(height-c.fixed)+1)
 	}
-	return c.offset
+	return max(c.fixed, c.offset)
+}
+
+// at is the index of the line drawn on row i of a panel of height rows, or
+// -1 when that row is empty.
+func (c panelContent) at(i, height int) int {
+	if i >= c.fixed {
+		i = c.start(height) + i - c.fixed
+	}
+	if i >= len(c.lines) {
+		return -1
+	}
+	return i
 }
 
 func plain(lines []string) panelContent {
@@ -52,22 +71,13 @@ func plain(lines []string) panelContent {
 	for i := range rowOf {
 		rowOf[i] = -1
 	}
-	return panelContent{lines: lines, rowOf: rowOf, selected: -1}
+	return panelContent{lines: lines, rowOf: rowOf, selected: -1, actions: -1, buttons: -1}
 }
 
 func (m Model) panelContent(p panelID, w, h int) panelContent {
 	switch p {
 	case mainPanel:
-		c := plain(wrapped(m.mainLines(w, h), w))
-		// The marked line (the palette entry, the action, the field or the
-		// review's buttons) is the last that starts with "> ".
-		for i, line := range c.lines {
-			if strings.HasPrefix(ansi.Strip(line), "> ") {
-				c.selected = i
-			}
-		}
-		c.offset = m.mainScroll
-		return c
+		return m.mainContent(w, h)
 	case logPanel:
 		return m.logContent(h)
 	case statusPanel:
@@ -144,6 +154,7 @@ func (m Model) featuresContent(w int) panelContent {
 		c.lines, c.rowOf = append(c.lines, line), append(c.rowOf, -1)
 	}
 	c.lines, c.rowOf = append(c.lines, faintStyle.Render("  "+table[0])), append(c.rowOf, -1)
+	c.fixed = len(c.lines)
 	if len(visible) == 0 {
 		c.lines, c.rowOf = append(c.lines, "No feature matches the filter."), append(c.rowOf, -1)
 		return c
@@ -183,65 +194,116 @@ func (m Model) linesContent(id areaID, w int) panelContent {
 	if line := m.filterLine(id); line != "" {
 		out = append(out, line)
 	}
+	fixed := len(out)
 	for _, line := range m.visibleLines(id) {
 		out = append(out, line.String())
 	}
+	// The filter stays in view and the cursor's line is the first scrolled
+	// one, as in 012 (review F6).
 	c := plain(out)
-	c.offset = min(m.cursor[id], max(len(out)-1, 0))
+	c.fixed = fixed
+	c.offset = fixed + min(m.cursor[id], max(len(out)-fixed-1, 0))
+	return c
+}
+
+// mainView is the main panel before wrapping: its lines, the line to keep
+// visible, and the first action's and the buttons' lines, -1 when absent.
+type mainView struct {
+	lines                      []string
+	selected, actions, buttons int
+}
+
+// mainContent wraps the main view to w, keeping, for each drawn line, the
+// body line it comes from, so the marked line and the clicks are found by
+// index, never by text (review F2, F9).
+func (m Model) mainContent(w, h int) panelContent {
+	v := m.mainLines(w, h)
+	c := plain(nil)
+	for i, line := range v.lines {
+		for _, part := range strings.Split(ansi.Wrap(line, w, ""), "\n") {
+			c.lines, c.rowOf, c.origin = append(c.lines, part), append(c.rowOf, -1), append(c.origin, i)
+			if i == v.selected {
+				c.selected = len(c.lines) - 1 // the marked line's last part
+			}
+		}
+	}
+	c.actions, c.buttons = v.actions, v.buttons
+	c.offset = max(0, min(m.mainScroll, len(c.lines)-h)) // review F7
 	return c
 }
 
 // mainLines are the main panel's: the command's outcome, then the detail
 // and actions of the current area, or the form, review, palette or help
 // (F018-FR-010).
-func (m Model) mainLines(w, h int) []string {
+func (m Model) mainLines(w, h int) mainView {
 	sub := m.sized(w, h)
 	sub.wrap = true
-	var out []string
+	v := mainView{selected: -1, actions: -1, buttons: -1}
 	if m.status.String() != "" {
-		out = append(out, m.status.String(), "")
+		v.lines = append(v.lines, m.status.String(), "")
+	}
+	// add appends a body and its marked line, if any.
+	add := func(body []string, selected int) {
+		if selected >= 0 {
+			v.selected = len(v.lines) + selected
+		}
+		v.lines = append(v.lines, body...)
+	}
+	actions := func(row *FeatureRow) {
+		body, selected := sub.actionsBody(row)
+		v.actions = len(v.lines) + 2 // after the blank line and the title
+		add(body, selected)
 	}
 	switch m.mode {
 	case helpMode:
-		return append(out, sub.helpBody()...)
+		add(sub.helpBody(), -1)
+		return v
 	case paletteMode:
-		return append(out, sub.paletteBody()...)
+		add(sub.paletteBody())
+		return v
 	case formMode:
-		return append(out, sub.formBody()...)
+		add(sub.formBody())
+		return v
 	case reviewMode:
-		return append(out, sub.reviewBody()...)
+		body := sub.reviewBody()
+		v.buttons = len(v.lines) + len(body) - 1
+		add(body, len(body)-1)
+		return v
 	case runningMode:
-		return append(out, "The command is running in this terminal.")
+		add([]string{"The command is running in this terminal."}, -1)
+		return v
 	}
 	switch m.area {
 	case dashboardArea:
 		rows := sub.dashboardBody()
-		return append(out, rows[1:len(rows)-2]...)
+		add(rows[1:len(rows)-2], -1)
+		return v
 	case featuresArea:
 		row := m.selectedRow()
 		if row == nil {
-			return append(out, "No feature is selected.")
+			add([]string{"No feature is selected."}, -1)
+			return v
 		}
 		for i, cell := range featureCells(*row) {
 			name := featureColumns[i]
-			out = append(out, fmt.Sprintf("%s: %s", strings.ToUpper(name[:1])+strings.ToLower(name[1:]), cell))
+			v.lines = append(v.lines, fmt.Sprintf("%s: %s", strings.ToUpper(name[:1])+strings.ToLower(name[1:]), cell))
 		}
-		out = append(out, sub.actionsBody(row)...)
-		out = append(out, "")
+		actions(row)
+		v.lines = append(v.lines, "")
 		for _, line := range row.Detail {
-			out = append(out, line.String())
+			v.lines = append(v.lines, line.String())
 		}
 	default:
 		if len(m.areaActions()) > 0 {
-			out = append(out, sub.actionsBody(nil)...)
-			out = append(out, "")
+			actions(nil)
+			v.lines = append(v.lines, "")
 		}
 		for _, line := range m.visibleLines(m.area) {
-			out = append(out, line.String())
+			v.lines = append(v.lines, line.String())
 		}
 	}
 	if m.mode == browseMode && len(m.areaActions()) > 0 {
-		out = append(out, "", faintStyle.Render("Enter: actions for this area"))
+		v.lines = append(v.lines, "", faintStyle.Render("Enter: actions for this area"))
 	}
-	return out
+	return v
 }
