@@ -4,10 +4,12 @@ package app
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,7 +50,10 @@ func TestNoticePTY(t *testing.T) {
 	const notice = "ai-dev: v0.7.0 is available (this is v0.6.0); run: ai-dev update"
 
 	if out := runInPTY(t, bin, env, args...); !strings.Contains(out, notice) {
-		t.Fatalf("terminal: no notice in %q", out)
+		c, ok := update.Load(dir, time.Now())
+		entries, _ := os.ReadDir(dir)
+		version, _ := exec.Command(bin, "version", "--format", "json").Output()
+		t.Fatalf("terminal: no notice in %q (cache %+v %v, dir %s holds %v, version %s)", out, c, ok, dir, entries, version)
 	}
 	for name, extra := range map[string][]string{"opt-out": {noUpdateCheck}, "CI": {"CI=1"}} {
 		if out := runInPTY(t, bin, append(append([]string{}, env...), extra...), args...); strings.Contains(out, "is available") {
@@ -75,15 +80,17 @@ func runInPTY(t *testing.T, bin string, env []string, args ...string) string {
 	defer master.Close()
 	cmd := exec.Command(bin, args...)
 	cmd.Env = env
-	// No Setsid or Setctty: when a session leader with a controlling
-	// terminal exits, Linux hangs the terminal up and may drop output not
-	// yet read, which is where the notice is. The descriptors are still a
-	// terminal for the command.
+	// The command is not made a session leader, and this process keeps the
+	// slave open until the output is read: on Linux, closing the last
+	// slave descriptor, or the exit of a session leader with a controlling
+	// terminal, can drop output not yet read, and the notice is the last
+	// line. The descriptors are a terminal for the command either way.
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	if err := cmd.Start(); err != nil {
+		slave.Close()
 		t.Fatal(err)
 	}
-	slave.Close()
+	var mu sync.Mutex
 	var out bytes.Buffer
 	done := make(chan struct{})
 	go func() {
@@ -91,7 +98,9 @@ func runInPTY(t *testing.T, bin string, env []string, args ...string) string {
 		buf := make([]byte, 4096)
 		for {
 			n, err := master.Read(buf)
+			mu.Lock()
 			out.Write(buf[:n])
+			mu.Unlock()
 			if err != nil {
 				return
 			}
@@ -103,11 +112,18 @@ func runInPTY(t *testing.T, bin string, env []string, args ...string) string {
 	case <-waited:
 	case <-time.After(20 * time.Second):
 		cmd.Process.Kill()
+		slave.Close()
 		t.Fatalf("%v did not end", args)
 	}
+	// Let the reader drain what the command wrote, then close the slave so
+	// the reader ends.
+	time.Sleep(300 * time.Millisecond)
+	slave.Close()
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	return out.String()
 }
