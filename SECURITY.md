@@ -4,7 +4,7 @@
 
 ## Supported versions
 
-Vulnerabilities are fixed only in the latest published release (currently the 0.5.x series) and in the `dev` branch, the active development line. While the major version is 0, a fix ships in a new release and is not backported to earlier versions.
+Vulnerabilities are fixed only in the latest published release (currently the 0.6.x series) and in the `dev` branch, the active development line. While the major version is 0, a fix ships in a new release and is not backported to earlier versions.
 
 ## Reporting a vulnerability
 
