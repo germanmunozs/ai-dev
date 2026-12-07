@@ -38,6 +38,7 @@ type Dependencies struct {
 	// every write report persistence_failed.
 	ConfigStore ConfigStore
 	Git         GitManagementDependencies
+	Update      UpdateDependencies // Feature 019; the zero value reaches no network
 	Stdin       io.Reader
 	Stdout      io.Writer
 	Stderr      io.Writer
