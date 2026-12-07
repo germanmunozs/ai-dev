@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
 ### Added
 
 - `ai-dev update` (or `ai-dev --update`) replaces ai-dev with the latest release, verified as `scripts/install.sh` verifies it (checksum, the signed attestation when `gh` is installed, the new binary's version), with an atomic rename that leaves the old build on any failure or interrupt; `ai-dev update --check` only reports. After a command in a terminal, and in the cockpit's bottom line, ai-dev says when a newer release exists, looking it up at most once a day; `AI_DEV_NO_UPDATE_CHECK=1` turns that off. It is the first network use of ai-dev itself, limited to the project's public releases on GitHub (019).
@@ -173,7 +175,8 @@ First release.
 - `scripts/install-dev.sh` builds and installs a development version (`v0.1.0-dev+<commit>`) for manual testing, and creates a sandbox project with fake agents.
 - Releases with archives for macOS and Linux (amd64 and arm64), `SHA256SUMS` and a signed SLSA provenance attestation for each archive.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.6.0...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.7.0...dev
+[0.7.0]: https://github.com/germanmunozs/ai-dev/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...v0.5.1
