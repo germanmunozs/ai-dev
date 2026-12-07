@@ -102,8 +102,8 @@
 
 ## Phase 9: Polish and gates
 
-- [ ] T036 Update `internal/cockpit/bench_test.go` to render and handle a key and a click with 50 features at 160×50 in the full layout; run `go test -run '^$' -bench . ./internal/cockpit` and record ns/op here; pass if under 50 ms per key and per click (SC-002).
-- [ ] T037 Run every gate of plan.md "Quality Gates" (`gofmt -l .`, `go vet ./...`, `go test -race ./...`, `staticcheck ./...` for linux and darwin, `govulncheck ./...`, `git diff main -- go.mod go.sum` empty, `go build ./cmd/ai-dev` for darwin, linux and windows) and record each result here (SC-008).
+- [X] T036 Update `internal/cockpit/bench_test.go` to render and handle a key and a click with 50 features at 160×50 in the full layout; run `go test -run '^$' -bench . ./internal/cockpit` and record ns/op here; pass if under 50 ms per key and per click (SC-002).
+- [X] T037 Run every gate of plan.md "Quality Gates" (`gofmt -l .`, `go vet ./...`, `go test -race ./...`, `staticcheck ./...` for linux and darwin, `govulncheck ./...`, `git diff main -- go.mod go.sum` empty, `go build ./cmd/ai-dev` for darwin, linux and windows) and record each result here (SC-008).
 - [ ] T038 Independent review of the branch by a different agent or `/code-review`, recording implementing agent, reviewing agent, findings and resolution here and in the PR (constitution VIII).
 - [ ] T039 Owner's manual check: the nine steps of `quickstart.md` in a real terminal emulator on macOS, recorded here with the date and the owner's words (constitution IX). Pending until the owner performs it.
 
@@ -190,3 +190,9 @@
 - T034: pointer to this feature's contract in `specs/012-terminal-cockpit/contracts/cockpit.md`.
 - T035: known limitations (both languages): the command log lasts one session; with the mouse reported, most terminals select text with `Shift`.
 - `go test ./...` all ok after the changes.
+
+### Phase 9 (2026-12-06)
+
+- **T036:** `TestNavigationIsFast` now times 14 keys (including `3`, `]`, `0`, `2`) and clicks on five panels with 50 features in the full layout at 160×50: **0.35 ms per key, 0.36 ms per click** (limit 50 ms). Benchmarks: `BenchmarkNavigation-10  3081  346081 ns/op`, `BenchmarkClick-10  2067  510071 ns/op` (baseline T001: 293818 ns/op, 012 layout).
+- **T037:** on the final stack: `gofmt -l .` no output; `go vet ./...` exit 0; `staticcheck` v0.8.2 darwin and linux exit 0; `govulncheck` v1.10.0 no vulnerabilities; `go.mod`/`go.sum` identical to `main`, `go mod verify` all modules verified; `go build ./cmd/ai-dev` darwin, linux, windows exit 0; `go test -race ./...` 36 packages ok, none failing (SC-008).
+- **T038** (independent review) and **T039** (owner's manual check, quickstart steps 1–9) are pending the owner.
