@@ -139,6 +139,14 @@ func (s *Source) download(ctx context.Context, rawURL string, dst *os.File, limi
 	if n > limit {
 		return errTooLarge
 	}
+	// A download cut by its time limit, or shorter than announced, is a
+	// failure even when the copy itself ended without an error.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if resp.ContentLength >= 0 && n != resp.ContentLength {
+		return fmt.Errorf("received %d of %d bytes", n, resp.ContentLength)
+	}
 	return nil
 }
 

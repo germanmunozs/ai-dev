@@ -376,3 +376,20 @@ func resolved(t *testing.T, path string) string {
 	}
 	return r
 }
+
+// TestUpdateCancelledLookupIsNotRecorded: a Ctrl-C during the lookup of
+// update is not a failed attempt, so it does not silence the daily notice
+// (review R3).
+func TestUpdateCancelledLookupIsNotRecorded(t *testing.T) {
+	s := newReleaseStandIn(t, "v0.7.0")
+	e := newUpdateEnv(t, s, "v0.6.0")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var stdout, stderr bytes.Buffer
+	if code := RunWithDependencies(ctx, []string{"update", "--check"}, Dependencies{Update: e.deps, Stdout: &stdout, Stderr: &stderr}); code != 1 {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(e.stateDir(), update.CacheFile)); err == nil {
+		t.Fatal("a cancelled lookup was recorded")
+	}
+}

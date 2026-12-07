@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,6 +42,7 @@ func TestNoticeEligibility(t *testing.T) {
 		{"version"}, {"--version"}, {"help"}, {"-h"}, {"--help"}, {"completion", "zsh"}, {"update"}, {"--update"},
 		{"tui"}, {"doctor", "--help"}, {"help", "doctor"}, {"workflow", "state", "-h"},
 		{"doctor", "--format", "json"}, {"doctor", "--format=json"}, {"workflow", "state", "001", "--format", "json"},
+		{"doctor", "-format", "json"}, {"doctor", "-format=json"},
 	} {
 		if eligible(args, base, fakeTerminal) {
 			t.Errorf("%v is eligible", args)
@@ -222,4 +224,51 @@ func TestNoticeFlow(t *testing.T) {
 			t.Error("version wrote the cache")
 		}
 	})
+}
+
+// TestNoticeSlowLookupCountsOnce: a lookup slower than the command's wait
+// still counts as the day's attempt, so the next command neither looks up
+// again nor waits (F019-FR-014, review R1).
+func TestNoticeSlowLookupCountsOnce(t *testing.T) {
+	block := make(chan struct{})
+	var requests atomic.Int32
+	slow := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		select {
+		case <-block:
+		case <-r.Context().Done():
+			return
+		}
+		http.Redirect(w, r, "https://"+r.Host+"/owner/repo/releases/tag/v0.7.0", http.StatusFound)
+	}))
+	defer slow.Close()
+	deps, e, _, stderr := noticeDeps(t, nil)
+	u, _ := url.Parse(slow.URL)
+	deps.Update.Source = update.NewSource(slow.URL+"/owner/repo", []string{u.Host}, slow.Client())
+
+	runNotice(t, validate, deps) // waits a second, then ends
+	start := time.Now()
+	runNotice(t, validate, deps)
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Errorf("the second command waited %v", elapsed)
+	}
+	if n := requests.Load(); n != 1 {
+		t.Errorf("%d lookups", n)
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("stderr %q", stderr.String())
+	}
+	// Let the first lookup finish and record the release before the
+	// temporary directory is removed.
+	close(block)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if c, ok := update.Load(e.stateDir(), e.deps.Now()); ok && c.Latest != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the lookup never recorded the release")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
