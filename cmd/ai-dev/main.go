@@ -21,6 +21,7 @@ func main() {
 		GateStore:   gatestore.New("."),
 		ConfigStore: configstore.New("."),
 		Git:         app.DefaultGitManagementDependencies(),
+		Update:      app.DefaultUpdateDependencies(),
 		Stdin:       os.Stdin,
 		Stdout:      os.Stdout,
 		Stderr:      os.Stderr,

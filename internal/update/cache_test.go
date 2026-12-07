@@ -1,0 +1,129 @@
+package update
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+var now = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+// TestCacheSaveAndLoad proves F019-FR-013 and research R-09: a private
+// file, written whole, read back.
+func TestCacheSaveAndLoad(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state", "ai-dev")
+	v := Version{0, 7, 0}
+	if err := Save(dir, Check{CheckedAt: now, Latest: &v}); err != nil {
+		t.Fatal(err)
+	}
+	for path, mode := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, CacheFile): 0o600} {
+		info, err := os.Stat(path)
+		if err != nil || info.Mode().Perm() != mode {
+			t.Errorf("%s: %v, %v", path, info.Mode().Perm(), err)
+		}
+	}
+	got, ok := Load(dir, now)
+	if !ok || !got.CheckedAt.Equal(now) || got.Latest == nil || *got.Latest != v {
+		t.Fatalf("Load = %+v, %v", got, ok)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Errorf("leftover files: %v", entries)
+	}
+}
+
+// TestCacheInvalid proves F019-FR-013: anything doubtful is absent.
+func TestCacheInvalid(t *testing.T) {
+	future := now.Add(2 * time.Hour).Format(time.RFC3339)
+	cases := map[string]string{
+		"too large":      `{"schema_version":"ai-dev.update-check/v1","checked_at":"2026-12-07T00:00:00Z","latest":"v0.7.0"}` + strings.Repeat(" ", 5<<10),
+		"not json":       `{`,
+		"other schema":   `{"schema_version":"ai-dev.update-check/v2","checked_at":"2026-12-07T00:00:00Z"}`,
+		"bad version":    `{"schema_version":"ai-dev.update-check/v1","checked_at":"2026-12-07T00:00:00Z","latest":"v0.7.0\u001b[31m"}`,
+		"bad time":       `{"schema_version":"ai-dev.update-check/v1","checked_at":"yesterday"}`,
+		"in the future":  `{"schema_version":"ai-dev.update-check/v1","checked_at":"` + future + `","latest":"v0.7.0"}`,
+		"missing time":   `{"schema_version":"ai-dev.update-check/v1","latest":"v0.7.0"}`,
+		"is a directory": "",
+	}
+	for name, content := range cases {
+		dir := t.TempDir()
+		path := filepath.Join(dir, CacheFile)
+		var err error
+		if name == "is a directory" {
+			err = os.Mkdir(path, 0o700)
+		} else {
+			err = os.WriteFile(path, []byte(content), 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c, ok := Load(dir, now); ok {
+			t.Errorf("%s: loaded %+v", name, c)
+		}
+	}
+	if _, ok := Load(filepath.Join(t.TempDir(), "missing"), now); ok {
+		t.Error("missing file loaded")
+	}
+}
+
+// TestCacheDue proves F019-FR-014: a lookup at most once every 24 hours.
+func TestCacheDue(t *testing.T) {
+	if !Due(Check{}, false, now) {
+		t.Error("absent cache is not due")
+	}
+	if Due(Check{CheckedAt: now.Add(-24*time.Hour + time.Minute)}, true, now) {
+		t.Error("23h59m is due")
+	}
+	if !Due(Check{CheckedAt: now.Add(-24 * time.Hour)}, true, now) {
+		t.Error("24h is not due")
+	}
+}
+
+// TestCacheRecord proves F019-FR-014: a failed attempt counts and keeps the
+// last known release.
+func TestCacheRecord(t *testing.T) {
+	dir := t.TempDir()
+	v := Version{0, 7, 0}
+	if err := Record(dir, now, &v); err != nil {
+		t.Fatal(err)
+	}
+	later := now.Add(25 * time.Hour)
+	if err := Record(dir, later, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := Load(dir, later)
+	if !ok || !got.CheckedAt.Equal(later) || got.Latest == nil || *got.Latest != v {
+		t.Fatalf("after a failed attempt: %+v, %v", got, ok)
+	}
+	if err := Record(t.TempDir(), now, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestCacheConcurrent: a reader never sees a partial file.
+func TestCacheConcurrent(t *testing.T) {
+	dir := t.TempDir()
+	v := Version{1, 2, 3}
+	if err := Save(dir, Check{CheckedAt: now, Latest: &v}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 50 {
+				if err := Save(dir, Check{CheckedAt: now, Latest: &v}); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	for range 200 {
+		if _, ok := Load(dir, now); !ok {
+			t.Fatal("a reader saw an invalid cache")
+		}
+	}
+	wg.Wait()
+}
