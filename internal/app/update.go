@@ -136,12 +136,13 @@ func supportedPlatform(goos, goarch string) bool {
 }
 
 // lookupLatest finds the latest release and records the attempt in the
-// update-check cache, successful or not.
+// update-check cache, successful or not; an attempt the person cancelled
+// is not recorded, so it does not silence the daily notice (review R3).
 func lookupLatest(ctx context.Context, deps UpdateDependencies) (update.Version, error) {
-	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
-	latest, err := update.Latest(ctx, deps.Source)
-	if dir, ok := updateStateDir(deps); ok {
+	latest, err := update.Latest(lookupCtx, deps.Source)
+	if dir, ok := updateStateDir(deps); ok && ctx.Err() == nil {
 		var seen *update.Version
 		if err == nil {
 			seen = &latest

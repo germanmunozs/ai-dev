@@ -28,6 +28,13 @@ const stagedPrefix = ".ai-dev.update-"
 // versionCheckTimeout bounds the run of the staged binary.
 const versionCheckTimeout = 10 * time.Second
 
+// Download time limits (research R-04); variables so tests can shorten
+// them.
+var (
+	archiveTimeout = 5 * time.Minute
+	sumsTimeout    = 15 * time.Second
+)
+
 // Result is what an installation verified and replaced.
 type Result struct {
 	Path        string
@@ -46,7 +53,7 @@ func Install(ctx context.Context, src *Source, exec system.Executor, target stri
 		return Result{}, &Error{ReplaceFailed, target + " is not a regular file"}
 	}
 	dir := filepath.Dir(target)
-	removeStale(dir)
+	removeOlder(dir, stagedPrefix+"*")
 
 	// Creating the staged file is the writability test, before any
 	// download (research R-06).
@@ -73,10 +80,10 @@ func Install(ctx context.Context, src *Source, exec system.Executor, target stri
 	base := src.RepoURL + "/releases/download/" + tag.String() + "/"
 	progress(fmt.Sprintf("Downloading ai-dev %s for %s/%s...", tag, goos, goarch))
 	archive := filepath.Join(work, asset)
-	if err := downloadTo(ctx, src, base+asset, archive); err != nil {
+	if err := downloadTo(ctx, src, base+asset, archive, archiveTimeout); err != nil {
 		return Result{}, stepError(ctx, DownloadFailed, "cannot download "+asset, err)
 	}
-	sums, err := src.fetch(ctx, base+"SHA256SUMS", sumsLimit)
+	sums, err := fetchWithin(ctx, src, base+"SHA256SUMS", sumsTimeout)
 	if err != nil {
 		return Result{}, stepError(ctx, DownloadFailed, "cannot download SHA256SUMS", err)
 	}
@@ -103,7 +110,9 @@ func Install(ctx context.Context, src *Source, exec system.Executor, target stri
 	if err := extractBinary(archive, staged); err != nil {
 		return Result{}, err
 	}
-	if err := staged.Chmod(0o755); err != nil {
+	// The installed file's permissions, owner-executable at least: an
+	// update never widens access (review R4).
+	if err := staged.Chmod(info.Mode().Perm() | 0o100); err != nil {
 		return Result{}, &Error{ReplaceFailed, Clean(err.Error())}
 	}
 	if err := staged.Sync(); err != nil {
@@ -125,13 +134,15 @@ func Install(ctx context.Context, src *Source, exec system.Executor, target stri
 	return res, nil
 }
 
-// staleAge is how old a staged file must be to be another update's
-// leftover rather than a concurrent update's work in progress.
+// staleAge is how old a leftover file must be to belong to a process that
+// ended rather than to a concurrent one still at work.
 const staleAge = time.Hour
 
-// removeStale removes staged files a killed update left in dir.
-func removeStale(dir string) {
-	matches, _ := filepath.Glob(filepath.Join(dir, stagedPrefix+"*"))
+// removeOlder removes the files of dir matching pattern that are older than
+// staleAge: staged binaries of a killed update, temporary cache files of a
+// save cut short.
+func removeOlder(dir, pattern string) {
+	matches, _ := filepath.Glob(filepath.Join(dir, pattern))
 	for _, m := range matches {
 		if info, err := os.Lstat(m); err == nil && time.Since(info.ModTime()) > staleAge {
 			os.Remove(m)
@@ -139,7 +150,15 @@ func removeStale(dir string) {
 	}
 }
 
-func downloadTo(ctx context.Context, src *Source, rawURL, path string) error {
+func fetchWithin(ctx context.Context, src *Source, rawURL string, limit time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	return src.fetch(ctx, rawURL, sumsLimit)
+}
+
+func downloadTo(ctx context.Context, src *Source, rawURL, path string, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err

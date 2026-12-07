@@ -384,3 +384,41 @@ func TestInstallConcurrent(t *testing.T) {
 		t.Errorf("leftovers: %v", entries)
 	}
 }
+
+// TestInstallKeepsPermissions: the new build gets the installed file's
+// permissions, not wider ones (review R4).
+func TestInstallKeepsPermissions(t *testing.T) {
+	for _, mode := range []os.FileMode{0o750, 0o700, 0o555} {
+		r := goodRelease(t, "v0.7.0")
+		src, _ := serve(t, r)
+		target, _ := installed(t)
+		if err := os.Chmod(target, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := install(t, src, &fakeExec{reports: versionJSON("v0.7.0")}, target, context.Background()); err != nil {
+			t.Fatalf("%v: %v", mode, err)
+		}
+		if info, _ := os.Stat(target); info.Mode().Perm() != mode {
+			t.Errorf("mode %v became %v", mode, info.Mode().Perm())
+		}
+	}
+}
+
+// TestInstallDownloadTimeout: a download that stalls ends with its own time
+// limit, not only with Ctrl-C (research R-04, review R2).
+func TestInstallDownloadTimeout(t *testing.T) {
+	saved := archiveTimeout
+	archiveTimeout = 300 * time.Millisecond
+	defer func() { archiveTimeout = saved }()
+	r := goodRelease(t, "v0.7.0")
+	r.stall = make(chan struct{})
+	src, _ := serve(t, r)
+	target, _ := installed(t)
+	start := time.Now()
+	_, err := install(t, src, &fakeExec{reports: versionJSON("v0.7.0")}, target, context.Background())
+	var e *Error
+	if !errors.As(err, &e) || e.Reason != DownloadFailed || time.Since(start) > 5*time.Second {
+		t.Fatalf("stalled download: %v after %v", err, time.Since(start))
+	}
+	assertUnchanged(t, target)
+}

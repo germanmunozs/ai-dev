@@ -90,7 +90,7 @@
 ## Phase 8: Polish and gates
 
 - [X] T036 Run every gate of plan.md "Quality Gates", including `go test -race ./...` once with the network disabled (for example `sandbox-exec` deny network on macOS or `unshare -n` on Linux; otherwise record that it was not possible and rely on the boundary and source tests), and record each result here (SC-006). This run, with T011's boundary test, is SC-006's evidence; T012's assertion only guards the default.
-- [ ] T037 Independent review of the branch by `/code-review`, recording implementing agent, reviewing agent, findings and resolution here and in the PR (constitution VIII).
+- [X] T037 Independent review of the branch by `/code-review`, recording implementing agent, reviewing agent, findings and resolution here and in the PR (constitution VIII).
 - [ ] T038 Owner's manual check: the eight steps of `quickstart.md` on macOS, recorded here with the date and the owner's words (constitution IX). Pending until the owner performs it; steps 1–3 need a v0.7.0 release, so they may be run after publishing, against the previous release installed with `install.sh`.
 
 ## Dependencies
@@ -161,3 +161,18 @@
   | Regression | suites of 001–018 pass, with only the usage-line and catalog expectations of amendment A1 updated |
 
   Found and fixed by this run: `TestNoticeFlow/server_never_answers` could fail its cleanup because the lookup, which outlives the command by design, wrote the cache while the test's temporary directory was being removed. The test now waits for the lookup's attempt to be recorded; it passed 20 runs in a row under `-race`. This is SC-006's evidence, with T011's boundary test; T012's assertion only guards the default.
+- **T037 (2026-12-07), independent review:** implementing agent Claude Code (Opus 5.5); reviewing agent `/code-review` on `feature/019-phase8-gates`, a separate agent with its own context. Nine findings, resolved in `feature/019-review-fixes`, each reproduced first by a failing test where it changes behavior:
+
+  | # | Finding | Resolution |
+  |---|---|---|
+  | R1 | A lookup slower than the 1 s wait was killed with the process before it was recorded, so every command looked up again and waited 1 s | The attempt is recorded when the lookup starts, keeping the release seen before; the lookup records the release only on success. `TestNoticeSlowLookupCountsOnce` |
+  | R2 | Downloads had no time limit, against research R-04 | 5 min for the archive, 15 s for `SHA256SUMS`. `TestInstallDownloadTimeout` |
+  | R3 | A Ctrl-C during the lookup of `update` was recorded as a failed attempt, silencing the notice for 24 h | Not recorded when the command's context was cancelled. `TestUpdateCancelledLookupIsNotRecorded` |
+  | R4 | The new build was always 0755, widening a 0750 or 0700 install | The installed file's permissions are kept, owner-executable at least. `TestInstallKeepsPermissions` |
+  | R5 | `-format json` and `-format=json`, which the flag package accepts, still got the notice | Recognized. `TestNoticeEligibility` |
+  | R6 | `minKeysWidth` sat between `bottomLine` and its doc comment | Moved |
+  | R7 | In ASCII mode the width was measured before glyphs were replaced | Replaced before measuring |
+  | R8 | The stale-file sweep was duplicated in `cache.go` and `install.go` | One `removeOlder(dir, pattern)` |
+  | R9 | `helpRequest` in `eligible` is unreachable from `RunWithDependencies` | Kept with a comment: `eligible` is the whole of FR-016 on its own, and its table test needs it |
+
+  After the fixes: `gofmt`, `go vet`, `staticcheck` (darwin, linux), `GOOS=windows go build`, and `go test -race ./...` without network (except `TestWatchBlockedClient`, see T036) pass; the notice tests passed 10 runs in a row under `-race`.

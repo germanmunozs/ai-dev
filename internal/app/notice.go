@@ -35,12 +35,20 @@ func eligible(args []string, deps Dependencies, isTerminal func(io.Writer) bool)
 	if len(args) == 0 || noticeExempt[args[0]] {
 		return false
 	}
+	// RunWithDependencies answers help requests before routing; the check
+	// keeps eligible the whole of FR-016 on its own, as its tests use it.
 	if _, ok := helpRequest(args); ok {
 		return false
 	}
+	// The flag package accepts one dash as well as two.
 	for i, arg := range args {
-		if arg == "--format=json" || (arg == "--format" && i+1 < len(args) && args[i+1] == "json") {
+		switch arg {
+		case "--format=json", "-format=json":
 			return false
+		case "--format", "-format":
+			if i+1 < len(args) && args[i+1] == "json" {
+				return false
+			}
 		}
 	}
 	return isTerminal(deps.Stdout) && isTerminal(deps.Stderr) && noticeAllowed(deps.Update)
@@ -71,8 +79,11 @@ type pendingNotice struct {
 }
 
 // startNotice starts the daily lookup when the cache says it is due. The
+// attempt is recorded before the lookup starts, keeping the release seen
+// before, so a lookup still running when the process ends (a command waits
+// at most noticeWait) still counts as the day's attempt (review R1). The
 // lookup outlives an interrupted command's context, bounded by its own
-// time limit, so a Ctrl-C does not count as a failed attempt.
+// time limit.
 func startNotice(ctx context.Context, deps UpdateDependencies) *pendingNotice {
 	dir, ok := updateStateDir(deps)
 	if !ok {
@@ -82,16 +93,15 @@ func startNotice(ctx context.Context, deps UpdateDependencies) *pendingNotice {
 	n := &pendingNotice{deps: deps, dir: dir, installed: installed}
 	now := deps.Now()
 	if check, ok := update.Load(dir, now); update.Due(check, ok, now) {
+		_ = update.Record(dir, now, nil)
 		n.lookup = make(chan struct{})
 		go func() {
 			defer close(n.lookup)
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), noticeLookupTimeout)
 			defer cancel()
-			var seen *update.Version
 			if latest, err := update.Latest(ctx, deps.Source); err == nil {
-				seen = &latest
+				_ = update.Record(dir, now, &latest)
 			}
-			_ = update.Record(dir, now, seen)
 		}()
 	}
 	return n
