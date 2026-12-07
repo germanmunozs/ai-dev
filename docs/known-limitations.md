@@ -9,6 +9,9 @@
 - **Residual recovery window (REC-06):** if the process dies after creating the commit and before installing the index, recovery uses Git's own commands (`git read-tree HEAD` or deleting `.git/index.lock`).
 - **Orphaned claims (REC-07):** an authorization whose claim was orphaned by a crash before the intent is not reassigned; a new one must be issued.
 - **Mouse in the cockpit (018):** while `ai-dev tui` reports the mouse, most terminals select text only with `Shift` held.
+- **Self-update without `gh` (019):** without the GitHub CLI, `ai-dev update` verifies the archive against the release's `SHA256SUMS`, fetched over HTTPS from the same release, but not the signed provenance, as `scripts/install.sh` does.
+- **SIGKILL during `ai-dev update` (019):** a staged `.ai-dev.update-*` file may stay next to the installed ai-dev; the next update removes it once it is an hour old. The installed file is never left partial.
+- **Installed by a package manager (019):** ai-dev does not detect one; `ai-dev update` replaces the file in place like any other, so prefer the package manager's own update there.
 - **SIGKILL:** cannot be deferred; it is recovered through the crash path.
 - **`-` instruction in Codex CLI (002, amendment 1):** if the instruction is exactly `-`, Codex CLI reads the prompt from stdin instead of receiving `-`.
 - **Power loss (DUR-01):** not simulated at the block level (T134, closed as declined by the maintainer). The order of fsync and directory syncs is covered by failure injection at each step and by SIGKILL at each durable step.

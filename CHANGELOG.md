@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- `ai-dev update` (or `ai-dev --update`) replaces ai-dev with the latest release, verified as `scripts/install.sh` verifies it (checksum, the signed attestation when `gh` is installed, the new binary's version), with an atomic rename that leaves the old build on any failure or interrupt; `ai-dev update --check` only reports. After a command in a terminal, and in the cockpit's bottom line, ai-dev says when a newer release exists, looking it up at most once a day; `AI_DEV_NO_UPDATE_CHECK=1` turns that off. It is the first network use of ai-dev itself, limited to the project's public releases on GitHub (019).
+
 ### Changed
 
 - `scripts/install-dev.sh` marks development builds as `v0.6.1-dev+<commit>` instead of `v0.5.3-dev+<commit>`.

@@ -42,6 +42,7 @@ An agent finishing successfully, an artifact existing or a transition being vali
 | 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implemented |
 | 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implemented; the real-toolchain verification (SC-002) is pending |
 | 018 TUI Multipanel Layout | `ai-dev tui` (numbered panels, panel keys, mouse, command log) | Implemented |
+| 019 Self-Update | `ai-dev update` (verified self-update), new-version notice | Implemented |
 
 Each feature has its specification, plan, contracts, data model and tasks in [`specs/`](specs/).
 
@@ -72,6 +73,15 @@ sh install.sh --uninstall                # removes the binary, only if it is ai-
 - It checks that the downloaded binary reports the requested version, and installs it with an atomic replacement.
 - It accepts only `vX.Y.Z` releases; pre-releases are refused.
 - It does not edit shell startup files, configuration or credentials: if the destination is not on your `PATH`, it tells you what to add.
+
+### Update
+
+```sh
+ai-dev update --check   # is there a newer release?
+ai-dev update           # install it, verified as install.sh verifies it
+```
+
+After a command in a terminal, ai-dev also says when a newer release exists, at most once a day; `AI_DEV_NO_UPDATE_CHECK=1` turns that off. It is the only network use of ai-dev itself; see [019](docs/features/019-self-update.md).
 
 ### Build from source
 
@@ -116,6 +126,7 @@ To start a new project instead, `ai-dev new` creates it from a chosen stack and 
   - [016 · Agent Extension Advisor](docs/features/016-agent-extension-advisor.md)
   - [017 · Project Initializer](docs/features/017-project-initializer.md)
   - [018 · TUI Multipanel Layout](docs/features/018-tui-multipanel-layout.md)
+  - [019 · Self-Update and New-Version Notice](docs/features/019-self-update.md)
 - [Security model](docs/security-model.md) and [known limitations](docs/known-limitations.md).
 - [Development and quality](docs/development.md): checks, third-party dependencies, development builds and the engineering process.
 - [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md) and [changelog](CHANGELOG.md).

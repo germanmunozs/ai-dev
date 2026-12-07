@@ -42,6 +42,7 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
 | 016 Agent Extension Advisor | `ai-dev advise`, `advise capabilities`, `advise plan`, `advise apply` | Implementada |
 | 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implementada; falta la verificación con toolchains reales (SC-002) |
 | 018 TUI Multipanel Layout | `ai-dev tui` (paneles numerados, teclas de panel, ratón, command log) | Implementada |
+| 019 Self-Update | `ai-dev update` (autoactualización verificada), aviso de versión nueva | Implementada |
 
 Cada feature tiene su especificación, plan, contratos, modelo de datos y tareas en [`specs/`](specs/).
 
@@ -72,6 +73,15 @@ sh install.sh --uninstall                # quita el binario, solo si es ai-dev
 - Comprueba que el binario descargado informa de la versión pedida, y lo instala con un reemplazo atómico.
 - Solo acepta releases `vX.Y.Z`; los pre-releases se rechazan.
 - No edita archivos de arranque del shell, configuración ni credenciales: si el destino no está en el `PATH`, indica qué añadir.
+
+### Actualizar
+
+```sh
+ai-dev update --check   # ¿hay un release más nuevo?
+ai-dev update           # lo instala, verificado igual que install.sh
+```
+
+Tras un comando en una terminal, ai-dev también avisa cuando existe un release más nuevo, como mucho una vez al día; `AI_DEV_NO_UPDATE_CHECK=1` lo desactiva. Es el único uso de la red del propio ai-dev; ver [019](docs/features/019-self-update.es.md).
 
 ### Compilar desde el código
 
@@ -116,6 +126,7 @@ Para empezar un proyecto nuevo, `ai-dev new` lo crea a partir de un stack elegid
   - [016 · Agent Extension Advisor](docs/features/016-agent-extension-advisor.es.md)
   - [017 · Project Initializer](docs/features/017-project-initializer.es.md)
   - [018 · TUI Multipanel Layout](docs/features/018-tui-multipanel-layout.es.md)
+  - [019 · Self-Update and New-Version Notice](docs/features/019-self-update.es.md)
 - [Modelo de seguridad](docs/security-model.es.md) y [limitaciones conocidas](docs/known-limitations.es.md).
 - [Desarrollo y calidad](docs/development.es.md): comprobaciones, dependencias de terceros, versiones de desarrollo y el proceso de ingeniería.
 - [Cómo contribuir](CONTRIBUTING.es.md), [política de seguridad](SECURITY.es.md) y [changelog](CHANGELOG.es.md).

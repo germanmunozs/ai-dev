@@ -22,6 +22,7 @@ Todos los comandos aceptan `--format text|json`. El texto es para humanos; el JS
 | `ai-dev init apply --plan FILE --confirm-plan sha256:… --authorization-id UUID …` | Emite o consume una autorización y aplica el plan | Sí: repositorio y configuración |
 | `ai-dev init reconcile --plan FILE --authorization-id UUID` | Informe de reconciliación de un intento interrumpido | No |
 | `ai-dev git commit validate (--message T \| --file F)` | Valida un mensaje Conventional Commits | No |
+| `ai-dev update [--check]` (o `--update`) | Actualiza ai-dev al último release, verificado igual que lo verifica el script de instalación; `--check` solo informa ([019](features/019-self-update.es.md)) | Sí: el archivo de ai-dev instalado; `--check`: nada salvo la caché de update-check |
 | `ai-dev version` (o `--version`) | Indica qué build se está ejecutando: versión, commit, Go y plataforma | No |
 | `ai-dev help` (o `--help`, `-h`) | Lista todas las órdenes con su descripción | No |
 | `ai-dev <comando> --help` (o `-h`, o `ai-dev help <comando>`) | Ayuda de un comando o grupo: uso, argumentos, opciones con sus valores, qué cambia y códigos de salida | No |
@@ -40,6 +41,8 @@ Todos los comandos aceptan `--format text|json`. El texto es para humanos; el JS
 | `ai-dev new options` | Lista el catálogo de pilas: lenguajes, versiones, frameworks, herramientas de build, reglas, generadores y herramientas fijadas | No |
 | `ai-dev new plan --lang … --version … --build … --output FILE` | Escribe el plan de un proyecto nuevo fuera de él | Solo el archivo del plan |
 | `ai-dev new apply --plan FILE --confirm-plan sha256:…` | Crea el proyecto del plan confirmado, con un único rename sobre un destino ausente o vacío | Sí: la carpeta del proyecto nuevo |
+
+**Aviso de versión nueva.** Tras un comando ejecutado en una terminal con salida de texto, ai-dev puede añadir una línea en la salida de error diciendo que existe un release más nuevo. Consulta el último release como mucho una vez al día, nunca cambia la salida ni el código de salida del comando, y nunca aparece en salida JSON, tuberías, ejecuciones de CI ni en `version`, `help`, `completion` y `update`. `AI_DEV_NO_UPDATE_CHECK=1` lo desactiva ([019](features/019-self-update.es.md#aviso-de-versión-nueva)).
 
 `--help` y `-h` solo se reconocen justo después del comando: `ai-dev agent run claude-code --help` envía `--help` como instrucción, sin mostrar la ayuda.
 

@@ -10,6 +10,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+### Added
+
+- `ai-dev update` (o `ai-dev --update`) reemplaza ai-dev por el último release, verificado igual que lo verifica `scripts/install.sh` (checksum, la attestation firmada si `gh` está instalado, la versión del binario nuevo), con un rename atómico que deja la build anterior ante cualquier fallo o interrupción; `ai-dev update --check` solo informa. Tras un comando en una terminal, y en la línea inferior del cockpit, ai-dev avisa cuando existe un release más nuevo, consultándolo como mucho una vez al día; `AI_DEV_NO_UPDATE_CHECK=1` lo desactiva. Es el primer uso de la red del propio ai-dev, limitado a los releases públicos del proyecto en GitHub (019).
+
 ### Changed
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.6.1-dev+<commit>` en lugar de `v0.5.3-dev+<commit>`.
