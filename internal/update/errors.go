@@ -38,10 +38,10 @@ func (e *Error) Refused() bool {
 	return false
 }
 
-// clean keeps an error text that may quote a response to printable ASCII
+// Clean keeps an error text that may quote a response to printable ASCII
 // and at most 200 bytes, so nothing from the network reaches a terminal as
 // an instruction (F019-FR-019).
-func clean(s string) string {
+func Clean(s string) string {
 	out := make([]byte, 0, min(len(s), 200))
 	for i := 0; i < len(s) && len(out) < 200; i++ {
 		if c := s[i]; c >= 0x20 && c <= 0x7e {

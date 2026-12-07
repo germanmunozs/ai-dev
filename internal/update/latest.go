@@ -11,7 +11,7 @@ import (
 func Latest(ctx context.Context, src *Source) (Version, error) {
 	status, location, err := src.head(ctx, src.RepoURL+"/releases/latest")
 	if err != nil {
-		return Version{}, &Error{NetworkFailed, "cannot reach the releases: " + clean(err.Error())}
+		return Version{}, &Error{NetworkFailed, "cannot reach the releases: " + Clean(err.Error())}
 	}
 	unknown := &Error{ReleaseUnknown, "the latest release does not name a vX.Y.Z tag of the repository"}
 	if status < 300 || status > 399 || len(location) > 1024 {
