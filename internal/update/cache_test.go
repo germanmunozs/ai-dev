@@ -33,6 +33,23 @@ func TestCacheSaveAndLoad(t *testing.T) {
 	if len(entries) != 1 {
 		t.Errorf("leftover files: %v", entries)
 	}
+
+	// A temporary file of a save cut short is removed once an hour old; a
+	// recent one may belong to a concurrent save and is kept.
+	stale, recent := filepath.Join(dir, ".update-check-1"), filepath.Join(dir, ".update-check-2")
+	os.WriteFile(stale, nil, 0o600)
+	os.WriteFile(recent, nil, 0o600)
+	old := time.Now().Add(-2 * time.Hour)
+	os.Chtimes(stale, old, old)
+	if err := Save(dir, Check{CheckedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); err == nil {
+		t.Error("stale temporary file kept")
+	}
+	if _, err := os.Stat(recent); err != nil {
+		t.Error("recent temporary file removed")
+	}
 }
 
 // TestCacheInvalid proves F019-FR-013: anything doubtful is absent.

@@ -78,6 +78,7 @@ func Save(dir string, c Check) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	removeStaleTemps(dir)
 	tmp, err := os.CreateTemp(dir, ".update-check-*")
 	if err != nil {
 		return err
@@ -113,4 +114,16 @@ func Record(dir string, now time.Time, latest *Version) error {
 		}
 	}
 	return Save(dir, c)
+}
+
+// removeStaleTemps removes temporary files of saves cut short when a
+// process ended during a lookup (a command does not wait for it beyond a
+// second); an hour old, they belong to no running save.
+func removeStaleTemps(dir string) {
+	matches, _ := filepath.Glob(filepath.Join(dir, ".update-check-*"))
+	for _, m := range matches {
+		if info, err := os.Lstat(m); err == nil && time.Since(info.ModTime()) > clockSlack {
+			os.Remove(m)
+		}
+	}
 }
