@@ -18,6 +18,8 @@ var globalKeys = []keyHelp{
 	{"Esc", "back or close"},
 	{"q", "quit (from the top level)"},
 	{"Ctrl-C", "quit (anywhere except while a command runs)"},
+	{"Mouse", "a click focuses or selects, the wheel scrolls; a click never confirms"},
+	{"Shift-drag", "select text in most terminals while the mouse is reported"},
 }
 
 // modeKeys are the keys the footer shows for each mode.

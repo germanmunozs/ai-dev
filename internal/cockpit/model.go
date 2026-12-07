@@ -297,6 +297,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.commandReturned(msg.err)
 	case tea.PasteMsg:
 		return m.handlePaste(msg.Content), nil
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	}

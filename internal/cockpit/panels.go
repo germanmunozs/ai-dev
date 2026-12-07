@@ -38,6 +38,15 @@ func wrapped(lines []string, w int) []string {
 	return out
 }
 
+// start is the first line drawn in a panel of height rows: enough to show
+// the selected line, or the offset.
+func (c panelContent) start(height int) int {
+	if c.selected >= 0 {
+		return max(0, c.selected-height+1)
+	}
+	return c.offset
+}
+
 func plain(lines []string) panelContent {
 	rowOf := make([]int, len(lines))
 	for i := range rowOf {

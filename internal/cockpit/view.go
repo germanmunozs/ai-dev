@@ -33,6 +33,11 @@ func (m Model) View() tea.View {
 		content = m.glyphs(m.render())
 	}
 	view := tea.NewView(content)
+	// Mouse reporting is off while a command owns the terminal and while
+	// the size notice is shown (F018-FR-018, R-06).
+	if m.width != 0 && !m.tooSmall() && m.mode != runningMode {
+		view.MouseMode = tea.MouseModeCellMotion
+	}
 	view.AltScreen = true
 	view.WindowTitle = "ai-dev tui"
 	return view
@@ -146,10 +151,7 @@ func (m Model) drawPanel(p panelID, r rect) []string {
 	fill := inner - ansi.StringWidth(label)
 	bottom := edge(border.BottomLeft + strings.Repeat(border.Bottom, max(0, fill-1)) + label + strings.Repeat(border.Bottom, min(1, fill)) + border.BottomRight)
 
-	start := c.offset
-	if c.selected >= 0 {
-		start = max(0, c.selected-height+1)
-	}
+	start := c.start(height)
 	out := []string{top}
 	for i := range height {
 		line := ""
