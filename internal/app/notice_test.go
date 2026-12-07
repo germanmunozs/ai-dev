@@ -159,8 +159,7 @@ func TestNoticeFlow(t *testing.T) {
 			}
 		}))
 		defer stall.Close()
-		defer close(block)
-		deps, _, stdout, stderr := noticeDeps(t, nil)
+		deps, e, stdout, stderr := noticeDeps(t, nil)
 		u, _ := url.Parse(stall.URL)
 		deps.Update.Source = update.NewSource(stall.URL+"/owner/repo", []string{u.Host}, stall.Client())
 		var plainOut, plainErr bytes.Buffer
@@ -172,6 +171,20 @@ func TestNoticeFlow(t *testing.T) {
 		}
 		if code != wantCode || stdout.String() != plainOut.String() || stderr.Len() != 0 {
 			t.Errorf("exit %d (want %d), stdout %q (want %q), stderr %q", code, wantCode, stdout.String(), plainOut.String(), stderr.String())
+		}
+		// The lookup outlives the command (a real process would exit). Let
+		// it end and record its attempt before the temporary directory is
+		// removed.
+		close(block)
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			if c, ok := update.Load(e.stateDir(), e.deps.Now()); ok && c.Latest == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the lookup never recorded its attempt")
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
 	})
 	t.Run("hostile release", func(t *testing.T) {

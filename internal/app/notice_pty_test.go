@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -76,8 +75,11 @@ func runInPTY(t *testing.T, bin string, env []string, args ...string) string {
 	defer master.Close()
 	cmd := exec.Command(bin, args...)
 	cmd.Env = env
+	// No Setsid or Setctty: when a session leader with a controlling
+	// terminal exits, Linux hangs the terminal up and may drop output not
+	// yet read, which is where the notice is. The descriptors are still a
+	// terminal for the command.
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
