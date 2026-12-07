@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 ### Added
 
 - `ai-dev new`: the Python and Django projects get a `.gitignore` with the `tests-lint-format` component, the one `uv init --vcs git` writes (Django also ignores `db.sqlite3`), since the generator runs without Git and wrote none, which left the `__pycache__` files untracked.
@@ -163,7 +165,8 @@ First release.
 - `scripts/install-dev.sh` builds and installs a development version (`v0.1.0-dev+<commit>`) for manual testing, and creates a sandbox project with fake agents.
 - Releases with archives for macOS and Linux (amd64 and arm64), `SHA256SUMS` and a signed SLSA provenance attestation for each archive.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.6.0...dev
+[0.6.0]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...v0.5.0
