@@ -21,6 +21,10 @@ type Config struct {
 	// environment (R-04, R-08).
 	Version string
 	ASCII   bool
+	// Update delivers at most one newer release version, then is closed;
+	// nil when internal/app found the notice ineligible (F019-FR-017). The
+	// cockpit waits on it without polling and never looks it up itself.
+	Update <-chan string
 }
 
 // areaID is one area of 012 (F012-FR-004). The panels present the areas
@@ -85,6 +89,9 @@ type Model struct {
 
 	generation  int
 	evaluatedAt time.Time
+	// update is the newer release to name on the bottom line, empty until
+	// Config.Update delivers one (F019-FR-017).
+	update Text
 
 	featureStatus loadStatus
 	features      []FeatureRow
@@ -184,7 +191,24 @@ func (m Model) SelectedFeature() string {
 
 // Init evaluates every area concurrently (F012-FR-006).
 func (m Model) Init() tea.Cmd {
+	if m.cfg.Update != nil {
+		return tea.Batch(m.loadCmds(1), waitUpdate(m.cfg.Update))
+	}
 	return m.loadCmds(1)
+}
+
+// updateMsg carries the newer release internal/app found.
+type updateMsg struct{ version string }
+
+// waitUpdate blocks on the channel once: a value becomes an updateMsg, a
+// closed channel nothing.
+func waitUpdate(ch <-chan string) tea.Cmd {
+	return func() tea.Msg {
+		if v, ok := <-ch; ok {
+			return updateMsg{version: v}
+		}
+		return nil
+	}
 }
 
 type featuresLoadedMsg struct {
@@ -289,6 +313,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.lineAreas[advisorArea], m.advisor = area{status: ready, lines: msg.view.Lines}, msg.view
 		}
+		return m, nil
+	case updateMsg:
+		m.update = Sanitize(msg.version)
 		return m, nil
 	case SignalMsg:
 		return m.handleSignal(msg)
