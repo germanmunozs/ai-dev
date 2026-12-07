@@ -267,8 +267,7 @@ func runNewWizard(ctx context.Context, args []string, nd newDeps) int {
 	}
 	writeNewPlan(nd.Stdout, plan)
 	if notice := stackapply.LanguageNotice(ctx, request.Choice, nd.GOOS, nd.Launcher); notice != "" {
-		fmt.Fprintf(nd.Stdout, "Notice: %s: %s %s does not seem installed; the project's own commands will need it.\n",
-			notice, request.Choice.Language, request.Choice.LanguageVersion)
+		writeNewNotice(nd.Stdout, notice, plan)
 	}
 	digest := stack.PlanDigest(plan)
 	answer, err := w.ask("Type the plan digest to create the project: ")

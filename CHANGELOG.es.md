@@ -10,6 +10,23 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
+### Added
+
+- `ai-dev new`: los proyectos Python y Django reciben un `.gitignore` con el componente `tests-lint-format`, el que escribe `uv init --vcs git` (Django ignora además `db.sqlite3`), porque el generador se ejecuta sin Git y no escribía ninguno, lo que dejaba sin ignorar los ficheros de `__pycache__`.
+- `ai-dev new`: los proyectos Java con Maven y sin framework reciben un `.gitignore` de `target/` con el componente `tests-lint-format`, porque el arquetipo quickstart de Maven no escribe ninguno; `gradle init` y `spring init` escriben el suyo.
+
+### Changed
+
+- `ai-dev tui` muestra paneles numerados (Status, Features, Environment - Agents, Repository, Advisor, un panel de detalle y un command log) en lugar de pestañas; `0`–`6` saltan a un panel, `[`/`]` cambian de sub-pestaña, y el ratón enfoca, selecciona y desplaza pero nunca confirma. Por debajo de 100×30 se muestra un panel a la vez (018).
+- `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.5.3-dev+<commit>` en lugar de `v0.5.2-dev+<commit>`.
+
+### Fixed
+
+- `ai-dev new`: `make lint` y `make format` fallaban con `Task 'aiDevLint' not found` en los proyectos Java y Kotlin creados con Gradle y sin framework, porque `gradle init` pone el código en el subproyecto `app` y el init script del harness configuraba solo el proyecto raíz. Ahora configura cada proyecto que aplica el plugin de Java o de Kotlin, y busca la configuración de Checkstyle desde la raíz.
+- `ai-dev new`: cuando la versión de Python elegida no está instalada y el plan ejecuta `uv add` (Python con `tests-lint-format`, y Django), el aviso `language_version_missing` dice ahora que `new apply` la necesita y nombra `uv python install <versión>`; antes decía que solo la necesitarían los comandos del propio proyecto, y la creación fallaba después con `generator_failed`.
+
 ## [0.5.2] - 2026-12-02
 
 ### Changed
@@ -148,7 +165,8 @@ Primera versión.
 - `scripts/install-dev.sh` compila e instala una versión de desarrollo (`v0.1.0-dev+<commit>`) para pruebas manuales, y crea un proyecto sandbox con agentes falsos.
 - Releases con archivos para macOS y Linux (amd64 y arm64), `SHA256SUMS` y una attestation de procedencia SLSA firmada para cada archivo.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.6.0...dev
+[0.6.0]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...v0.5.0

@@ -294,6 +294,17 @@ func canonical(v any) []byte {
 
 func digest(s string) string { return advise.Digest([]byte(s)) }
 
+// NeedsLanguageVersionAtApply reports whether applying plan needs the
+// chosen language version installed: `uv add` needs an interpreter, and
+// every uv step runs with UV_PYTHON_DOWNLOADS=never (research R-05);
+// `uv init` does not. It is computed from the steps, never stored, so the
+// plan and its digest do not depend on it (T052, F1).
+func NeedsLanguageVersionAtApply(plan Plan) bool {
+	return slices.ContainsFunc(plan.Steps, func(s Step) bool {
+		return s.Program == "uv" && len(s.Argv) > 0 && s.Argv[0] == "add"
+	})
+}
+
 // PlanDigest is the SHA-256 of the canonical bytes of plan.
 func PlanDigest(plan Plan) string {
 	return advise.Digest(bytes.TrimSuffix(canonical(plan), []byte("\n")))

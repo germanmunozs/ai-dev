@@ -11,7 +11,9 @@ initscript {
     }
 }
 
-rootProject {
+// Every project that applies the plugin: gradle init puts the code in
+// :app, under a root with no build file (T059, F3).
+allprojects {
     pluginManager.withPlugin('java') {
         apply plugin: com.diffplug.gradle.spotless.SpotlessPlugin
         spotless {
@@ -22,7 +24,7 @@ rootProject {
         apply plugin: 'checkstyle'
         checkstyle {
             toolVersion = '{{.Checkstyle}}'
-            configFile = file('config/checkstyle/checkstyle.xml')
+            configFile = rootProject.file('config/checkstyle/checkstyle.xml')
         }
         tasks.register('aiDevLint') {
             group = 'verification'

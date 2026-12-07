@@ -270,3 +270,46 @@ func TestNewPlanLanguageNotice(t *testing.T) {
 		t.Error("the notice changed the plan")
 	}
 }
+
+// T052 (F1): when `new apply` runs `uv add`, which needs the version with
+// Python downloads off, the notice says so and how to install it; when
+// only the project's own commands need it, the text is unchanged.
+func TestNewPlanLanguageNoticeText(t *testing.T) {
+	newFakes(t)
+	t.Setenv("AI_DEV_FAKE_MODE", "exit3") // `uv python find` fails
+	t.Setenv("AI_DEV_FAKE_MODE_ON", "uv")
+	parent := productionDir(t)
+	const needed = "Notice: language_version_missing: python 3.15 does not seem installed; " +
+		"new apply needs it (uv add runs with Python downloads off): install it with uv python install 3.15.\n"
+	const later = "does not seem installed; the project's own commands will need it.\n"
+	cases := []struct {
+		name  string
+		args  []string
+		ch    stack.Choice
+		comps []string
+		want  string
+	}{
+		{"python-lint", []string{"--lang", "python", "--version", "3.15", "--build", "uv", "--harness", "tests-lint-format"},
+			stack.Choice{Language: "python", LanguageVersion: "3.15", Framework: "none", Build: "uv"}, []string{"tests-lint-format"}, needed},
+		{"django", []string{"--lang", "python", "--version", "3.15", "--framework", "django", "--framework-version", "6.1.3", "--build", "uv"},
+			stack.Choice{Language: "python", LanguageVersion: "3.15", Framework: "django", FrameworkVersion: "6.1.3", Build: "uv"}, nil,
+			needed},
+		{"python-bare", []string{"--lang", "python", "--version", "3.15", "--build", "uv", "--harness", "ci-commands"},
+			stack.Choice{Language: "python", LanguageVersion: "3.15", Framework: "none", Build: "uv"}, []string{"ci-commands"},
+			"Notice: language_version_missing: python 3.15 " + later},
+		{"go", []string{"--lang", "go", "--version", "1.26", "--build", "go"}, goStackChoice("1.26"), nil,
+			"Notice: language_version_missing: go 1.26 " + later},
+	}
+	for _, c := range cases {
+		target, output := filepath.Join(parent, c.name), filepath.Join(parent, c.name+".json")
+		args := append([]string{"plan", "--project-dir", target, "--output", output}, c.args...)
+		run := runNewIn(t, parent, stackapply.Options{}, args...)
+		if run.code != 0 || strings.Count(run.stdout, "Notice:") != 1 || !strings.Contains(run.stdout, c.want) {
+			t.Errorf("%s: exit %d\n%s\n%s", c.name, run.code, run.stdout, run.stderr)
+		}
+		want, _ := stack.BuildPlan(stack.Request{Target: target, Choice: c.ch, Components: c.comps})
+		if data, _ := os.ReadFile(output); !bytes.Equal(data, stack.EncodePlanFile(want)) {
+			t.Errorf("%s: the notice changed the plan", c.name)
+		}
+	}
+}

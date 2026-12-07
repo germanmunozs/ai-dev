@@ -532,3 +532,22 @@ func TestCockpitFeatureFiles(t *testing.T) {
 		t.Fatal("open plan unavailable with plan.md")
 	}
 }
+
+// TestCockpitConfigVersionAndLocale proves F018 R-04 and R-08 (T014).
+func TestCockpitConfigVersionAndLocale(t *testing.T) {
+	for _, c := range []struct {
+		env  map[string]string
+		want bool
+	}{
+		{map[string]string{"LC_ALL": "en_US.UTF-8"}, true},
+		{map[string]string{"LC_CTYPE": "C.utf8"}, true},
+		{map[string]string{"LANG": "es_ES.UTF-8"}, true},
+		{map[string]string{"LANG": "C"}, false},
+		{map[string]string{"LC_ALL": "POSIX", "LANG": "en_US.UTF-8"}, false},
+		{map[string]string{}, false},
+	} {
+		if got := utf8Locale(func(k string) string { return c.env[k] }); got != c.want {
+			t.Errorf("%v: utf8Locale %t, want %t", c.env, got, c.want)
+		}
+	}
+}

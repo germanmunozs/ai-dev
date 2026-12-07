@@ -248,6 +248,15 @@ func TestNewWizardWarningsAndNotice(t *testing.T) {
 	if run.code != 0 || !strings.Contains(run.stdout, "language_version_missing") {
 		t.Fatalf("exit %d\n%s\n%s", run.code, run.stdout, run.stderr)
 	}
+
+	// T052 (F1): for Python with tests-lint-format, the notice says that
+	// new apply needs the version, before the digest is asked for.
+	t.Setenv("AI_DEV_FAKE_MODE", "exit3")
+	t.Setenv("AI_DEV_FAKE_MODE_ON", "uv")
+	run = runNewWizardFor(t, []string{"--project-dir", filepath.Join(parent, "py")}, newLines("python", "", "", "", "", "tests-lint-format", "x"), true)
+	inOrder(t, run.stdout, "Plan digest: ",
+		"Notice: language_version_missing: python 3.15 does not seem installed; new apply needs it (uv add runs with Python downloads off): install it with uv python install 3.15.",
+		"Type the plan digest to create the project:", "Cancelled. Nothing was created.")
 }
 
 // Without a terminal: exit 2 and nothing asked.

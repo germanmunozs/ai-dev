@@ -178,6 +178,39 @@ func (c *cockpitTerminal) assertRestored() {
 			c.t.Errorf("output lacks %q", want)
 		}
 	}
+	c.assertMouseOff()
+}
+
+// Mouse reporting as Bubble Tea writes it for cell motion with SGR
+// coordinates (F018 R-06).
+const (
+	mouseOn  = "\x1b[?1002h"
+	mouseOff = "\x1b[?1002l"
+	sgrOff   = "\x1b[?1006l"
+)
+
+// assertMouseOff checks F018-FR-018 and SC-005: mouse reporting was on, and
+// it was turned off after the last time it was turned on.
+func (c *cockpitTerminal) assertMouseOff() {
+	c.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		out := c.snapshot()
+		on := strings.LastIndex(out, mouseOn)
+		if on < 0 {
+			c.t.Errorf("mouse reporting was never turned on")
+			return
+		}
+		rest := out[on:]
+		if strings.Contains(rest, mouseOff) && strings.Contains(rest, sgrOff) {
+			return
+		}
+		if time.Now().After(deadline) {
+			c.t.Errorf("mouse reporting left on after the last %q: %q", mouseOn, rest)
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // TestCockpitRestoresTheTerminalInPTY proves F012-FR-002 and SC-004 for
@@ -199,13 +232,12 @@ func TestCockpitRestoresTheTerminalInPTY(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := startCockpit(t, bin, cockpitProject(t), agents)
-			c.waitFor("ai-dev tui · Dashboard")
+			c.waitFor(">[2] Features")
 			// The attribute check sees the mode change, so equality after
 			// the exit is meaningful.
 			if terminalAttributes(t, c.master) == c.before {
 				t.Fatal("raw mode is not observable through the master")
 			}
-			c.send("\t")
 			c.waitFor("001-alpha")
 			c.waitFor(`004-\x1b]52;c;aGk=\x07`)
 			tc.quit(c)
@@ -247,8 +279,7 @@ func fakeClaudePath(t *testing.T, sleep bool) string {
 // runAgentFromCockpit opens the Features area and starts "run agent" on
 // 001-alpha with the instruction, up to the confirmation.
 func runAgentFromCockpit(c *cockpitTerminal, instruction string) {
-	c.waitFor("ai-dev tui · Dashboard")
-	c.send("\t")
+	c.waitFor(">[2] Features")
 	c.waitFor("001-alpha")
 	c.send("\r")
 	c.waitFor("Run the agent of the next step (available)")
@@ -271,6 +302,13 @@ func TestCockpitRunsTheAgentInPTY(t *testing.T) {
 	started := time.Now()
 	runAgentFromCockpit(c, `-x "a b"`)
 	c.waitFor("arg:--print\r\narg:--\r\narg:-x \"a b\"\r\n")
+	// F018-FR-018: reporting is off before the agent writes, and back on
+	// only once the cockpit has its screen again.
+	out := c.snapshot()
+	agentStart := strings.Index(out, "arg:--print")
+	if on := strings.LastIndex(out[:agentStart], mouseOn); on < 0 || !strings.Contains(out[on:agentStart], mouseOff) {
+		t.Fatalf("mouse reporting on while the agent runs: %q", out[:agentStart])
+	}
 	c.waitFor("ai-dev tui: the command exited with code 0. Press Enter to return.")
 	t.Logf("from opening to the agent's output: %v (scripted keys)", time.Since(started))
 	mark := c.mark()
@@ -278,6 +316,8 @@ func TestCockpitRunsTheAgentInPTY(t *testing.T) {
 	c.waitAfter(mark, "The command exited with code 0.")
 	c.waitAfter(mark, "Run the agent of the next step (available)")
 	c.waitAfter(mark, "001-alpha")
+	c.waitAfter(mark, mouseOn)    // reporting is back with the screen
+	c.waitAfter(mark, "  exit 0") // the command log (F018-FR-011)
 	c.send("\x03")
 	if code := c.wait(); code != 0 {
 		t.Fatalf("exit %d", code)
@@ -375,8 +415,7 @@ func TestCockpitRecordsDecisionsLikeTheCommandInPTY(t *testing.T) {
 	t.Run("approve then abandon", func(t *testing.T) {
 		project, twin := cockpitProject(t), cockpitProject(t)
 		c := startCockpit(t, bin, project, agents)
-		c.waitFor("ai-dev tui · Dashboard")
-		c.send("\t")
+		c.waitFor(">[2] Features")
 		c.waitFor("001-alpha")
 
 		decideFromCockpit(c, 1, "Germán", "specified", "")
@@ -411,8 +450,7 @@ func TestCockpitRecordsDecisionsLikeTheCommandInPTY(t *testing.T) {
 	t.Run("refused approve", func(t *testing.T) {
 		project, twin := cockpitProject(t), cockpitProject(t)
 		c := startCockpit(t, bin, project, agents)
-		c.waitFor("ai-dev tui · Dashboard")
-		c.send("\t")
+		c.waitFor(">[2] Features")
 		c.waitFor("001-alpha")
 		decideFromCockpit(c, 1, "x", "bogus", "")
 		c.waitFor("Press Enter to return.")

@@ -59,12 +59,14 @@ func testsLintFormatFiles(ch Choice) []string {
 		return []string{"internal/example/example.go", "internal/example/example_test.go"}
 	case ch.Language == "java" && ch.Build == "gradle":
 		return []string{"config/checkstyle/checkstyle.xml", "gradle/ai-dev-quality.init.gradle"}
+	case ch.Language == "java" && ch.Framework == "none":
+		return []string{".gitignore", "config/checkstyle/checkstyle.xml"}
 	case ch.Language == "java":
 		return []string{"config/checkstyle/checkstyle.xml"}
 	case ch.Language == "kotlin":
 		return []string{"gradle/ai-dev-quality.init.gradle"}
 	case ch.Language == "python":
-		return []string{"ruff.toml", "tests/test_example.py"}
+		return []string{".gitignore", "ruff.toml", "tests/test_example.py"}
 	case ch.Language == "typescript":
 		return []string{".prettierrc.json", "src/example.test.ts"}
 	}

@@ -1,5 +1,7 @@
 # Contract: `ai-dev tui`
 
+Layout, keys and mouse are amended by Feature 018: see `specs/018-tui-multipanel-layout/contracts/cockpit-layout.md`.
+
 ## Command
 
 | Case | Behavior | Exit |

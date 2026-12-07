@@ -99,13 +99,14 @@ func defaultSource() *fakeSource {
 
 var fixedNow = time.Date(2026, 11, 21, 15, 4, 5, 0, time.UTC)
 
-// newLoaded returns a model of size 100×30 with every area loaded.
+// newLoaded returns a model of size 160×50 with every area loaded: wide
+// enough for the main panel to show the 012 texts on one line each.
 func newLoaded(t testing.TB, source *fakeSource) (Model, *fakeRunner) {
 	t.Helper()
 	runner := &fakeRunner{}
 	m := New(Config{Context: context.Background(), Source: source, Runner: runner, Now: func() time.Time { return fixedNow }})
 	m = drain(t, m, m.Init())
-	m, _ = update(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m, _ = update(m, tea.WindowSizeMsg{Width: 160, Height: 50})
 	return m, runner
 }
 
@@ -202,7 +203,46 @@ func typeText(t testing.TB, m Model, text string) Model {
 	return m
 }
 
+// areaPanels is the panel, and sub-tab, that presents each area (R-02).
+var areaPanels = map[string]struct {
+	panel  panelID
+	subTab int
+}{
+	"Dashboard": {statusPanel, 0}, "Features": {featuresPanel, 0}, "Environment": {envAgentsPanel, 0},
+	"Agents": {envAgentsPanel, 1}, "Repository": {repositoryPanel, 0}, "Advisor": {advisorPanel, 0},
+}
+
+// goTo focuses the panel of an area, as its number key or a click does.
+func goTo(t testing.TB, m Model, area string) Model {
+	t.Helper()
+	p, ok := areaPanels[area]
+	if !ok {
+		t.Fatalf("no area %q", area)
+	}
+	m.subTab = p.subTab
+	m.setFocus(p.panel)
+	if m.AreaName() != area {
+		t.Fatalf("goTo %s reached %s", area, m.AreaName())
+	}
+	return m
+}
+
 func screen(m Model) string { return ansi.Strip(m.View().Content) }
+
+// panelText is the text inside panel p's border as drawn, one line per row,
+// trailing spaces trimmed; "" when p is not drawn.
+func panelText(m Model, p panelID) string {
+	r, ok := layout(m.width, m.height, m.focus, m.mode).rects[p]
+	if !ok {
+		return ""
+	}
+	rows := strings.Split(screen(m), "\n")
+	var out []string
+	for y := r.y + 1; y < r.y+r.h-1; y++ {
+		out = append(out, strings.TrimRight(ansi.Cut(rows[y], r.x+1, r.x+r.w-1), " "))
+	}
+	return strings.TrimRight(strings.Join(out, "\n"), "\n")
+}
 
 func quits(cmd tea.Cmd) bool {
 	if cmd == nil {

@@ -11,7 +11,9 @@ initscript {
     }
 }
 
-rootProject {
+// Every project that applies the plugin: gradle init puts the code in
+// :app, under a root with no build file (T059, F3).
+allprojects {
     pluginManager.withPlugin('org.jetbrains.kotlin.jvm') {
         apply plugin: com.diffplug.gradle.spotless.SpotlessPlugin
         spotless {

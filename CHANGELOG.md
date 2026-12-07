@@ -10,6 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
+### Added
+
+- `ai-dev new`: the Python and Django projects get a `.gitignore` with the `tests-lint-format` component, the one `uv init --vcs git` writes (Django also ignores `db.sqlite3`), since the generator runs without Git and wrote none, which left the `__pycache__` files untracked.
+- `ai-dev new`: Java projects with Maven and no framework get a `.gitignore` of `target/` with the `tests-lint-format` component, since the Maven quickstart archetype writes none; `gradle init` and `spring init` write their own.
+
+### Changed
+
+- `ai-dev tui` shows numbered panels (Status, Features, Environment - Agents, Repository, Advisor, a detail panel and a command log) instead of tabs; `0`–`6` jump to a panel, `[`/`]` change sub-tab, and the mouse focuses, selects and scrolls but never confirms. Below 100×30 one panel is shown at a time (018).
+- `scripts/install-dev.sh` marks development builds as `v0.5.3-dev+<commit>` instead of `v0.5.2-dev+<commit>`.
+
+### Fixed
+
+- `ai-dev new`: `make lint` and `make format` failed with `Task 'aiDevLint' not found` in the Java and Kotlin projects created with Gradle and no framework, since `gradle init` puts the code in the `app` subproject and the harness's init script configured only the root project. It now configures every project that applies the Java or Kotlin plugin, and finds Checkstyle's configuration from the root.
+- `ai-dev new`: when the chosen Python version is not installed and the plan runs `uv add` (Python with `tests-lint-format`, and Django), the `language_version_missing` notice now says that `new apply` needs it and names `uv python install <version>`; before, it said that only the project's own commands would need it, and creation then failed with `generator_failed`.
+
 ## [0.5.2] - 2026-12-02
 
 ### Changed
@@ -148,7 +165,8 @@ First release.
 - `scripts/install-dev.sh` builds and installs a development version (`v0.1.0-dev+<commit>`) for manual testing, and creates a sandbox project with fake agents.
 - Releases with archives for macOS and Linux (amd64 and arm64), `SHA256SUMS` and a signed SLSA provenance attestation for each archive.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.6.0...dev
+[0.6.0]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/germanmunozs/ai-dev/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/germanmunozs/ai-dev/compare/v0.4.0...v0.5.0

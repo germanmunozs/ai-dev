@@ -380,6 +380,23 @@ func writeNewResult(nd newDeps, format string, result newResult, plan *stack.Pla
 	return writeNewResultCode(nd, format, result, plan, newExit(result.Outcome))
 }
 
+// writeNewNotice writes a plan's notice by its code, for `new plan` and
+// the assistant. The language notice says when `new apply` itself needs
+// the version, and how to install it (T053, F1).
+func writeNewNotice(w io.Writer, notice string, plan stack.Plan) {
+	if notice != stackapply.NoticeLanguageVersionMissing {
+		fmt.Fprintf(w, "Notice: %s\n", notice)
+		return
+	}
+	lang, version := plan.Choices.Language, plan.Choices.LanguageVersion
+	if stack.NeedsLanguageVersionAtApply(plan) {
+		fmt.Fprintf(w, "Notice: %s: %s %s does not seem installed; new apply needs it (uv add runs with Python downloads off): install it with uv python install %s.\n",
+			notice, lang, version, version)
+		return
+	}
+	fmt.Fprintf(w, "Notice: %s: %s %s does not seem installed; the project's own commands will need it.\n", notice, lang, version)
+}
+
 // writeNewResultCode writes a result in JSON, one canonical line, or as
 // text, and returns code.
 func writeNewResultCode(nd newDeps, format string, result newResult, plan *stack.Plan, code int) int {
@@ -396,8 +413,7 @@ func writeNewResultCode(nd newDeps, format string, result newResult, plan *stack
 	if plan != nil {
 		writeNewPlan(nd.Stdout, *plan)
 		for _, notice := range result.Notices {
-			fmt.Fprintf(nd.Stdout, "Notice: %s: %s %s does not seem installed; the project's own commands will need it.\n",
-				notice, plan.Choices.Language, plan.Choices.LanguageVersion)
+			writeNewNotice(nd.Stdout, notice, *plan)
 		}
 		fmt.Fprintf(nd.Stdout, "Plan written to %s\n", report.ShellInertQuote(*result.Output))
 		return code
