@@ -92,6 +92,7 @@ Pruebas estructurales en el propio repositorio hacen cumplir estas fronteras:
 - Ningún archivo de producción fuera de `safety.go` puede construir un `MutationPermit`.
 - Solo `configstore` puede escribir `.ai-dev/agents.json`, solo `cmd/ai-dev/main.go` lo importa y `configstore` no puede nombrar el `config.json` de la 008.
 - `guide` solo importa `sdd`, `selection`, `agent`, `role`, `workflow` y tres paquetes de la biblioteca estándar. No puede construir su propio registro de agentes, evaluar transiciones, lanzar procesos ni leer el entorno.
+- Solo `update` importa `net/http`, `net/url` o `crypto/tls`; fuera de él, `net` solo se permite para el socket Unix de Neovim en `editor` (019).
 
 ## Estructura del repositorio
 
@@ -123,6 +124,7 @@ internal/
   gitprocess/            008 — adaptador del proceso Git
   gitstore/              008 — almacén duradero de autorizaciones y auditoría
   conventionalcommit/    008 — validador Conventional Commits independiente
+  update/                019 — el único cliente de red: último release, instalación verificada, caché de update-check
   system/                frontera de procesos externos y lanzador de agentes
 scripts/install.sh       instalación desde un release de GitHub (sin Go ni Git)
 scripts/install-dev.sh   instalación de desarrollo para pruebas manuales
@@ -140,6 +142,7 @@ specs/NNN-*/             spec, plan, contratos, data model, tareas por feature
 | Configuración de proyecto | `<proyecto>/.ai-dev/config.json` | `gitmanager` (sin sobrescritura) |
 | Agentes y roles del proyecto (011) | `<proyecto>/.ai-dev/agents.json` | `configstore` (reemplazo atómico) |
 | Autorizaciones, auditoría y locks de Git | macOS: `~/Library/Application Support/ai-dev/state/git`<br/>Linux: `$XDG_STATE_HOME/ai-dev/git` o `~/.local/state/ai-dev/git` | `gitstore` |
+| Caché de update-check (019) | macOS: `~/Library/Application Support/ai-dev/state/update-check.json`<br/>Linux: `$XDG_STATE_HOME/ai-dev/update-check.json` o `~/.local/state/ai-dev/update-check.json` | `update` (reemplazo atómico) |
 
 ```text
 <state-root>/

@@ -81,11 +81,11 @@
 
 ## Phase 7: Documentation
 
-- [ ] T031 [P] New `docs/features/019-self-update.md` and `.es.md`: what `update` and `update --check` do, the verification, the notice and how to turn it off, the cache file location, what ai-dev sends over the network; a "Going back to a previous version" section with `sh install.sh --version vX.Y.Z` and the opt-out (plan, "Rollback and recovery"); link it from README(.es) and `docs/` index sections where 018 is linked.
-- [ ] T032 [P] `docs/commands.md` and `.es.md`: the `update` row ("Yes: the installed ai-dev file") and `--update` alias; a short "New-version notice" paragraph.
-- [ ] T033 [P] `docs/security-model.md` and `.es.md`: a "Network" section: the only requests (contract table), the hosts, no credentials or telemetry, the fixed source, the verification chain, the opt-out; `SECURITY.md`(.es) if it states ai-dev makes no network access.
-- [ ] T034 [P] `docs/known-limitations.md` and `.es.md`: without `gh` only the checksum is verified; SIGKILL during staging leaves a `.ai-dev.update-*` file until the next update; installations through package managers are replaced in place like any other.
-- [ ] T035 [P] `docs/features/018-tui-multipanel-layout.md` and `.es.md` (the bottom line may show the update notice); README(.es): status row "019 Self-Update | `ai-dev update`, new-version notice | Implemented", and `ai-dev update` named next to the install script in the installation section; CHANGELOG(.es) `[Unreleased]` Added: `ai-dev update` and the notice (019).
+- [X] T031 [P] New `docs/features/019-self-update.md` and `.es.md`: what `update` and `update --check` do, the verification, the notice and how to turn it off, the cache file location, what ai-dev sends over the network; a "Going back to a previous version" section with `sh install.sh --version vX.Y.Z` and the opt-out (plan, "Rollback and recovery"); link it from README(.es) and `docs/` index sections where 018 is linked.
+- [X] T032 [P] `docs/commands.md` and `.es.md`: the `update` row ("Yes: the installed ai-dev file") and `--update` alias; a short "New-version notice" paragraph.
+- [X] T033 [P] `docs/security-model.md` and `.es.md`: a "Network" section: the only requests (contract table), the hosts, no credentials or telemetry, the fixed source, the verification chain, the opt-out; `SECURITY.md`(.es) if it states ai-dev makes no network access.
+- [X] T034 [P] `docs/known-limitations.md` and `.es.md`: without `gh` only the checksum is verified; SIGKILL during staging leaves a `.ai-dev.update-*` file until the next update; installations through package managers are replaced in place like any other.
+- [X] T035 [P] `docs/features/018-tui-multipanel-layout.md` and `.es.md` (the bottom line may show the update notice); README(.es): status row "019 Self-Update | `ai-dev update`, new-version notice | Implemented", and `ai-dev update` named next to the install script in the installation section; CHANGELOG(.es) `[Unreleased]` Added: `ai-dev update` and the notice (019).
 
 ## Phase 8: Polish and gates
 
@@ -144,3 +144,4 @@
   1. **T028:** the update notice keeps at least 40 columns for the key hints; below that it drops ": ai-dev update" (contract "Cockpit bottom line"). The cockpit sanitizes the value it receives, though `internal/app` sends only a parsed version (`TestUpdateNoticeSanitized`).
   2. **T030:** in the cockpit, `internal/app` waits for the whole lookup (at most 5 s) before sending on the channel: the cockpit keeps running, so the 1-second bound of commands does not apply. The app tests are in a new file, `internal/app/cockpit_update_test.go`.
 - **Phase 6 gates:** `gofmt -l .` empty; `go vet ./...`; `staticcheck ./...` (darwin, linux); `GOOS=windows go build ./...`; `go test -race ./...` exit 0; the cockpit boundary test passes.
+- **Phase 7 (T031–T035):** besides the files the tasks name, `docs/architecture(.es).md` gained the `update` package, its boundary rule and the cache in the persistence table, and `SECURITY(.es).md` gained the scope of `ai-dev update` and the notice. The documentation tests (translations in step, links and anchors) pass.

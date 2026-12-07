@@ -92,6 +92,7 @@ Structural tests in the repository enforce these boundaries:
 - No production file other than `safety.go` can construct a `MutationPermit`.
 - Only `configstore` can write `.ai-dev/agents.json`, only `cmd/ai-dev/main.go` imports it, and `configstore` cannot name 008's `config.json`.
 - `guide` imports only `sdd`, `selection`, `agent`, `role`, `workflow` and three standard-library packages. It cannot build its own agent registry, evaluate transitions, start processes or read the environment.
+- Only `update` imports `net/http`, `net/url` or `crypto/tls`; `net` is allowed elsewhere only for Neovim's Unix socket in `editor` (019).
 
 ## Repository layout
 
@@ -123,6 +124,7 @@ internal/
   gitprocess/            008 — Git process adapter
   gitstore/              008 — durable store for authorizations and audit
   conventionalcommit/    008 — standalone Conventional Commits validator
+  update/                019 — the only network client: latest release, verified install, update-check cache
   system/                external process boundary and agent launcher
 scripts/install.sh       installation from a GitHub release (no Go or Git)
 scripts/install-dev.sh   development installation for manual testing
@@ -140,6 +142,7 @@ specs/NNN-*/             spec, plan, contracts, data model, tasks per feature
 | Project configuration | `<project>/.ai-dev/config.json` | `gitmanager` (no overwrite) |
 | Project agents and roles (011) | `<project>/.ai-dev/agents.json` | `configstore` (atomic replacement) |
 | Git authorizations, audit and locks | macOS: `~/Library/Application Support/ai-dev/state/git`<br/>Linux: `$XDG_STATE_HOME/ai-dev/git` or `~/.local/state/ai-dev/git` | `gitstore` |
+| Update-check cache (019) | macOS: `~/Library/Application Support/ai-dev/state/update-check.json`<br/>Linux: `$XDG_STATE_HOME/ai-dev/update-check.json` or `~/.local/state/ai-dev/update-check.json` | `update` (atomic replacement) |
 
 ```text
 <state-root>/
