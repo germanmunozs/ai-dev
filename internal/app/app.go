@@ -56,7 +56,17 @@ func RunWithDependencies(ctx context.Context, args []string, deps Dependencies) 
 		return writeHelp(pathHelp(spec), deps.Stdout, deps.Stderr)
 	}
 	if run, rest, ok := findRoute(args); ok {
-		return run(ctx, rest, deps)
+		var notice *pendingNotice
+		if eligible(args, deps, noticeTerminal) {
+			notice = startNotice(ctx, deps.Update)
+		}
+		code := run(ctx, rest, deps)
+		// No notice after a usage or internal failure, where the person
+		// needs the usage line (F019 research R-08).
+		if notice != nil && (code == 0 || code == 1) {
+			notice.finish(deps.Stderr)
+		}
+		return code
 	}
 	usage := topLevelUsage
 	for n := min(len(args), maxRouteDepth); n > 0; n-- {
