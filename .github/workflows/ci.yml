@@ -129,7 +129,68 @@ jobs:
             go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s ./internal/gitmanager
           done
 
-  # Known vulnerabilities in the standard library and in reachable code, and
+  # Feature 020, phase 0: the baseline of native Windows, on amd64 and arm64.
+  # It reports without gating (continue-on-error) until phase 1 of
+  # specs/020-windows-native makes the suite pass there; then it joins the
+  # required checks. Steps run in Git Bash, so they read like the jobs above.
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # .gitattributes keeps every text file LF, whatever core.autocrlf says.
+      - name: Checkout is LF
+        run: |
+          git config --show-origin core.autocrlf || true
+          crlf="$(git ls-files --eol | grep 'w/crlf' || true)"
+          test -z "$crlf" || { echo "$crlf"; exit 1; }
+
+      - name: Git toolchain
+        run: |
+          which -a git
+          git --version
+          git --exec-path
+          git config --system --list --show-origin || true
+
+      - name: Production filesystem for temporary directories
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:RUNNER_TEMP 'go-tmp'
+          New-Item -ItemType Directory -Force -Path $temp | Out-Null
+          $volume = Get-Volume -DriveLetter (Get-Item $temp).PSDrive.Name
+          "temporary filesystem: $($volume.FileSystemType) on a $($volume.DriveType) drive"
+          if ($volume.FileSystemType -ne 'NTFS' -or $volume.DriveType -ne 'Fixed') { exit 1 }
+          "TMP=$temp" >> $env:GITHUB_ENV
+          "TEMP=$temp" >> $env:GITHUB_ENV
+
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Tests
+        run: go test -count=1 -timeout 60m ./...
+
+
   # staticcheck's default checks, for Linux and macOS. Both tools are fetched at
   # pinned versions, verified by the Go checksum database; they are never added to
   # go.mod, which holds only the binary's own dependencies.
