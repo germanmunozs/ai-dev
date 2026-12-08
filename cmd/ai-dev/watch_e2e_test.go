@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 )
 
 // The end-to-end tests of ai-dev watch run the built binary as a subprocess
@@ -23,13 +25,13 @@ import (
 func buildAIDev(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("fake executables are POSIX shell scripts")
+		t.Skip("not-yet: T067: fake executables are POSIX shell scripts")
 	}
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(t.TempDir(), "ai-dev")
+	bin := filepath.Join(t.TempDir(), exe.Name("ai-dev"))
 	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
 	build.Dir = repoRoot
 	if output, err := build.CombinedOutput(); err != nil {

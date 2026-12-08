@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 )
 
 // The public apply option matrix and its refusals before any record: usage
@@ -18,7 +20,7 @@ func TestInitApplySubprocess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(base, "ai-dev")
+	bin := filepath.Join(base, exe.Name("ai-dev"))
 	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
 	build.Dir = repoRoot
 	if output, err := build.CombinedOutput(); err != nil {

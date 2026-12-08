@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -245,6 +246,11 @@ type pasteShell struct {
 // (review R7-01).
 func guideShells(t *testing.T) map[string]pasteShell {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		// Git Bash's sh and bash are on the runners' PATH, but the POSIX
+		// templates are not what ai-dev offers on Windows (F020-FR-012).
+		t.Skip("posix-shell: the POSIX paste corpus runs on macOS and Linux; Windows has the PowerShell corpus")
+	}
 	modes := []struct {
 		name, binary string
 		args         []string

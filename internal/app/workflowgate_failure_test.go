@@ -146,7 +146,7 @@ func TestWorkflowGateUnsupportedStoreNotCalledBeforePersistence(t *testing.T) {
 
 func TestWorkflowGateReadOnlyDirectoryFails(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("permissions")
+		t.Skip("not-yet: T040: gate store failures on Windows")
 	}
 	repo := controlledTempDir(t)
 	dir := filepath.Join(repo, "specs", "f")

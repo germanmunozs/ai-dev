@@ -132,7 +132,11 @@ func guideTreeDigest(t *testing.T, dir string) []string {
 			}
 			content = string(data)
 		}
-		digest = append(digest, path+"|"+info.Mode().String()+"|"+info.ModTime().String()+"|"+content)
+		modified, err := modTime(path)
+		if err != nil {
+			return err
+		}
+		digest = append(digest, path+"|"+info.Mode().String()+"|"+modified.String()+"|"+content)
 		return nil
 	})
 	if err != nil {

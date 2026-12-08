@@ -10,17 +10,19 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 )
 
 func TestCommandContractSubprocess(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("fake executables are POSIX shell scripts")
+		t.Skip("not-yet: T058: fake executables are POSIX shell scripts")
 	}
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(t.TempDir(), "ai-dev")
+	bin := filepath.Join(t.TempDir(), exe.Name("ai-dev"))
 	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
 	build.Dir = repoRoot
 	if output, err := build.CombinedOutput(); err != nil {
@@ -115,7 +117,7 @@ func buildCommand(t *testing.T) (repoRoot, bin string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin = filepath.Join(t.TempDir(), "ai-dev")
+	bin = filepath.Join(t.TempDir(), exe.Name("ai-dev"))
 	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
 	build.Dir = repoRoot
 	if output, err := build.CombinedOutput(); err != nil {

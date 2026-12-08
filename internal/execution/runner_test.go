@@ -5,13 +5,12 @@ import (
 	"context"
 	"errors"
 	"io"
-	"path/filepath"
 	"reflect"
-	"runtime"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/agent"
 	"github.com/germanmunozs/ai-dev/internal/system"
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 type runnerExecutor struct{ paths map[string]string }
@@ -102,14 +101,7 @@ func TestRunnerPropagatesRequestAndLaunchesExactlyOnce(t *testing.T) {
 }
 
 func TestRunnerPassesStdinThroughToAgentFixture(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shell fixture")
-	}
-	fixture, err := filepath.Abs(filepath.Join("..", "system", "testdata", "stdin-agent.sh"))
-	if err != nil {
-		t.Fatalf("fixture path: %v", err)
-	}
-	adapter := &recordingAdapter{name: fixture}
+	adapter := &recordingAdapter{name: fakeagent.Build(t), args: []string{"stdin"}}
 	stdin := bytes.NewBufferString("approved by user\n")
 	runner := Runner{
 		Registry: agent.NewRegistry(runnerExecutor{paths: map[string]string{"claude": "/bin/claude"}}),

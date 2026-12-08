@@ -9,19 +9,19 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 func TestOSLauncherCancellationStopsChildBeforeWaitReturns(t *testing.T) {
-	requirePOSIXShell(t)
-
 	temp := t.TempDir()
 	releaseFile := filepath.Join(temp, "never-release")
 	pidFile := filepath.Join(temp, "pid")
 	stdout := newObservedWriter("stdout-before-exit\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	handle, err := (OSLauncher{}).Launch(ctx, Spec{
-		Name:   fixturePath(t, "streaming-agent.sh"),
-		Args:   []string{releaseFile, pidFile, "0"},
+		Name:   fakeagent.Build(t),
+		Args:   []string{"stream", releaseFile, pidFile, "0"},
 		Stdout: stdout,
 	})
 	if err != nil {

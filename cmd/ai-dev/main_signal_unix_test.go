@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 func TestCommandHandledInterruptStopsChildBeforeExitAndReportsExecutionFailed(t *testing.T) {
@@ -30,22 +32,15 @@ func assertInterruptStopsChild(t *testing.T, repoRoot, bin string, sig syscall.S
 	pidFile := filepath.Join(temp, "child.pid")
 	releaseFile := filepath.Join(temp, "never-release")
 	pathDir := t.TempDir()
-	fixture, err := filepath.Abs(filepath.Join(repoRoot, "internal", "system", "testdata", "streaming-agent.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	claude := filepath.Join(pathDir, "claude")
-	launcher := "#!/bin/sh\nexec \"" + fixture + "\" \"$AI_DEV_RELEASE_FILE\" \"$AI_DEV_PID_FILE\" 0\n"
-	if err := os.WriteFile(claude, []byte(launcher), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	fakeagent.Install(t, pathDir, "claude")
 
 	cmd := exec.Command(bin, "agent", "run", "claude-code", "wait for cancellation")
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(),
 		"PATH="+pathDir+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"AI_DEV_RELEASE_FILE="+releaseFile,
-		"AI_DEV_PID_FILE="+pidFile,
+		"AI_DEV_FAKE_MODE=stream",
+		"AI_DEV_FAKE_RELEASE="+releaseFile,
+		"AI_DEV_FAKE_PID="+pidFile,
 	)
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout

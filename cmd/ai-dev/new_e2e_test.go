@@ -30,7 +30,7 @@ type newEnv struct {
 func newEnvironment(t *testing.T) newEnv {
 	t.Helper()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("ai-dev new apply runs on macOS and Linux only")
+		t.Skip("not-yet: T072: ai-dev new apply runs on macOS and Linux only")
 	}
 	bin := buildAIDev(t)
 	fakes := t.TempDir()
