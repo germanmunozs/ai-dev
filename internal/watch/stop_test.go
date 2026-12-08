@@ -84,7 +84,7 @@ func TestProjectGone(t *testing.T) {
 		done := make(chan Result, 1)
 		go func() { done <- Run(ctx, defaultOptions(), h.config) }()
 		synctest.Wait()
-		h.watcher.events <- fswatch.Change{Path: "/p", Kind: fswatch.Gone}
+		h.watcher.events <- fswatch.Change{Path: fakeProject, Kind: fswatch.Gone}
 		r := <-done
 		events := h.out.events(t)
 		if s := stoppedOf(t, events[len(events)-1]); r.ExitCode != 1 || s.Reason != "project_gone" {
@@ -108,7 +108,7 @@ func TestProjectIdentityChanged(t *testing.T) {
 		go func() { done <- Run(context.Background(), defaultOptions(), h.config) }()
 		synctest.Wait()
 		moved.Store(true)
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		r := <-done
 		events := h.out.events(t)
 		if s := stoppedOf(t, events[len(events)-1]); r.ExitCode != 1 || s.Reason != "project_gone" {
@@ -122,7 +122,7 @@ func TestProjectIdentityChanged(t *testing.T) {
 // still end with project_gone: through that entry, or the heartbeat.
 func TestProjectGoneWithoutGoneNotification(t *testing.T) {
 	for name, notify := range map[string]func(*harness){
-		"unobserved entry": func(h *harness) { h.notify("/p/.specify") },
+		"unobserved entry": func(h *harness) { h.notify(fp(".specify")) },
 		"heartbeat":        func(*harness) {},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -183,7 +183,7 @@ func TestProjectGoneDuringSync(t *testing.T) {
 		h.watcher.onSync = func([]string) { removed.Store(true) }
 		h.watcher.mu.Unlock()
 		start := time.Now()
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		var r Result
 		select {
 		case r = <-done:
@@ -228,7 +228,7 @@ func TestSyncUnavailableAfterStart(t *testing.T) {
 		h.watcher.syncErr = fswatch.Unavailable{Reason: "watch_limit", Detail: "limit reached", Remedy: "raise it"}
 		h.watcher.mu.Unlock()
 		h.addFeature("g", "draft")
-		h.notify("/p/specs")
+		h.notify(fp("specs"))
 		r := <-done
 		events := h.out.events(t)
 		if s := stoppedOf(t, events[len(events)-1]); r.ExitCode != 1 || s.Reason != "watch_unavailable" || s.Remedy != "raise it" {
@@ -304,7 +304,7 @@ func TestSourcePanicIsInternalError(t *testing.T) {
 		go func() { done <- Run(context.Background(), defaultOptions(), h.config) }()
 		synctest.Wait()
 		h.source.update(func(s *fakeSource) { s.panicOn = "features" })
-		h.notify("/p/specs")
+		h.notify(fp("specs"))
 		r := <-done
 		events := h.out.events(t)
 		if s := stoppedOf(t, events[len(events)-1]); r.ExitCode != 2 || s.Reason != "internal_error" || !strings.Contains(s.Detail, "source failed") {

@@ -22,7 +22,8 @@ var localSockets = map[string]bool{"internal/editor/rpc.go": true}
 
 // TestOnlyUpdateUsesTheNetwork proves the plan's boundary gate: outside
 // internal/update, no production file imports a network package, and
-// internal/update imports no internal package but internal/system.
+// internal/update imports no internal package but internal/system and, on
+// Windows, the leaf package internal/winfs (Feature 020, research R-02).
 func TestOnlyUpdateUsesTheNetwork(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -60,7 +61,7 @@ func TestOnlyUpdateUsesTheNetwork(t *testing.T) {
 					t.Errorf("%s imports %s", path, imported)
 				}
 			}
-			if inUpdate && strings.Contains(imported, "/internal/") && !strings.HasSuffix(imported, "/internal/system") {
+			if inUpdate && strings.Contains(imported, "/internal/") && !strings.HasSuffix(imported, "/internal/system") && !strings.HasSuffix(imported, "/internal/winfs") {
 				t.Errorf("%s imports %s", path, imported)
 			}
 		}

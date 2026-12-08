@@ -3,6 +3,7 @@ package update
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -19,9 +20,10 @@ func TestCacheSaveAndLoad(t *testing.T) {
 	if err := Save(dir, Check{CheckedAt: now, Latest: &v}); err != nil {
 		t.Fatal(err)
 	}
+	// On Windows the DACL makes them private (cache_windows_test.go).
 	for path, mode := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, CacheFile): 0o600} {
 		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != mode {
+		if runtime.GOOS != "windows" && (err != nil || info.Mode().Perm() != mode) {
 			t.Errorf("%s: %v, %v", path, info.Mode().Perm(), err)
 		}
 	}

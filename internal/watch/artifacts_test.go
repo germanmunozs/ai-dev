@@ -48,7 +48,7 @@ func TestPlanCreatedChangesArtifactsThenNext(t *testing.T) {
 		stop := h.running(t, defaultOptions())
 		h.fs.set("specs/f/plan.md", &fstest.MapFile{Data: []byte("# plan\n")})
 		h.source.update(func(s *fakeSource) { s.next["f"] = "artifacts_inconsistent" })
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		h.settle()
 		events := h.out.events(t)
 		if got := fmt.Sprint(h.out.types(t)); got != fmt.Sprint([]Type{Snapshot, ArtifactsChanged, NextStepChanged}) {
@@ -72,7 +72,7 @@ func TestArtifactMetadataChangeOnly(t *testing.T) {
 		h.addFeature("f", "specified", "spec.md")
 		stop := h.running(t, defaultOptions())
 		h.fs.set("specs/f/spec.md", &fstest.MapFile{Data: []byte("# spec, longer\n"), ModTime: time.Now()})
-		h.notify("/p/specs/f/spec.md")
+		h.notify(fp("specs/f/spec.md"))
 		h.settle()
 		if got := fmt.Sprint(h.out.types(t)); got != fmt.Sprint([]Type{Snapshot, ArtifactsChanged}) {
 			t.Fatalf("events %s, want artifacts_changed only", got)
@@ -88,7 +88,7 @@ func TestFiveSavesAreOneChange(t *testing.T) {
 		stop := h.running(t, defaultOptions())
 		for i := range 5 {
 			h.fs.set("specs/f/spec.md", &fstest.MapFile{Data: []byte(strings.Repeat("x", i+10)), ModTime: time.Now()})
-			h.notify("/p/specs/f/spec.md")
+			h.notify(fp("specs/f/spec.md"))
 			time.Sleep(40 * time.Millisecond)
 		}
 		h.settle()
@@ -105,8 +105,8 @@ func TestFeatureAddedAndRemoved(t *testing.T) {
 		h.addFeature("a", "specified", "spec.md")
 		stop := h.running(t, defaultOptions())
 		h.addFeature("b", "planned", "spec.md", "plan.md")
-		h.notify("/p/specs")
-		h.notify("/p/specs/b") // its own events belong to feature_added
+		h.notify(fp("specs"))
+		h.notify(fp("specs/b")) // its own events belong to feature_added
 		h.settle()
 		events := h.out.events(t)
 		if got := fmt.Sprint(h.out.types(t)); got != fmt.Sprint([]Type{Snapshot, FeatureAdded}) {
@@ -119,19 +119,19 @@ func TestFeatureAddedAndRemoved(t *testing.T) {
 		if added.Feature != "b" || !strings.Contains(string(added.State), `"planned"`) || len(added.Artifacts) != 3 || len(added.Next) == 0 {
 			t.Fatalf("added %+v", added)
 		}
-		if !slices.Contains(h.watcher.lastSync(), "/p/specs/b") {
+		if !slices.Contains(h.watcher.lastSync(), fp("specs/b")) {
 			t.Errorf("watch set %v lacks the new feature", h.watcher.lastSync())
 		}
 
 		h.removeFeature("a")
-		h.notify("/p/specs")
+		h.notify(fp("specs"))
 		h.settle()
 		events = h.out.events(t)
 		last := events[len(events)-1]
 		if last.Type != FeatureRemoved || !strings.Contains(string(last.Data), `"feature":"a"`) {
 			t.Fatalf("last event %s %s, want feature_removed a", last.Type, last.Data)
 		}
-		if slices.Contains(h.watcher.lastSync(), "/p/specs/a") {
+		if slices.Contains(h.watcher.lastSync(), fp("specs/a")) {
 			t.Errorf("watch set %v still holds the removed feature", h.watcher.lastSync())
 		}
 		stop()
@@ -142,16 +142,16 @@ func TestSpecsCreatedAfterStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness()
 		stop := h.running(t, defaultOptions())
-		if slices.Contains(h.watcher.lastSync(), "/p/specs") {
+		if slices.Contains(h.watcher.lastSync(), fp("specs")) {
 			t.Fatal("specs observed before it exists")
 		}
 		h.addFeature("a", "draft")
-		h.notify("/p") // the project directory reports the new entry
+		h.notify(fakeProject) // the project directory reports the new entry
 		h.settle()
 		if got := fmt.Sprint(h.out.types(t)); got != fmt.Sprint([]Type{Snapshot, FeatureAdded}) {
 			t.Fatalf("events %s, want feature_added", got)
 		}
-		if sync := h.watcher.lastSync(); !slices.Contains(sync, "/p/specs") || !slices.Contains(sync, "/p/specs/a") {
+		if sync := h.watcher.lastSync(); !slices.Contains(sync, fp("specs")) || !slices.Contains(sync, fp("specs/a")) {
 			t.Fatalf("watch set %v lacks specs and its feature", sync)
 		}
 		stop()
@@ -168,9 +168,9 @@ func TestFeatureFilterIgnoresOthers(t *testing.T) {
 		stop := h.running(t, options)
 		h.setFeatureState("b", "planned")
 		h.fs.set("specs/b/plan.md", &fstest.MapFile{Data: []byte("# plan\n")})
-		h.notify("/p/specs/b")
+		h.notify(fp("specs/b"))
 		h.addFeature("c", "draft")
-		h.notify("/p/specs")
+		h.notify(fp("specs"))
 		h.settle()
 		if got := fmt.Sprint(h.out.types(t)); got != fmt.Sprint([]Type{Snapshot}) {
 			t.Fatalf("events %s, want none for b or c", got)
@@ -189,7 +189,7 @@ func TestEventsCarryNoContent(t *testing.T) {
 		stop := h.running(t, defaultOptions())
 		h.fs.set("specs/f/plan.md", &fstest.MapFile{Data: []byte(marker)})
 		h.fs.set("specs/f/tasks.md", &fstest.MapFile{Data: []byte(marker), Mode: fs.ModePerm})
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		h.settle()
 		stop()
 		h.out.mu.Lock()
