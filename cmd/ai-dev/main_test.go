@@ -6,10 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 )
@@ -108,40 +106,6 @@ func TestCommandContractSubprocess(t *testing.T) {
 			t.Fatalf("not-ready args %v exit = %d, want 1", formatArgs, code)
 		}
 	}
-}
-
-// buildCommand builds ai-dev from this checkout into a temporary directory.
-func buildCommand(t *testing.T) (repoRoot, bin string) {
-	t.Helper()
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin = filepath.Join(t.TempDir(), exe.Name("ai-dev"))
-	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
-	build.Dir = repoRoot
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build command: %v\n%s", err, output)
-	}
-	return repoRoot, bin
-}
-
-func waitForFixturePID(t *testing.T, path string) int {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		contents, err := os.ReadFile(path)
-		if err == nil {
-			pid, err := strconv.Atoi(strings.TrimSpace(string(contents)))
-			if err != nil {
-				t.Fatalf("parse fixture pid: %v", err)
-			}
-			return pid
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatalf("fixture did not write pid file %s", path)
-	return 0
 }
 
 func runCommand(cmd *exec.Cmd) (stdout, stderr string, code int) {

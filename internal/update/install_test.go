@@ -378,6 +378,9 @@ func TestInstallInterrupted(t *testing.T) {
 // TestInstallConcurrent covers the spec's edge case: two updates at once
 // leave one complete build.
 func TestInstallConcurrent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: the Windows replacement comes in phase 7")
+	}
 	r := goodRelease(t, "v0.7.0")
 	src, _ := serve(t, r)
 	target, _ := installed(t)

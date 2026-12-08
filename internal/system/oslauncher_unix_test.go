@@ -5,7 +5,10 @@ package system
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -55,4 +58,22 @@ func TestOSLauncherCancellationStopsChildBeforeWaitReturns(t *testing.T) {
 	if err := syscall.Kill(pid, 0); err == nil || !errors.Is(err, syscall.ESRCH) {
 		t.Fatalf("child pid %d still exists after Wait; signal check error = %v", pid, err)
 	}
+}
+
+func waitForPID(t *testing.T, path string) int {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		contents, err := os.ReadFile(path)
+		if err == nil {
+			pid, err := strconv.Atoi(strings.TrimSpace(string(contents)))
+			if err != nil {
+				t.Fatalf("parse fixture pid: %v", err)
+			}
+			return pid
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("fixture did not write pid file %s", path)
+	return 0
 }

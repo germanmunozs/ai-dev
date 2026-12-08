@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -146,24 +145,6 @@ func waitObserved(t *testing.T, observed <-chan struct{}, name string) {
 	case <-time.After(2 * time.Second):
 		t.Fatalf("%s was not observable before fixture release", name)
 	}
-}
-
-func waitForPID(t *testing.T, path string) int {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		contents, err := os.ReadFile(path)
-		if err == nil {
-			pid, err := strconv.Atoi(strings.TrimSpace(string(contents)))
-			if err != nil {
-				t.Fatalf("parse fixture pid: %v", err)
-			}
-			return pid
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatalf("fixture did not write pid file %s", path)
-	return 0
 }
 
 // F017-FR-007: Env adds or replaces entries in the parent's environment;

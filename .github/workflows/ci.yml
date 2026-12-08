@@ -129,18 +129,17 @@ jobs:
             go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s ./internal/gitmanager
           done
 
-  # Feature 020, phase 0: the baseline of native Windows, on amd64 and arm64.
-  # Until phase 1 of specs/020-windows-native makes the suite pass there, the
-  # test step tolerates the packages listed in .github/windows-known-failures.txt
-  # and fails on any other; then the list is deleted and the job joins the
-  # required checks. Steps run in Git Bash, so they read like the jobs above.
+  # Feature 020: the gates on native Windows, on amd64 and arm64
+  # (specs/020-windows-native). Steps run in Git Bash, so they read like the
+  # jobs above; the race detector runs on amd64 only, since windows/arm64 has
+  # none.
   windows:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -153,7 +152,6 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # .gitattributes keeps every text file LF, whatever core.autocrlf says.
       - name: Checkout is LF
         run: |
           git config --show-origin core.autocrlf || true
@@ -187,35 +185,30 @@ jobs:
       - name: Build
         run: go build ./...
 
-      # A failing package outside the known list fails the job; a listed
-      # package that passes is reported, so its line can be removed.
       - name: Tests
+        run: go test -count=1 -timeout 60m ./...
+
+      # The race detector needs cgo; the runner image's MinGW gcc provides it.
+      - name: Race detector
+        if: runner.arch == 'X64'
+        env:
+          CGO_ENABLED: '1'
         run: |
-          tmp="$(cygpath -u "$RUNNER_TEMP")"
-          set +e
-          go test -count=1 -timeout 60m ./... 2>&1 | tee "$tmp/test.log"
-          status=${PIPESTATUS[0]}
-          set -e
-          grep -v '^#' .github/windows-known-failures.txt | sed '/^$/d' | sort > "$tmp/known"
-          { grep -E '^FAIL[[:space:]]+github.com/' "$tmp/test.log" || true; } | awk '{print $2}' | sort -u > "$tmp/failed"
-          { grep -E '^ok[[:space:]]+github.com/' "$tmp/test.log" || true; } | awk '{print $2}' | sort -u > "$tmp/passed"
-          new="$(comm -13 "$tmp/known" "$tmp/failed")"
-          fixed="$(comm -12 "$tmp/known" "$tmp/passed")"
-          {
-            echo "### Windows test baseline ($RUNNER_OS $RUNNER_ARCH)"
-            echo "Known failing packages that failed: $(comm -12 "$tmp/known" "$tmp/failed" | wc -l) of $(wc -l < "$tmp/known")"
-            echo "Failing tests: $(grep -c '^--- FAIL' "$tmp/test.log" || true)"
-            if [ -n "$fixed" ]; then echo "Now passing, remove from the list:"; echo '```'; echo "$fixed"; echo '```'; fi
-            if [ -n "$new" ]; then echo "**New failing packages:**"; echo '```'; echo "$new"; echo '```'; fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$fixed" ]; then echo "::notice::now passing on Windows, remove from .github/windows-known-failures.txt: $(echo $fixed)"; fi
-          if [ -n "$new" ]; then echo "::error::packages failing on Windows outside the known list: $(echo $new)"; exit 1; fi
-          if [ "$status" -ne 0 ] && [ ! -s "$tmp/failed" ]; then echo "::error::go test failed (exit $status) without a failing package"; exit 1; fi
+          gcc --version | head -1
+          go test -race -count=1 -timeout 60m ./...
+
+      - name: Fuzz
+        run: |
+          go test -run '^$' -fuzz '^FuzzConventionalCommitValidator$' -fuzztime 20s ./internal/conventionalcommit
+          go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime 20s ./internal/editor
+          go test -run '^$' -fuzz '^FuzzReadHistory$' -fuzztime 20s ./internal/gate
+          go test -run '^$' -fuzz '^FuzzWindowsName$' -fuzztime 20s ./internal/winfs
 
   # Known vulnerabilities in the standard library and in reachable code, and
-  # staticcheck's default checks, for Linux and macOS. Both tools are fetched at
-  # pinned versions, verified by the Go checksum database; they are never added to
-  # go.mod, which holds only the binary's own dependencies.
+  # staticcheck's default checks, for Linux, macOS and Windows. Both tools
+  # are fetched at pinned versions, verified by the Go checksum database;
+  # they are never added to go.mod, which holds only the binary's own
+  # dependencies.
   static-analysis:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -238,6 +231,12 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           "$RUNNER_TEMP/bin/staticcheck" ./...
           GOOS=darwin "$RUNNER_TEMP/bin/staticcheck" ./...
+          # On Windows, the POSIX-only helpers of the stores, Git Management
+          # and plan outputs are unused until Feature 020 brings those
+          # packages there (T041, T043, T089); U1000 is off for them alone.
+          deferred='internal/gatestore|internal/gitmanager|internal/gitstore|internal/planoutput'
+          GOOS=windows "$RUNNER_TEMP/bin/staticcheck" $(GOOS=windows go list ./... | grep -Ev "/($deferred)$")
+          GOOS=windows "$RUNNER_TEMP/bin/staticcheck" -checks 'inherit,-U1000' $(GOOS=windows go list ./... | grep -E "/($deferred)$")
 
       # The project's own shell scripts; .specify/scripts are Spec Kit's.
       # The runner image provides ShellCheck. Info-level notes are not

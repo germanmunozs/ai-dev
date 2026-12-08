@@ -66,9 +66,10 @@ var unsafeAllowed = map[string]bool{
 	"internal/app/terminal_posix.go": true, // the termios ioctl
 	// Windows API calls (Feature 020): structure sizes, a job object's
 	// limits, and the SIDs inside an ACL's entries.
-	"internal/system/procgroup_windows.go": true,
-	"internal/winfs/dacl_windows.go":       true,
-	"internal/winfs/rename_windows.go":     true,
+	"internal/system/procgroup_windows.go":       true,
+	"internal/winfs/dacl_windows.go":             true,
+	"internal/winfs/rename_windows.go":           true,
+	"internal/testutil/access/access_windows.go": true, // a token's privileges, in tests
 }
 
 func TestMutationPermitCannotBeBypassed(t *testing.T) {
