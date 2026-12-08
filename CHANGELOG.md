@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- `scripts/install-dev.sh` marks development builds as `v0.7.1-dev+<commit>` instead of `v0.6.1-dev+<commit>`.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added
