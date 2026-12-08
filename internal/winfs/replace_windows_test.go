@@ -1,0 +1,159 @@
+package winfs
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
+)
+
+// holdWithoutDeleteSharing opens path as os.Open does (no delete
+// sharing), which makes a rename over it fail until it is closed.
+func holdWithoutDeleteSharing(t *testing.T, path string) windows.Handle {
+	t.Helper()
+	h, err := windows.CreateFile(windows.StringToUTF16Ptr(path), windows.GENERIC_READ,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func replaceWith(dir, target string, content []byte) func() error {
+	return func() error {
+		tmp, err := os.CreateTemp(dir, ".tmp-*")
+		if err != nil {
+			return err
+		}
+		if _, err := tmp.Write(content); err != nil {
+			tmp.Close()
+			return err
+		}
+		if err := tmp.Close(); err != nil {
+			return err
+		}
+		err = RenameRetry(func() error { return os.Rename(tmp.Name(), target) })
+		if err != nil {
+			os.Remove(tmp.Name())
+		}
+		return err
+	}
+}
+
+// F020-FR-006, research R-04.
+func TestConcurrentReplaceAndSharedRead(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "record.json")
+	versions := [][]byte{bytes.Repeat([]byte("a"), 4096), bytes.Repeat([]byte("b"), 4096)}
+	if err := os.WriteFile(target, versions[0], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stop := time.Now().Add(2 * time.Second)
+	var wg sync.WaitGroup
+	errs := make(chan error, 64)
+	for i := range 8 {
+		wg.Go(func() {
+			for time.Now().Before(stop) {
+				if err := replaceWith(dir, target, versions[i%2])(); err != nil {
+					errs <- err
+					return
+				}
+			}
+		})
+		wg.Go(func() {
+			for time.Now().Before(stop) {
+				f, err := OpenShared(target)
+				if err != nil {
+					errs <- err
+					return
+				}
+				var buf bytes.Buffer
+				_, err = buf.ReadFrom(f)
+				f.Close()
+				if err != nil {
+					errs <- err
+					return
+				}
+				if !bytes.Equal(buf.Bytes(), versions[0]) && !bytes.Equal(buf.Bytes(), versions[1]) {
+					errs <- errors.New("a reader saw a partial version")
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+}
+
+func TestRenameRetryWaitsForAShortHolder(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "record.json")
+	if err := os.WriteFile(target, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := holdWithoutDeleteSharing(t, target)
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		windows.CloseHandle(h)
+	}()
+	if err := replaceWith(dir, target, []byte("new"))(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "new" {
+		t.Errorf("content %q", got)
+	}
+}
+
+func TestRenameRetryGivesUp(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "record.json")
+	if err := os.WriteFile(target, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := holdWithoutDeleteSharing(t, target)
+	defer windows.CloseHandle(h)
+	start := time.Now()
+	err := replaceWith(dir, target, []byte("new"))()
+	elapsed := time.Since(start)
+	if err == nil || elapsed < 1500*time.Millisecond || elapsed > 3*time.Second {
+		t.Fatalf("RenameRetry = %v after %v; want a failure after about 2 s", err, elapsed)
+	}
+	windows.CloseHandle(h)
+	if got, _ := os.ReadFile(target); string(got) != "old" {
+		t.Errorf("content %q, want the previous content", got)
+	}
+}
+
+func TestRenameRetryDoesNotRetryOtherErrors(t *testing.T) {
+	calls := 0
+	err := RenameRetry(func() error { calls++; return windows.ERROR_FILE_NOT_FOUND })
+	if calls != 1 || !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+		t.Errorf("calls=%d err=%v", calls, err)
+	}
+}
+
+func TestOpenSharedRefusesReparsePoint(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(file, link); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := OpenShared(link); reasonOf(err) != "reparse_point" {
+		if f != nil {
+			f.Close()
+		}
+		t.Errorf("OpenShared(symlink) = %v, want reparse_point", err)
+	}
+}

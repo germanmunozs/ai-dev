@@ -1,0 +1,50 @@
+package winfs
+
+import (
+	"errors"
+	"os"
+	"time"
+
+	"golang.org/x/sys/windows"
+)
+
+// OpenShared opens path for reading with every sharing mode, delete
+// included, so a concurrent replacement of the file by rename succeeds
+// (research R-04). A reparse point is refused.
+func OpenShared(path string) (*os.File, error) {
+	h, err := openNoFollow(path, windows.GENERIC_READ)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	}
+	if reparse, err := isReparseHandle(h); err != nil || reparse {
+		closeHandle(h)
+		if err == nil {
+			err = &Error{Code: "reparse_point", Path: path}
+		}
+		return nil, err
+	}
+	return os.NewFile(uintptr(h), path), nil
+}
+
+// replaceWindow bounds how long a replacement waits for other programs,
+// such as antivirus scanners or indexers, to close the target.
+const replaceWindow = 2 * time.Second
+
+// RenameRetry runs rename until it succeeds, fails for a reason other than
+// a sharing conflict, or replaceWindow has passed.
+func RenameRetry(rename func() error) error {
+	deadline := time.Now().Add(replaceWindow)
+	delay := 10 * time.Millisecond
+	for {
+		err := rename()
+		if err == nil || !sharingConflict(err) || time.Now().Add(delay).After(deadline) {
+			return err
+		}
+		time.Sleep(delay)
+		delay = min(2*delay, 250*time.Millisecond)
+	}
+}
+
+func sharingConflict(err error) bool {
+	return errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+}
