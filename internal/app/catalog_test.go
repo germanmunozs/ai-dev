@@ -48,7 +48,7 @@ func TestCatalogCoversRoutedPaths(t *testing.T) {
 		"workflow state", "workflow transition", "workflow next", "workflow guide", "workflow approve", "workflow abandon",
 		"init", "init inspect", "init plan", "init apply", "init reconcile",
 		"git commit validate", "setup", "setup show", "setup apply", "tui", "open", "watch",
-		"advise", "advise capabilities", "advise plan", "advise apply", "new", "new options", "new plan", "new apply", "version", "help", "completion",
+		"advise", "advise capabilities", "advise plan", "advise apply", "new", "new options", "new plan", "new apply", "update", "version", "help", "completion",
 	}
 	if got := catalogCommands(); !slices.Equal(got, commands) {
 		t.Fatalf("catalog commands:\n%v\nwant:\n%v", got, commands)

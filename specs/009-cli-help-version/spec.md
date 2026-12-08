@@ -59,6 +59,13 @@
   - **F009-FR-003:** the general help lists `new`.
   - **F009-FR-005:** the top-level usage line names `new` too (F017-FR-021).
 
+### Session 2026-12-07 (amended by Feature 019, A1)
+
+- Feature 019 (`specs/019-self-update/spec.md`), approved by the owner on 2026-12-07 ("si, apruebo la 019, haz el commit y ejecuta /speckit-plan"), amends this feature. This is a declared, unauthenticated assertion.
+  - **F009-FR-003:** the general help lists `update`.
+  - **F009-FR-005:** the top-level usage line names `update` too, and `ai-dev --update` is an alias of `ai-dev update`, as `--version` is of `version` (F019-FR-001).
+  - **F009-FR-001 is unchanged:** `ai-dev version` never contacts the network and never shows the new-version notice (F019-FR-016).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Know which build is running (Priority: P1)

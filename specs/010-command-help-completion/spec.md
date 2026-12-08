@@ -58,6 +58,10 @@
 - Q: Does completion change? → A: No. Completion still offers every `ROLE=AGENT` pair (F010-FR-007, F011-FR-020).
 - No other help text, usage line, behavior or exit code changes.
 
+### Session 2026-12-07 (amended by Feature 019, A1)
+
+- Feature 019 (`specs/019-self-update/spec.md`), approved by the owner on 2026-12-07 ("si, apruebo la 019, haz el commit y ejecuta /speckit-plan"), amends F010-FR-010. This is a declared, unauthenticated assertion. Once Feature 019 is implemented, the top-level usage line is `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|update|version|help|completion> [options]`, and the catalog holds `update` and its options `--check` and `--format`, with their help and completions (F019-FR-001).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Learn one command's options (Priority: P1)

@@ -17,6 +17,10 @@ import (
 	"unsafe"
 )
 
+// noUpdateCheck keeps a binary run in a pseudo-terminal from looking up the
+// latest release on GitHub (F019 research R-11).
+const noUpdateCheck = "AI_DEV_NO_UPDATE_CHECK=1"
+
 // openPTY opens a pseudo-terminal pair, as the Feature 008 PTY tests do.
 func openPTY(t *testing.T) (*os.File, *os.File) {
 	t.Helper()
@@ -81,7 +85,7 @@ func startShell(t *testing.T, dir, shell string, args ...string) *zshSession {
 	master, slave := openPTY(t)
 	cmd := exec.Command(shell, args...)
 	cmd.Dir = dir
-	cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm", "PATH=" + os.Getenv("PATH"), "PS1=> "}
+	cmd.Env = []string{"HOME=" + t.TempDir(), "TERM=xterm", "PATH=" + os.Getenv("PATH"), "PS1=> ", noUpdateCheck}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := cmd.Start(); err != nil {

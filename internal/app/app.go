@@ -23,8 +23,8 @@ const workflowGroupUsage = "Usage: ai-dev workflow <state|transition|next|guide|
 const agentGroupUsage = "Usage: ai-dev agent <run|select> [options]"
 
 // topLevelUsage names every command group (F009-FR-005, F010-FR-010,
-// F014-FR-026, F015-FR-023, F016-FR-026, F017-FR-021).
-const topLevelUsage = "Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|version|help|completion> [options]"
+// F014-FR-026, F015-FR-023, F016-FR-026, F017-FR-021, F019-FR-001).
+const topLevelUsage = "Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|update|version|help|completion> [options]"
 
 // Dependencies is the composition bundle for one CLI invocation. Supplying a
 // dependency grants no authority by itself: each command receives only the
@@ -38,6 +38,7 @@ type Dependencies struct {
 	// every write report persistence_failed.
 	ConfigStore ConfigStore
 	Git         GitManagementDependencies
+	Update      UpdateDependencies // Feature 019; the zero value reaches no network
 	Stdin       io.Reader
 	Stdout      io.Writer
 	Stderr      io.Writer
@@ -55,7 +56,17 @@ func RunWithDependencies(ctx context.Context, args []string, deps Dependencies) 
 		return writeHelp(pathHelp(spec), deps.Stdout, deps.Stderr)
 	}
 	if run, rest, ok := findRoute(args); ok {
-		return run(ctx, rest, deps)
+		var notice *pendingNotice
+		if eligible(args, deps, noticeTerminal) {
+			notice = startNotice(ctx, deps.Update)
+		}
+		code := run(ctx, rest, deps)
+		// No notice after a usage or internal failure, where the person
+		// needs the usage line (F019 research R-08).
+		if notice != nil && (code == 0 || code == 1) {
+			notice.finish(deps.Stderr)
+		}
+		return code
 	}
 	usage := topLevelUsage
 	for n := min(len(args), maxRouteDepth); n > 0; n-- {
@@ -150,11 +161,14 @@ var routes = map[string]route{
 		return RunWorkflowTransition(args, deps.Root, deps.Stdout, deps.Stderr)
 	},
 	"doctor": runDoctorCommand,
+	"update": func(ctx context.Context, args []string, deps Dependencies) int {
+		return RunUpdate(ctx, args, deps.Update, deps.Stdout, deps.Stderr)
+	},
 }
 
 // routeAliases are the option spellings of top-level commands. They are not
 // catalog paths.
-var routeAliases = map[string]string{"--version": "version", "--help": "help", "-h": "help"}
+var routeAliases = map[string]string{"--version": "version", "--update": "update", "--help": "help", "-h": "help"}
 
 // groupUsages is the usage line written when the arguments name a group
 // but no command of it.

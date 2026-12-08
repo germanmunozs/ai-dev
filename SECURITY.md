@@ -4,7 +4,7 @@
 
 ## Supported versions
 
-Vulnerabilities are fixed only in the latest published release (currently the 0.6.x series) and in the `dev` branch, the active development line. While the major version is 0, a fix ships in a new release and is not backported to earlier versions.
+Vulnerabilities are fixed only in the latest published release (currently the 0.7.x series) and in the `dev` branch, the active development line. While the major version is 0, a fix ships in a new release and is not backported to earlier versions.
 
 ## Reporting a vulnerability
 
@@ -36,6 +36,7 @@ Of particular interest are failures of the guarantees described in the [security
 - in `ai-dev watch`, a write, lock or rename in the project, or a process other than the doctor check's `git rev-parse`; an event that carries a Human Gate outcome, or presents a change without a recorded decision as one; the content of an artifact in an event; or, in text format, a name that reaches the terminal unescaped;
 - in `ai-dev advise`, a write outside `advise apply`, or a process other than its Git reads and the `--ask` agent; a remote URL or credential in any output or plan; a template that copies project text, relaxes an agent's permissions or fetches an unpinned package; or an `advise apply` that writes without the confirmed digest, outside the project, inside `.git`, through a symbolic link, or to a target that changed since the plan;
 - in `ai-dev new`, a write before the plan digest is typed other than the plan file, or into the target other than the final rename; a generated `.git`, link or special file that reaches the target; a harness file that replaces or merges with a generated one; a metadata value read as an option or by a shell; an automatic acceptance other than the two the plan shows; or a Git repository, agent configuration or Workflow record created by `ai-dev new` itself;
+- in `ai-dev update` and the new-version notice, a request to a host other than GitHub's release hosts or over plain HTTP; a request that carries a credential, cookie, path or environment value; a release source changed by the environment; an installed file replaced before the checksum, the attestation (when `gh` is installed) and the version are verified, or left partial; response text that reaches the terminal unescaped; or a command whose output or exit code changes because of the notice;
 - a vulnerability in a third-party dependency (Bubble Tea, Lip Gloss and their modules) that is reachable from ai-dev.
 
 Out of scope are the [known limitations](docs/known-limitations.md#known-limitations) and the accepted residual risks documented in the specifications (for example REC-06, REC-07 and DUR-01 in [`specs/008-git-management`](specs/008-git-management/)).

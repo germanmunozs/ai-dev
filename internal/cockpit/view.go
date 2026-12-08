@@ -197,12 +197,25 @@ func (m Model) panelNumbers(shown panelID) string {
 	return b.String() + "   " + name
 }
 
+// minKeysWidth is the room the key hints keep before the update notice
+// drops its ": ai-dev update" (F019 contract).
+const minKeysWidth = 40
+
 // bottomLine shows the mode's keys and, right-aligned, the version; the
 // keys are cut first (R-08).
 func (m Model) bottomLine() string {
 	version := "ai-dev"
 	if m.cfg.Version != "" {
 		version += " " + m.cfg.Version
+	}
+	if u := m.update.String(); u != "" {
+		// Glyphs are replaced before measuring, so ASCII mode decides on
+		// the width it draws.
+		available := m.glyphs(version + " · update " + u + " available")
+		version = available + ": ai-dev update"
+		if m.width-ansi.StringWidth(version) < minKeysWidth {
+			version = available
+		}
 	}
 	keysWidth := max(0, m.width-ansi.StringWidth(version))
 	keys := ansi.Truncate(m.glyphs(modeKeys[m.mode]), max(0, keysWidth-1), m.tail())

@@ -65,7 +65,33 @@ func cockpitConfig(ctx context.Context, deps Dependencies, executable string, ga
 			stdin: deps.Stdin, stdout: deps.Stdout, stderr: deps.Stderr},
 		Version: version.Version,
 		ASCII:   !utf8Locale(os.Getenv),
+		Update:  cockpitUpdate(ctx, deps.Update),
 	}
+}
+
+// cockpitUpdate gives the cockpit the newer release, if any, on a channel
+// it waits on without polling (F019-FR-017, research R-10): from the
+// update-check cache, or from the daily lookup when one is due. It is nil
+// when the notice is turned off.
+func cockpitUpdate(ctx context.Context, deps UpdateDependencies) <-chan string {
+	if !noticeAllowed(deps) {
+		return nil
+	}
+	notice := startNotice(ctx, deps)
+	if notice == nil {
+		return nil
+	}
+	ch := make(chan string, 1)
+	go func() {
+		defer close(ch)
+		if notice.lookup != nil {
+			<-notice.lookup
+		}
+		if latest, ok := notice.newer(); ok {
+			ch <- latest.String()
+		}
+	}()
+	return ch
 }
 
 // utf8Locale reports whether the locale, as POSIX resolves it (the first
@@ -381,7 +407,10 @@ func (c *cockpitCommand) Run() error {
 	r := c.runner
 	r.gate.begin()
 	defer r.gate.end()
-	handle, err := r.launcher.Launch(r.ctx, system.Spec{Name: r.executable, Args: c.args, Stdin: r.stdin, Stdout: r.stdout, Stderr: r.stderr})
+	// The cockpit already looked up the latest release; the command it
+	// hands the terminal to neither looks up again nor prints the notice.
+	handle, err := r.launcher.Launch(r.ctx, system.Spec{Name: r.executable, Args: c.args, Stdin: r.stdin, Stdout: r.stdout, Stderr: r.stderr,
+		Env: []string{"AI_DEV_NO_UPDATE_CHECK=1"}})
 	if err != nil {
 		return fmt.Errorf("launch: %v", err)
 	}
