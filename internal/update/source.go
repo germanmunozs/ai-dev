@@ -122,6 +122,9 @@ func (s *Source) fetch(ctx context.Context, rawURL string, limit int64) ([]byte,
 	if int64(len(body)) > limit {
 		return nil, errTooLarge
 	}
+	if err := complete(ctx, resp, int64(len(body))); err != nil {
+		return nil, err
+	}
 	return body, nil
 }
 
@@ -139,8 +142,12 @@ func (s *Source) download(ctx context.Context, rawURL string, dst *os.File, limi
 	if n > limit {
 		return errTooLarge
 	}
-	// A download cut by its time limit, or shorter than announced, is a
-	// failure even when the copy itself ended without an error.
+	return complete(ctx, resp, n)
+}
+
+// complete reports a body cut by its time limit, or shorter than announced,
+// as a failure even when reading it ended without an error.
+func complete(ctx context.Context, resp *http.Response, n int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
