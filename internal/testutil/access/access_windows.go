@@ -8,8 +8,9 @@ import (
 )
 
 // DenyRead makes path unreadable to the current user until the test ends:
-// a deny entry for generic read, which also stops listing a directory.
-func DenyRead(t testing.TB, path string) { deny(t, path, "GR") }
+// a deny entry for FILE_READ_DATA, which is FILE_LIST_DIRECTORY on a
+// directory. A generic right in an explicit entry would not be mapped to it.
+func DenyRead(t testing.TB, path string) { deny(t, path, "0x1") }
 
 // DenyWrite makes the directory path unwritable to the current user until
 // the test ends: no file or directory may be added or deleted in it

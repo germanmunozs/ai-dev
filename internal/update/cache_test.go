@@ -68,7 +68,10 @@ func TestCacheInvalid(t *testing.T) {
 		"is a directory": "",
 	}
 	for name, content := range cases {
-		dir := t.TempDir()
+		dir := filepath.Join(t.TempDir(), "state")
+		if err := mkdirState(dir); err != nil { // owner-only on Windows, as Save makes it
+			t.Fatal(err)
+		}
 		path := filepath.Join(dir, CacheFile)
 		var err error
 		if name == "is a directory" {
@@ -104,7 +107,7 @@ func TestCacheDue(t *testing.T) {
 // TestCacheRecord proves F019-FR-014: a failed attempt counts and keeps the
 // last known release.
 func TestCacheRecord(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "state") // created by Save, owner-only on Windows
 	v := Version{0, 7, 0}
 	if err := Record(dir, now, &v); err != nil {
 		t.Fatal(err)
@@ -117,14 +120,14 @@ func TestCacheRecord(t *testing.T) {
 	if !ok || !got.CheckedAt.Equal(later) || got.Latest == nil || *got.Latest != v {
 		t.Fatalf("after a failed attempt: %+v, %v", got, ok)
 	}
-	if err := Record(t.TempDir(), now, nil); err != nil {
+	if err := Record(filepath.Join(t.TempDir(), "state"), now, nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // TestCacheConcurrent: a reader never sees a partial file.
 func TestCacheConcurrent(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "state") // created by Save, owner-only on Windows
 	v := Version{1, 2, 3}
 	if err := Save(dir, Check{CheckedAt: now, Latest: &v}); err != nil {
 		t.Fatal(err)

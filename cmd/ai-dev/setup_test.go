@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -12,6 +13,9 @@ import (
 // The setup commands, agent select and workflow guide start no agent and
 // never touch Git (SC-002, F011-FR-008), and apply is reproducible (SC-006).
 func TestSetupStartsNothingAndLeavesGitAlone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T043: the configuration store refuses on Windows until phase 3")
+	}
 	realGit, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git unavailable")

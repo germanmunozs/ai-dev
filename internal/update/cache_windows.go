@@ -35,5 +35,5 @@ func openCache(path string) (*os.File, error) { return winfs.OpenShared(path) }
 
 // replaceCache waits a bounded time for programs holding the file.
 func replaceCache(tmp, target string) error {
-	return winfs.RenameRetry(func() error { return os.Rename(tmp, target) })
+	return winfs.RenameRetry(func() error { return winfs.Rename(tmp, target) })
 }

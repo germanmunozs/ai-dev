@@ -47,7 +47,8 @@ type osHandle struct {
 	cmd      *exec.Cmd
 	canceled atomic.Bool
 	group    bool
-	job      uintptr // Windows: the Job Object holding the process tree
+	//lint:ignore U1000 used on Windows only: the Job Object holding the process tree.
+	job uintptr
 }
 
 func (h *osHandle) Wait() (ExitStatus, error) {

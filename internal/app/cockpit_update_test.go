@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -33,6 +34,9 @@ func receive(t *testing.T, ch <-chan string) []string {
 // TestCockpitUpdateChannel proves F019-FR-017 and research R-10: the
 // cockpit receives the newer release, or nothing, from internal/app.
 func TestCockpitUpdateChannel(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
+	}
 	s := newReleaseStandIn(t, "v0.7.0")
 	ctx := context.Background()
 

@@ -68,6 +68,7 @@ var unsafeAllowed = map[string]bool{
 	// limits, and the SIDs inside an ACL's entries.
 	"internal/system/procgroup_windows.go": true,
 	"internal/winfs/dacl_windows.go":       true,
+	"internal/winfs/rename_windows.go":     true,
 }
 
 func TestMutationPermitCannotBeBypassed(t *testing.T) {

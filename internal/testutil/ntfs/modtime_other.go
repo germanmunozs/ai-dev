@@ -1,14 +1,14 @@
 //go:build !windows
 
-package app
+package ntfs
 
 import (
 	"os"
 	"time"
 )
 
-// modTime is the file's own modification time.
-func modTime(path string) (time.Time, error) {
+// ModTime is the file's own modification time.
+func ModTime(path string) (time.Time, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return time.Time{}, err

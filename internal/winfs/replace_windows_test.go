@@ -37,7 +37,7 @@ func replaceWith(dir, target string, content []byte) func() error {
 		if err := tmp.Close(); err != nil {
 			return err
 		}
-		err = RenameRetry(func() error { return os.Rename(tmp.Name(), target) })
+		err = RenameRetry(func() error { return Rename(tmp.Name(), target) })
 		if err != nil {
 			os.Remove(tmp.Name())
 		}
@@ -129,6 +129,38 @@ func TestRenameRetryGivesUp(t *testing.T) {
 	windows.CloseHandle(h)
 	if got, _ := os.ReadFile(target); string(got) != "old" {
 		t.Errorf("content %q, want the previous content", got)
+	}
+}
+
+// Rename replaces a file other readers hold open with delete sharing, and
+// they keep reading what they opened.
+func TestRenameReplacesAnOpenFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "record.json")
+	if err := os.WriteFile(target, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := OpenShared(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	next := filepath.Join(dir, "next")
+	if err := os.WriteFile(next, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Rename(next, target); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "new" {
+		t.Errorf("target holds %q", got)
+	}
+	var buf bytes.Buffer
+	if _, err := buf.ReadFrom(reader); err != nil || buf.String() != "old" {
+		t.Errorf("the open reader read %q, %v", buf.String(), err)
+	}
+	if _, err := os.Stat(next); !os.IsNotExist(err) {
+		t.Errorf("the source still exists: %v", err)
 	}
 }
 

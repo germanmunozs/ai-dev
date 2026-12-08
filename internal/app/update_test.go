@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -145,6 +146,9 @@ func TestUpdateCatalog(t *testing.T) {
 
 // TestUpdateCheck proves F019-FR-003, FR-009–FR-011 and User Story 2.
 func TestUpdateCheck(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
+	}
 	s := newReleaseStandIn(t, "v0.7.0")
 
 	e := newUpdateEnv(t, s, "v0.6.0")
@@ -220,6 +224,9 @@ func TestUpdateRefusals(t *testing.T) {
 
 // TestUpdateCheckFailures proves User Story 2 scenario 4 and the usage rules.
 func TestUpdateCheckFailures(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
+	}
 	s := newReleaseStandIn(t, "v0.7.0")
 	e := newUpdateEnv(t, s, "v0.6.0")
 	s.server.Close()
@@ -334,6 +341,9 @@ func TestUpdateInstalls(t *testing.T) {
 
 // TestUpdateInstallFailures proves User Story 1 scenario 4 and F019-FR-009.
 func TestUpdateInstallFailures(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
+	}
 	s := newReleaseStandIn(t, "v0.7.0")
 	s.serveRelease(t, "v0.7.0", "new build\n")
 

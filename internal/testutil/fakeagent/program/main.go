@@ -1,7 +1,8 @@
 // Command fakeagent stands in for coding agents, tools and Neovim in tests
 // on every platform (Feature 020, research R-20). The mode comes from
 // AI_DEV_FAKE_MODE, else from the executable's name ("nvim"), else from
-// the first argument:
+// the first argument. With AI_DEV_FAKE_MARKER set, it first creates that
+// file, whatever the mode:
 //
 //	exit <code> [args…]         print cwd= and arg= lines, "fixture-stderr" on stderr, exit code
 //	stdin                       read one line and print stdin=<line>
@@ -31,6 +32,9 @@ import (
 )
 
 func main() {
+	if marker := os.Getenv("AI_DEV_FAKE_MARKER"); marker != "" {
+		_ = os.WriteFile(marker, nil, 0o600) // proves the program ran
+	}
 	mode, args := os.Getenv("AI_DEV_FAKE_MODE"), os.Args[1:]
 	if mode == "" && strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe") == "nvim" {
 		mode = "nvim"
@@ -95,10 +99,16 @@ func stream(args []string) {
 		code, _ = strconv.Atoi(args[2])
 	}
 	interrupted := make(chan os.Signal, 1)
+	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM)
 	if os.Getenv("AI_DEV_FAKE_IGNORE_INTERRUPT") == "1" {
-		signal.Ignore(os.Interrupt, syscall.SIGTERM)
-	} else {
-		signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM)
+		// Handled and dropped: on Windows, signal.Ignore leaves CTRL_BREAK
+		// to the default handler, which ends the process.
+		ignored := interrupted
+		interrupted = make(chan os.Signal)
+		go func() {
+			for range ignored {
+			}
+		}()
 	}
 	fmt.Println("stdout-before-exit")
 	fmt.Fprintln(os.Stderr, "stderr-before-exit")

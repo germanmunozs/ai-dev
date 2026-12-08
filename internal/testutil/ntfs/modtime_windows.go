@@ -1,4 +1,4 @@
-package app
+package ntfs
 
 import (
 	"time"
@@ -6,11 +6,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// modTime reads a file's modification time through a handle to the file.
+// ModTime reads a file's modification time through a handle to the file.
 // A directory listing, and os.Stat, return the copy NTFS keeps in the
 // parent directory's index, which it updates lazily, so it can change after
 // the fact without any write (Feature 020, research R-20, T034).
-func modTime(path string) (time.Time, error) {
+func ModTime(path string) (time.Time, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return time.Time{}, err

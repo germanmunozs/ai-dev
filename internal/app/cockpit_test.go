@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -149,11 +151,12 @@ func TestCockpitFeaturesEqualTheCommands(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(rows) != len(cockpitFeatureFixtures) {
-				t.Fatalf("%d rows, want %d (the symbolic link excluded)", len(rows), len(cockpitFeatureFixtures))
+			fixtures := slices.DeleteFunc(slices.Clone(cockpitFeatureFixtures), func(f featureFixture) bool { return !ntfs.CanStore(f.id) })
+			if len(rows) != len(fixtures) {
+				t.Fatalf("%d rows, want %d (the symbolic link excluded)", len(rows), len(fixtures))
 			}
 			for i, row := range rows {
-				want := cockpitFeatureFixtures[i].id
+				want := fixtures[i].id
 				if row.ID != want {
 					t.Fatalf("row %d is %q, want %q (name order)", i, row.ID, want)
 				}
@@ -383,7 +386,9 @@ func TestCockpitAreasEqualTheCommands(t *testing.T) {
 		t.Fatalf("a failing inspection is not a failed area: %v", err)
 	}
 
-	if _, err := exec.LookPath("git"); err == nil {
+	// not-yet: T082: Git Management refuses on Windows until v0.9.0, and its
+	// cockpit area with the message of T082.
+	if _, err := exec.LookPath("git"); err == nil && runtime.GOOS != "windows" {
 		real := cockpitSource{executor: executor, root: root, git: DefaultGitManagementDependencies()}
 		repository, err := real.LoadRepository(ctx)
 		var inspectOut bytes.Buffer

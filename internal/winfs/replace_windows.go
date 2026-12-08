@@ -31,7 +31,9 @@ func OpenShared(path string) (*os.File, error) {
 const replaceWindow = 2 * time.Second
 
 // RenameRetry runs rename until it succeeds, fails for a reason other than
-// a sharing conflict, or replaceWindow has passed.
+// a sharing conflict, or replaceWindow has passed. With Rename, only a
+// program that opened the target without delete sharing (os.Open, many
+// antivirus scanners) causes a conflict.
 func RenameRetry(rename func() error) error {
 	deadline := time.Now().Add(replaceWindow)
 	delay := 10 * time.Millisecond
