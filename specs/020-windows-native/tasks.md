@@ -24,7 +24,7 @@
 
 - [X] T001 Add `* text=auto eol=lf` and mark `internal/gitmanager/testdata/index-v2-tree` and `index-v4` as `binary` in `.gitattributes`; `git add --renormalize .` changes no file.
 - [X] T002 Move the tests that use `syscall.Kill`, `SIGHUP` or `syscall.Mkfifo` to `cmd/ai-dev/main_signal_unix_test.go`, `internal/system/oslauncher_unix_test.go`, `internal/gate/history_unix_test.go`, and a `mkfifo` helper in `internal/projectconfig/fifo_{unix,other}_test.go`, so `GOOS=windows go test -exec=true ./...` compiles every package.
-- [X] T003 Add the non-gating `windows` job to `.github/workflows/ci.yml` (`windows-latest`, `windows-11-arm`; LF checkout, Git toolchain, NTFS fixed temporary directory, gofmt, vet, build, tests). Covers FR-001, FR-022 and SC-001 from phase 1 on.
+- [X] T003 Add the `windows` job to `.github/workflows/ci.yml` (`windows-latest`, `windows-11-arm`; LF checkout, Git toolchain, NTFS fixed temporary directory, gofmt, vet, build, tests). Its test step tolerates only the packages listed in `.github/windows-known-failures.txt` (the baseline's 8), fails on any other failing package, and reports a listed package that passes; a job-level `continue-on-error` was tried first and replaced, because it left every run red and would have hidden a new failure. Covers FR-001, FR-022 and SC-001 from phase 1 on.
 - [X] T004 Record the baseline (run 48109055412): 45 failing tests in 9 packages, identical on amd64 and arm64, grouped in research R-20 and the plan's phase 1 row.
 
 ## Phase 2: Foundational (plan phase 1, blocks every story)
@@ -82,7 +82,7 @@
 
 ### Gate
 
-- [ ] T039 Run the `windows` job on both runners: every test passes or skips with a skip-list reason, except the tests of stories not yet implemented, which still assert today's refusals and pass. Remove `continue-on-error` from the `windows` job in `.github/workflows/ci.yml`; add `GOOS=windows "$RUNNER_TEMP/bin/staticcheck" ./...` to `static-analysis`, `go test -race -count=1 ./...` to the `windows-latest` leg, and the existing fuzz targets plus `FuzzWindowsName` to it. Record the run id. Ask the owner to add `windows (windows-latest)` and `windows (windows-11-arm)` to the required checks of `dev` and `main` (a repository setting the owner changes). The race step sets `CGO_ENABLED=1` and prints `gcc --version` (L1). Covers FR-001, FR-022 and SC-001.
+- [ ] T039 Run the `windows` job on both runners: every test passes or skips with a skip-list reason, except the tests of stories not yet implemented, which still assert today's refusals and pass. Delete `.github/windows-known-failures.txt` and the tolerance of the `windows` job's test step in `.github/workflows/ci.yml` (back to a plain `go test -count=1 ./...`); add `GOOS=windows "$RUNNER_TEMP/bin/staticcheck" ./...` to `static-analysis`, `go test -race -count=1 ./...` to the `windows-latest` leg, and the existing fuzz targets plus `FuzzWindowsName` to it. Record the run id. Ask the owner to add `windows (windows-latest)` and `windows (windows-11-arm)` to the required checks of `dev` and `main` (a repository setting the owner changes). The race step sets `CGO_ENABLED=1` and prints `gcc --version` (L1). Covers FR-001, FR-022 and SC-001.
 
 **Checkpoint (end of plan phase 1)**: the suite is green on four platforms; nothing new is user-visible on Windows yet.
 
@@ -226,4 +226,4 @@
 
 ## Implementation record
 
-- 2026-12-08 — T001–T004 (PR #124, commits `429c01b`, `8dc0b88`): baseline run 48109055412; `windows` job non-gating.
+- 2026-12-08 — T001–T004 (PR #124, commits `429c01b`, `8dc0b88`): baseline run 48109055412. The run of `192717a` (48115503866) failed the same 8 packages on both runners, with 47 and 48 failing tests: panics in `internal/update` and `internal/watch` stop their test binaries early, so the per-test list varies while the per-package list does not; `TestRunWorkflowGuideHasNoSideEffects` passed there (supports research R-20's NTFS-timestamp explanation). The job then switched from `continue-on-error` to the per-package list of T003.
