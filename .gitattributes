@@ -3,3 +3,10 @@
 .agents/skills/** linguist-generated
 .claude/skills/** linguist-generated
 .specify/** linguist-generated
+
+# Every text file is LF in the repository and in every checkout, Windows
+# included: golden files, testdata and the shell scripts are compared and run
+# byte for byte. Binary fixtures are never converted.
+* text=auto eol=lf
+internal/gitmanager/testdata/index-v2-tree binary
+internal/gitmanager/testdata/index-v4 binary

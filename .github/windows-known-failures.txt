@@ -1,0 +1,13 @@
+# Packages whose tests fail on native Windows at the phase 0 baseline of
+# Feature 020 (run 48109055412, specs/020-windows-native/research.md R-20).
+# The windows CI job fails when any other package fails, and asks for a line
+# to be removed when its package passes. Phase 1 empties this file and
+# deletes it (task T039).
+github.com/germanmunozs/ai-dev/cmd/ai-dev
+github.com/germanmunozs/ai-dev/internal/app
+github.com/germanmunozs/ai-dev/internal/gitmanager
+github.com/germanmunozs/ai-dev/internal/gitprocess
+github.com/germanmunozs/ai-dev/internal/report
+github.com/germanmunozs/ai-dev/internal/testutil/nvim
+github.com/germanmunozs/ai-dev/internal/update
+github.com/germanmunozs/ai-dev/internal/watch
