@@ -62,6 +62,11 @@
 
 - Feature 019 (`specs/019-self-update/spec.md`), approved by the owner on 2026-12-07 ("si, apruebo la 019, haz el commit y ejecuta /speckit-plan"), amends F010-FR-010. This is a declared, unauthenticated assertion. Once Feature 019 is implemented, the top-level usage line is `Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|update|version|help|completion> [options]`, and the catalog holds `update` and its options `--check` and `--format`, with their help and completions (F019-FR-001).
 
+### Session 2026-12-08 (amended by Feature 020, A4)
+
+- Feature 020 (`specs/020-windows-native/spec.md`), approved by the owner on 2026-12-08 ("si, apruebo la spec, haz commit, push y abre el PR"), amends this feature. This is a declared, unauthenticated assertion. Until the part of Feature 020 that covers this feature ships, ai-dev behaves as before.
+  - **Completion:** `ai-dev completion powershell` prints a completion script for PowerShell covering what the other completions cover; the per-command help and the completions list `powershell` among the shells (F020-FR-013).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Learn one command's options (Priority: P1)

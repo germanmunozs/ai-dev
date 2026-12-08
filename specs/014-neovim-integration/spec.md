@@ -28,6 +28,12 @@
 - Q: Where does the plugin live? → A: **In this repository**, in its own directory, versioned and released with ai-dev, installable with lazy.nvim from the repository, and tested in headless Neovim in continuous integration. A LazyVim preset is optional; the plugin works without LazyVim.
 - **Specification decision, approved by the owner on 2026-11-24 with this specification.** ai-dev reaches Neovim through one new command, `ai-dev open`, and the cockpit's "open in editor" action runs that command through its existing hand-over (F012-FR-008). The cockpit therefore keeps running only ai-dev commands, and the same path is available from the command line and to the plugin.
 
+### Session 2026-12-08 (amended by Feature 020, A5)
+
+- Feature 020 (`specs/020-windows-native/spec.md`), approved by the owner on 2026-12-08 ("si, apruebo la spec, haz commit, push y abre el PR"), amends this feature. This is a declared, unauthenticated assertion. Until the part of Feature 020 that covers this feature ships, ai-dev behaves as before.
+  - **Endpoints on Windows:** `ai-dev open` dials a Neovim endpoint on native Windows only when it is a local named pipe owned by the current user; any other endpoint is refused with the reasons of this feature. The Neovim plugin works on Windows (F020-FR-015).
+  - The Unix-socket rules on macOS and Linux are unchanged.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open a project file in Neovim from ai-dev (Priority: P1)
