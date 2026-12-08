@@ -17,8 +17,9 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
 1. [Estado actual](#estado-actual)
 2. [Instalación y requisitos](#instalación-y-requisitos)
 3. [Inicio rápido](#inicio-rápido)
-4. [Documentación](#documentación)
-5. [Licencia](#licencia)
+4. [Usar el cockpit de terminal](#usar-el-cockpit-de-terminal)
+5. [Documentación](#documentación)
+6. [Licencia](#licencia)
 
 ## Estado actual
 
@@ -105,6 +106,93 @@ ai-dev tui                                   # o hacerlo todo desde el cockpit d
 ```
 
 Para empezar un proyecto nuevo, `ai-dev new` lo crea a partir de un stack elegido y después ofrece `ai-dev init` (Git) y `ai-dev setup`. `ai-dev help` lista todos los comandos y `ai-dev <comando> --help` explica uno.
+
+## Usar el cockpit de terminal
+
+`ai-dev tui` abre el cockpit: el proyecto y cada una de sus features de un vistazo, y las acciones habituales de ai-dev sin escribir los comandos. Es una vista y un lanzador, no decide nada: cada acción muestra primero el comando exacto y solo se ejecuta cuando la confirmas, y el cockpit no escribe ningún archivo. Necesita una terminal interactiva de al menos 80×24; desde 100×30 se ven todos los paneles a la vez.
+
+Las capturas son de un proyecto de ejemplo con cuatro features, `shop-api`, en una terminal de 120×36 con ai-dev v0.7.0. La interfaz está en inglés.
+
+### Distribución y teclas
+
+![El cockpit: Status, Features, Environment - Agents, Repository y Advisor a la izquierda; Detail y Command log a la derecha](docs/images/tui/overview.svg)
+
+- **Columna izquierda:** [1] Status, [2] Features, [3] Environment - Agents, [4] Repository y [5] Advisor. **Columna derecha:** [0] Detail, que muestra todo sobre lo que tiene el foco o está seleccionado, y [6] Command log.
+- **Foco:** el panel con el foco tiene el borde verde y un `>` antes de su número. Su contenido completo, y sus acciones, están en [0] Detail.
+- **Línea inferior:** las teclas del modo actual y, a la derecha, la versión. Cuando hay un release más nuevo, dice además `update vX.Y.Z available: ai-dev update` ([019](docs/features/019-self-update.es.md)).
+
+| Tecla | Efecto |
+|---|---|
+| `0`–`6`, `Tab` / `Shift-Tab` | dar el foco a un panel, o al siguiente o al anterior |
+| `j`/`k` o flechas | mover la selección (en [0] y [6], desplazar) |
+| `Enter` | abrir el elemento o elegir la acción |
+| `[` / `]` | cambiar de sub-pestaña (Environment, Agents) |
+| `/` | filtrar la lista; `Esc` lo borra |
+| `:` o `Ctrl-P` | la paleta, con todos los paneles y acciones |
+| `?` · `r` · `Esc` · `q` | ayuda · evaluar todo de nuevo · volver · salir |
+
+El ratón da el foco, selecciona y desplaza, pero un clic nunca confirma un comando.
+
+### [1] Status
+
+El panel de arriba a la izquierda resume los otros cinco: si cada uno está `ready` (listo) y su titular (cuántas features hay y en qué estados, si el entorno está listo, cuántas recomendaciones del asesor faltan). `evaluated 10:13:08` es la hora de la última evaluación; `r` evalúa todo de nuevo, y también lo hace el final de cada comando ejecutado desde el cockpit.
+
+### [2] Features y [0] Detail
+
+La vista general de arriba tiene seleccionada `002-shopping-cart`. [2] Features lista cada feature de `specs/` con su estado de workflow (`draft`, `specified`, `planned`, `tasked`, `implemented`, `approved` o `abandoned`; ver [004](docs/features/004-workflow-state.es.md)). Para la feature seleccionada, [0] Detail muestra:
+
+- el siguiente paso SDD (`implement`), el agente del rol (`codex-cli`), si está instalado y de dónde viene esa elección (`project`: el `ai-dev setup` del proyecto);
+- las acciones de la feature, cada una marcada como disponible o no: ejecutar el agente del siguiente paso, aprobar, abandonar, y abrir la spec, el plan, las tareas u otro archivo en Neovim ([014](docs/features/014-neovim-integration.es.md));
+- la salida de `ai-dev workflow guide`: los comandos para completar el paso a mano, y el recordatorio de que el éxito de un agente no es tu aprobación.
+
+`Enter` sobre una feature pasa a sus acciones; `j`/`k` eligen una y `Enter` la inicia.
+
+### Revisar y confirmar una acción
+
+![La revisión de "Run the agent of the next step", con el comando exacto y el botón Confirm con el foco](docs/images/tui/review.svg)
+
+Todas las acciones siguen los mismos pasos:
+
+1. **Formulario:** el cockpit pide cada valor que necesita el comando, como aquí la instrucción para el agente. Nunca rellena por ti un aprobador, un estado destino, un motivo ni una instrucción.
+2. **Revisión:** muestra el comando exacto que va a ejecutar y lo que cambia ("starts the agent; whatever the agent does, under its own sandbox"). Todavía no ha pasado nada.
+3. **Confirmación:** `Tab` da el foco a Confirm, y solo `Enter` sobre Confirm ejecuta el comando, en esta misma terminal. `Esc` o Back vuelven sin ejecutar nada.
+4. **Resultado:** cuando el comando termina, se muestra su código de salida; `Enter` vuelve al cockpit, que evalúa todo de nuevo.
+
+### [3] Environment - Agents
+
+![La sub-pestaña Environment: el informe de ai-dev doctor, con todas las comprobaciones en PASS](docs/images/tui/environment.svg)
+
+**Environment** es el informe de `ai-dev doctor` ([001](docs/features/001-environment-doctor.es.md)): Git, Spec Kit y los agentes de código instalados, y después las comprobaciones del repositorio (repositorio Git, inicialización de Spec Kit, constitución e integración de Spec Kit de cada agente). Una comprobación que falla viene con su explicación y su remedio.
+
+![La sub-pestaña Agents: los agentes instalados, los elegidos para el proyecto y el agente de cada rol](docs/images/tui/agents.svg)
+
+`]` cambia a **Agents**, que es `ai-dev setup show` ([011](docs/features/011-agent-detection-and-role-configuration.es.md)): cada agente compatible, si está instalado y elegido para el proyecto, y el agente de cada rol (especificación, planificación, implementación, revisión, remediación). Su acción, **Configure agents**, ejecuta `ai-dev setup`.
+
+### [4] Repository
+
+![El panel Repository: la inspección de solo lectura del repositorio Git del proyecto](docs/images/tui/repository.svg)
+
+La inspección de solo lectura del repositorio Git del proyecto, tal como la imprime `ai-dev init inspect` ([008](docs/features/008-git-management.es.md)): el estado del repositorio, la rama y el commit actuales, el índice y el árbol de trabajo, la configuración y el sistema de archivos. Sus acciones son **Initialize repository** (`ai-dev init`, para un proyecto sin Git) y **Validate a commit message** (`ai-dev git commit validate`).
+
+### [5] Advisor
+
+![El panel Advisor: extensiones de agente recomendadas, con su prioridad, motivo y evidencia](docs/images/tui/advisor.svg)
+
+Las recomendaciones de `ai-dev advise` ([016](docs/features/016-agent-extension-advisor.es.md)): extensiones para los agentes del proyecto (hooks, subagentes, skills, servidores MCP y archivos de instrucciones), cada una con su prioridad (`[high]`, `[medium]`, `[low]`), lo que haría (`create`), si está `missing` (falta), `present` (presente) o `unknown` (desconocido), por qué se recomienda, la evidencia y sus advertencias. Sus acciones son **Plan extensions** (escribe un archivo de plan fuera del proyecto), **Apply an extension plan** (después de comprobar su digest) y **Ask an agent for ideas**.
+
+### [6] Command log
+
+![El Command log: dos validaciones de mensajes de commit, con la hora, el comando y el código de salida](docs/images/tui/command-log.svg)
+
+Cada comando ejecutado desde el cockpit en esta sesión: la hora en que terminó, el comando tal como lo mostró su revisión y su código de salida (aquí un mensaje de commit válido, `exit 0`, y `wip`, rechazado con `exit 1`). Guarda las 200 entradas más recientes, solo en memoria.
+
+### Paleta y ayuda
+
+![La paleta: todos los paneles y todas las acciones, cada una con su disponibilidad y el motivo cuando no está disponible](docs/images/tui/palette.svg)
+
+`:` o `Ctrl-P` abre la paleta: todos los paneles a los que saltar y todas las acciones, cada una marcada como disponible o no, con el motivo cuando no lo está. Escribe para filtrarla y pulsa `Enter` para elegir. `?` muestra la ayuda con todas las teclas.
+
+El comportamiento completo, incluida la distribución por debajo de 100×30, las terminales sin color ni Unicode y las señales, está en [012](docs/features/012-terminal-cockpit.es.md) y [018](docs/features/018-tui-multipanel-layout.es.md).
 
 ## Documentación
 
