@@ -17,8 +17,9 @@ An agent finishing successfully, an artifact existing or a transition being vali
 1. [Current status](#current-status)
 2. [Installation and requirements](#installation-and-requirements)
 3. [Quick start](#quick-start)
-4. [Documentation](#documentation)
-5. [License](#license)
+4. [Using the terminal cockpit](#using-the-terminal-cockpit)
+5. [Documentation](#documentation)
+6. [License](#license)
 
 ## Current status
 
@@ -63,7 +64,7 @@ Each feature has its specification, plan, contracts, data model and tasks in [`s
 curl -fsSLO https://raw.githubusercontent.com/germanmunozs/ai-dev/main/scripts/install.sh
 less install.sh                          # read it before running it
 sh install.sh                            # latest release, into ~/.local/bin
-sh install.sh --version v0.6.0           # a specific release
+sh install.sh --version v0.7.0           # a specific release
 sh install.sh --prefix /opt/ai-dev/bin   # another destination
 sh install.sh --uninstall                # removes the binary, only if it is ai-dev
 ```
@@ -105,6 +106,93 @@ ai-dev tui                                   # or do all of it from the terminal
 ```
 
 To start a new project instead, `ai-dev new` creates it from a chosen stack and then offers `ai-dev init` (Git) and `ai-dev setup`. `ai-dev help` lists every command and `ai-dev <command> --help` explains one.
+
+## Using the terminal cockpit
+
+`ai-dev tui` opens the cockpit: the project and each of its features at a glance, and the usual ai-dev actions without typing the commands. It is a view and a launcher, not a decision-maker: every action shows the exact command first and runs only after you confirm it, and the cockpit itself writes no files. It needs an interactive terminal of at least 80×24; from 100×30 every panel is visible at once.
+
+The screenshots come from a sample project with four features, `shop-api`, in a 120×36 terminal with ai-dev v0.7.0.
+
+### Layout and keys
+
+![The cockpit: Status, Features, Environment - Agents, Repository and Advisor on the left; Detail and Command log on the right](docs/images/tui/overview.svg)
+
+- **Left column:** [1] Status, [2] Features, [3] Environment - Agents, [4] Repository and [5] Advisor. **Right column:** [0] Detail, which shows everything about what is focused or selected, and [6] Command log.
+- **Focus:** the focused panel has a green border and a `>` before its number. Its full content, and its actions, are in [0] Detail.
+- **Bottom line:** the keys of the current mode and, on the right, the version. When a newer release exists, it also says `update vX.Y.Z available: ai-dev update` ([019](docs/features/019-self-update.md)).
+
+| Key | Effect |
+|---|---|
+| `0`–`6`, `Tab` / `Shift-Tab` | focus a panel, or the next or previous one |
+| `j`/`k` or arrows | move the selection (in [0] and [6], scroll) |
+| `Enter` | open the item, or choose the action |
+| `[` / `]` | switch the sub-tab (Environment, Agents) |
+| `/` | filter the list; `Esc` clears it |
+| `:` or `Ctrl-P` | the palette, with every panel and action |
+| `?` · `r` · `Esc` · `q` | help · evaluate everything again · back · quit |
+
+The mouse focuses, selects and scrolls, but a click never confirms a command.
+
+### [1] Status
+
+The top-left panel summarizes the other five: whether each one is `ready`, and its headline (how many features and in which states, whether the environment is ready, how many advisor recommendations are missing). `evaluated 10:13:08` is the time of the last evaluation; `r` evaluates everything again, and so does the end of every command run from the cockpit.
+
+### [2] Features and [0] Detail
+
+The overview above has `002-shopping-cart` selected. [2] Features lists every feature under `specs/` with its workflow state (`draft`, `specified`, `planned`, `tasked`, `implemented`, `approved` or `abandoned`; see [004](docs/features/004-workflow-state.md)). For the selected feature, [0] Detail shows:
+
+- the next SDD step (`implement`), the role's agent (`codex-cli`), whether it is installed, and where that choice comes from (`project`: the project's `ai-dev setup`);
+- the actions for the feature, each marked available or not: run the next step's agent, approve, abandon, and open the spec, plan, tasks or another file in Neovim ([014](docs/features/014-neovim-integration.md));
+- the output of `ai-dev workflow guide`: the commands to complete the step by hand, and the reminder that an agent's success is not your approval.
+
+`Enter` on a feature moves to its actions; `j`/`k` choose one and `Enter` starts it.
+
+### Review and confirm an action
+
+![The review of "Run the agent of the next step", with the exact command and the Confirm button focused](docs/images/tui/review.svg)
+
+Every action follows the same steps:
+
+1. **Form:** the cockpit asks for each value the command needs, such as the instruction for the agent here. It never fills in an approver, a target state, a reason or an instruction for you.
+2. **Review:** it shows the exact command it will run and what it changes ("starts the agent; whatever the agent does, under its own sandbox"). Nothing has happened yet.
+3. **Confirm:** `Tab` focuses Confirm, and only `Enter` on Confirm runs the command, in this same terminal. `Esc` or Back returns without running anything.
+4. **Result:** when the command ends, its exit code is shown; `Enter` returns to the cockpit, which evaluates everything again.
+
+### [3] Environment - Agents
+
+![The Environment sub-tab: the ai-dev doctor report, every check passing](docs/images/tui/environment.svg)
+
+**Environment** is the `ai-dev doctor` report ([001](docs/features/001-environment-doctor.md)): Git, Spec Kit and the coding agents installed, then the repository's checks (Git repository, Spec Kit initialization, constitution and each agent's Spec Kit integration). A failing check comes with its explanation and remediation.
+
+![The Agents sub-tab: the installed agents, the ones chosen for the project and the agent of each role](docs/images/tui/agents.svg)
+
+`]` switches to **Agents**, which is `ai-dev setup show` ([011](docs/features/011-agent-detection-and-role-configuration.md)): every supported agent, whether it is installed and chosen for the project, and the agent of each role (specification, planning, implementation, review, remediation). Its action, **Configure agents**, runs `ai-dev setup`.
+
+### [4] Repository
+
+![The Repository panel: the read-only inspection of the project's Git repository](docs/images/tui/repository.svg)
+
+The read-only inspection of the project's Git repository, as `ai-dev init inspect` prints it ([008](docs/features/008-git-management.md)): the repository's state, the current branch and commit, the index and working tree, the configuration and the filesystem. Its actions are **Initialize repository** (`ai-dev init`, for a project without Git) and **Validate a commit message** (`ai-dev git commit validate`).
+
+### [5] Advisor
+
+![The Advisor panel: recommended agent extensions, with their priority, reason and evidence](docs/images/tui/advisor.svg)
+
+The recommendations of `ai-dev advise` ([016](docs/features/016-agent-extension-advisor.md)): extensions for the project's agents (hooks, subagents, skills, MCP servers and instruction files), each with its priority (`[high]`, `[medium]`, `[low]`), what it would do (`create`), whether it is `missing`, `present` or `unknown`, why it is recommended, the evidence for it and its caveats. Its actions are **Plan extensions** (writes a plan file outside the project), **Apply an extension plan** (after its digest is checked) and **Ask an agent for ideas**.
+
+### [6] Command log
+
+![The Command log: two commit-message validations, with the time, the command and the exit code](docs/images/tui/command-log.svg)
+
+Every command run from the cockpit in this session: the time it ended, the command as its review showed it, and its exit code (here a valid commit message, `exit 0`, and `wip`, refused with `exit 1`). It keeps the newest 200 entries, only in memory.
+
+### Palette and help
+
+![The palette: every panel and every action, each with its availability and the reason when it is unavailable](docs/images/tui/palette.svg)
+
+`:` or `Ctrl-P` opens the palette: every panel to jump to and every action, each marked available or not, with the reason when it is not. Type to filter it, and `Enter` to choose. `?` shows the help with every key.
+
+See [012](docs/features/012-terminal-cockpit.md) and [018](docs/features/018-tui-multipanel-layout.md) for the complete behaviour, including the layout below 100×30, terminals without colour or Unicode, and signals.
 
 ## Documentation
 
