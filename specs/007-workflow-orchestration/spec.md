@@ -66,7 +66,7 @@ Every statement in this specification is one of:
 
 - Feature 020 (`specs/020-windows-native/spec.md`), approved by the owner on 2026-12-08 ("si, apruebo la spec, haz commit, push y abre el PR"), amends this feature. This is a declared, unauthenticated assertion. Until the part of Feature 020 that covers this feature ships, ai-dev behaves as before.
   - **PowerShell templates:** `ai-dev workflow guide` gains `--shell posix|powershell`, whose default is `powershell` on Windows and `posix` elsewhere. The PowerShell templates meet, in Windows PowerShell 5.1 and PowerShell 7, the paste-safety guarantees the POSIX templates meet in sh, dash, bash and zsh. `cmd.exe` is not supported (F020-FR-012).
-  - The POSIX templates and their guarantees are unchanged.
+  - The POSIX templates and their guarantees are unchanged, and so is the POSIX report, text and JSON (`ai-dev.workflow-guide/v1`). A PowerShell report is `ai-dev.workflow-guide/v2`: the v1 fields plus a `shell` field (F020-FR-012, M5).
 
 ## Ownership Boundaries
 

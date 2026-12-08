@@ -26,6 +26,14 @@
   - A running `.exe` cannot be overwritten on Windows, so the self-update of 019 cannot rename over the installed file as it does on macOS and Linux.
   - The repository had no line-ending attributes, so a Windows checkout would have converted every golden file and fixture to CRLF and failed for reasons unrelated to ai-dev (resolved in phase 0).
 
+### Session 2026-12-08 (after `/speckit-analyze`)
+
+- **Authority record.** German Munoz, repository owner, asked on 2026-12-08 for every remediation of the analysis to be applied as proposed ("si", 2026-12-08, after the remediation proposal). This is a declared, unauthenticated assertion.
+- **C1:** FR-008 has two levels. The person's instruction never reaches a batch file; programs ai-dev starts with arguments it wrote itself (generators of 017, advisor tools of 016) may go through a batch file (`npm.cmd`, `gradle.bat`, `mvn.cmd`) only when every argument is in the inert set; SC-002 covers both.
+- **H1:** FR-008 no longer suggests standard input, which would still pass the instruction as an argument.
+- **M5:** FR-012 states the guide's JSON schema for each shell. **M6:** Windows Terminal is listed among the environments without evidence. **L2:** FR-004's configuration is conditional and on a local volume.
+- **H2, M1–M4, L1, L3, L4** change the plan, research, data model, contract, quickstart and tasks only.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Install and run ai-dev from PowerShell (Priority: P1)
@@ -144,7 +152,7 @@ A developer runs `ai-dev init …` and `ai-dev git commit validate` on Windows w
 - **FR-001**: ai-dev MUST run natively on Windows 10 22H2 or later, Windows 11 and Windows Server 2022 or later, on amd64 and arm64, from Windows PowerShell 5.1, PowerShell 7, Windows Terminal and the console host.
 - **FR-002**: On native Windows, every command of 001–019 MUST give the same outcomes, reason codes, JSON shapes and exit codes as on macOS and Linux, except where this specification states a Windows-specific behavior (paths shown with `\`, PowerShell templates, `install.ps1`) or a deferral (FR-020).
 - **FR-003**: Operations with durable state MUST work only on local NTFS volumes of fixed disks, and MUST refuse with `filesystem_unsupported` elsewhere. Platforms other than macOS, Linux and supported Windows MUST keep failing closed with `platform_unsupported`.
-- **FR-004**: Per-person state, configuration and caches MUST live under the person's local application data (state, caches) and roaming application data (configuration), outside any project, and MUST be accessible only to that person, the system and administrators.
+- **FR-004**: Per-person state and caches MUST live under the person's local application data, and a per-person configuration, if one is added, under the person's roaming application data, outside any project, on a local volume (FR-003), and MUST be accessible only to that person, the system and administrators.
 - **FR-005**: Every rule of 001–019 that refuses a symbolic link MUST also refuse any other reparse point; every comparison of paths MUST follow Windows' rules (case-insensitive, reserved names, trailing dots and spaces, short names).
 
 **Durability and concurrency**
@@ -154,14 +162,14 @@ A developer runs `ai-dev init …` and `ai-dev git commit validate` on Windows w
 
 **Agents and processes**
 
-- **FR-008**: ai-dev MUST NEVER pass a person's instruction, or any other value it did not write itself, through `cmd.exe` command-line parsing. An agent installed as a batch file MUST be started through the program the batch file runs, without the batch file, when ai-dev can determine that program exactly; otherwise `agent run` MUST refuse before starting anything, with a reason code, and say how to proceed (for example, giving the instruction on standard input).
+- **FR-008**: ai-dev MUST NEVER pass a person's instruction (002) through `cmd.exe` command-line parsing. An agent installed as a batch file MUST be started through the program the batch file runs, without the batch file, when ai-dev can determine that program exactly; otherwise `agent run` MUST refuse before starting anything, with the reason `unsafe_launcher`, and say how to proceed (install the agent's native executable, or an npm version whose launcher ai-dev recognizes). Any other program ai-dev starts through a batch file (stack generators of 017, advisor tools of 016) MAY be started through it only when every argument consists solely of characters to which `cmd.exe` gives no meaning (`A–Z a–z 0–9 . _ : / \ = @ + - ,`); otherwise ai-dev MUST refuse with `unsafe_launcher` before starting anything.
 - **FR-009**: Interrupting ai-dev (Ctrl-C, Ctrl-Break, closing the console, stopping the process) during an agent run, a stack generator (017) or any other child MUST stop that child and every process it started before ai-dev exits, as on macOS and Linux (F002-FR-025).
 - **FR-010**: Programs MUST be found by name as Windows finds them (the `PATH` and the executable extensions), and the program found MUST be the one reported by `doctor`, `agents` and `setup`.
 
 **Terminal, guide and completion**
 
 - **FR-011**: The cockpit (012, 018) and the wizards (011, 017) MUST work in Windows Terminal and the console host with the keys, mouse, sizes and confirmation rules of their specifications.
-- **FR-012**: `ai-dev workflow guide` MUST offer PowerShell templates, selected with a `--shell posix|powershell` option whose default is `powershell` on Windows and `posix` elsewhere. Pasted into Windows PowerShell 5.1 or PowerShell 7, they MUST meet the paste-safety guarantees of F007 for POSIX shells. `cmd.exe` is not supported.
+- **FR-012**: `ai-dev workflow guide` MUST offer PowerShell templates, selected with a `--shell posix|powershell` option whose default is `powershell` on Windows and `posix` elsewhere. Pasted into Windows PowerShell 5.1 or PowerShell 7, they MUST meet the paste-safety guarantees of F007 for POSIX shells. `cmd.exe` is not supported. The POSIX report, text and JSON, is unchanged (`ai-dev.workflow-guide/v1`); a PowerShell report is `ai-dev.workflow-guide/v2`, the v1 fields plus a `shell` field.
 - **FR-013**: `ai-dev completion powershell` MUST print a completion script for PowerShell covering what the other completions cover (F010).
 
 **Watch, Neovim, advisor, new projects**
@@ -211,7 +219,7 @@ A developer runs `ai-dev init …` and `ai-dev git commit validate` on Windows w
 ### Measurable Outcomes
 
 - **SC-001**: The full test suites of 001–019 (and of 008 from v0.9.0) pass on Windows amd64 and arm64 runners, with no test skipped on Windows that runs on macOS or Linux, except the skips listed and justified in the plan.
-- **SC-002**: For a corpus of hostile instructions (every `cmd.exe` metacharacter, quotes, `%VAR%`, line breaks, very long values), each started through `.exe` and `.cmd` agents, 0 commands other than the agent run and every instruction reaches the agent byte for byte, or the run is refused before starting.
+- **SC-002**: For a corpus of hostile instructions (every `cmd.exe` metacharacter, quotes, `%VAR%`, line breaks, very long values), each started through `.exe` and `.cmd` agents, 0 commands other than the agent run and every instruction reaches the agent byte for byte, or the run is refused before starting; and every generator or tool argument outside the inert set of FR-008 is refused before anything starts.
 - **SC-003**: For interruption at each step of an agent run, an update and an atomic write, 0 child processes remain, 0 partial files exist and the previous state is intact, in 100% of runs.
 - **SC-004**: Every PowerShell template of the paste corpus produces, in Windows PowerShell 5.1 and PowerShell 7, exactly the arguments the guide states, in 100% of cases.
 - **SC-005**: A person on Windows goes from no ai-dev to `ai-dev doctor` with one documented `install.ps1` invocation, without administrator rights.
@@ -219,7 +227,7 @@ A developer runs `ai-dev init …` and `ai-dev git commit validate` on Windows w
 
 ## Assumptions
 
-- GitHub's `windows-latest` (Windows Server 2025) and `windows-11-arm` runners are representative of the supported Windows versions; Windows 10 22H2 desktop and the console host under interactive use have no evidence of their own and are documented as such until someone runs the evidence workflow's steps on them.
+- GitHub's `windows-latest` (Windows Server 2025) and `windows-11-arm` runners are representative of the supported Windows versions; Windows 10 22H2 desktop, the console host and Windows Terminal under interactive use (the CI drives the console through a pseudo-console) have no evidence of their own and are documented as such until someone runs the evidence workflow's steps on them.
 - The runners' work volume is local NTFS on a fixed disk; the CI checks it, as it checks ext4 on Linux.
 - `golang.org/x/sys`, already in the module graph through the cockpit's dependencies, becomes a direct dependency under the dependency policy; no other module is added.
 - Agents' own behavior on Windows (their installers, their own use of shells) is theirs; ai-dev guarantees only how it starts them.

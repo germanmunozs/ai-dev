@@ -48,7 +48,7 @@
 ### Session 2026-12-08 (amended by Feature 020, A2)
 
 - Feature 020 (`specs/020-windows-native/spec.md`), approved by the owner on 2026-12-08 ("si, apruebo la spec, haz commit, push y abre el PR"), amends this feature. This is a declared, unauthenticated assertion. Until the part of Feature 020 that covers this feature ships, ai-dev behaves as before.
-  - **Native Windows:** ai-dev never passes the instruction, or any other value it did not write itself, through `cmd.exe` command-line parsing. An agent installed as a `.cmd` or `.bat` file is started through the program the batch file runs when ai-dev can determine it exactly; otherwise `agent run` refuses before starting anything, with a reason code, and says how to proceed (F020-FR-008).
+  - **Native Windows:** ai-dev never passes the instruction through `cmd.exe` command-line parsing. An agent installed as a `.cmd` or `.bat` file is started through the program the batch file runs when ai-dev can determine it exactly; otherwise `agent run` refuses before starting anything, with the reason `unsafe_launcher`, and says how to proceed (install the agent's native executable, or an npm version whose launcher ai-dev recognizes) (F020-FR-008, amended after `/speckit-analyze`, H1).
   - **Interrupts on Windows:** Ctrl-C, Ctrl-Break, closing the console and stopping the process are handled interrupts, as SIGINT, SIGTERM and SIGHUP are; the agent and every process it started are stopped before ai-dev exits (F020-FR-009).
 
 ## User Scenarios & Testing *(mandatory)*

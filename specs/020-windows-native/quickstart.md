@@ -41,4 +41,4 @@ The workflow fails if any scenario fails; the report lists each scenario's resul
 
 ## What remains without evidence
 
-Windows 10 22H2 desktop, the classic console host under interactive use, and SmartScreen and antivirus behavior with the unsigned binary: listed in `docs/known-limitations.md` until someone with such a machine runs scenarios 1–6 by hand.
+Windows 10 22H2 desktop, the classic console host and Windows Terminal under interactive use (the CI drives the console through a pseudo-console), and SmartScreen and antivirus behavior with the unsigned binary: listed in `docs/known-limitations.md` until someone with such a machine runs scenarios 1–6 by hand.

@@ -56,16 +56,23 @@ A program found for an agent or tool whose extension is `.cmd` or `.bat` (R-10).
 
 | Field | Rule |
 |---|---|
+| `Level` | `instruction` (`agent run`: the person's instruction) or `ai-dev-argv` (generators and advisor tools: arguments from ai-dev's catalog) |
 | `Path` | absolute, as found by `PATH` + `PATHEXT` |
 | `Template` | `cmd-shim-v1` or `cmd-shim-v2` when the content matches a pinned template exactly; otherwise none |
 | `Script` | from the template; must resolve, after cleaning, inside the shim's directory tree, and be a regular file |
 | `Interpreter` | `node.exe` beside the shim, otherwise `node` found by `PATH` + `PATHEXT`; must not itself be a batch file |
+
+Inert set: `A–Z a–z 0–9 . _ : / \ = @ + - ,` (no `%`, `!`, `^`, `"`, `&`, `|`, `<`, `>`, `(`, `)`, space or control character).
 
 Resolution:
 
 ```text
 found program ──► extension .cmd/.bat? ── no ──► start it directly
                          │ yes
+                         ▼
+               Level = ai-dev-argv? ── yes ──► every argument in the inert set? ── yes ──► start the batch file
+                         │ no (instruction)                      │ no
+                         │                                       └──► refuse: unsafe_launcher
                          ▼
                matches a pinned template? ── no ──► refuse: unsafe_launcher
                          │ yes

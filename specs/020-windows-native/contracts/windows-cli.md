@@ -46,7 +46,7 @@ Usage: ai-dev completion bash|zsh|powershell
 |---|---|---|
 | `platform_unsupported` | Windows on an unsupported architecture; Git Management until v0.9.0 (F020-FR-020) | yes, message changed for Git Management |
 | `filesystem_unsupported` | the project or state directory is not local NTFS on a fixed disk | yes, new triggers |
-| `unsafe_launcher` | `agent run`, stack generators and advisor tools started through an unrecognized batch file | new |
+| `unsafe_launcher` | `agent run` through a batch file that is not a recognized `cmd-shim` template; stack generators and advisor tools through a batch file with an argument outside the inert set (data-model "Batch Launcher") | new |
 | `not_local_socket`, `not_owned` | `ai-dev open`: `$NVIM` is not a local named pipe, or is not the person's | yes, new triggers |
 
 Git Management on Windows in v0.8.0 keeps its existing `platform_unsupported` refusal, text and JSON; only the detail changes, to: `Git Management on native Windows arrives in ai-dev v0.9.0; until then use ai-dev inside WSL2`.

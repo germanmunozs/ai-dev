@@ -51,6 +51,7 @@ Make ai-dev a native Windows program with every feature of 001–019, in two rel
 | Threat | Mitigation |
 |---|---|
 | Instruction injected into `cmd.exe` through an npm `.cmd` shim (BatBadBut) | batch files are never started; exact `cmd-shim` templates are bypassed to their interpreter; anything else is `unsafe_launcher` (R-10). Hostile corpus with a sentinel (SC-002) |
+| A generator or tool argument reaching `cmd.exe` through `npm.cmd`, `gradle.bat` or `mvn.cmd` | only ai-dev's catalog arguments, from validated metadata, and only when every argument is in the inert set (R-10, second level); a test keeps the catalog inside it |
 | A malicious `.cmd` that imitates a shim to redirect to another script | the script must resolve inside the shim's own directory tree and be a regular file; the interpreter must be an `.exe` found as Windows finds programs (R-10) |
 | Agent leaves processes running after cancel or after ai-dev exits | suspended start into a Job Object with kill-on-close (R-11) |
 | Another local user reads or plants per-person state | protected owner-only DACL, owner validated before use (R-06) |
