@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"golang.org/x/sys/windows"
 )
@@ -53,9 +54,12 @@ func LockDirectory(f *os.File) (unlock func(), err error) {
 		closeHandle(h)
 		return nil, fmt.Errorf("lock: %w", err)
 	}
+	var once sync.Once
 	return func() {
-		_ = windows.UnlockFileEx(h, 0, 1, 0, overlapped)
-		closeHandle(h)
+		once.Do(func() {
+			_ = windows.UnlockFileEx(h, 0, 1, 0, overlapped)
+			closeHandle(h)
+		})
 	}, nil
 }
 

@@ -119,6 +119,9 @@ func TestGatestoreLockActiveAndKilledHolder(t *testing.T) {
 		t.Fatalf("same-process record changed: %q err=%v", after, err)
 	}
 	assertNoStoreTmp(t, repo)
+	// Closing the directory releases flock(2); the Windows lock is released
+	// by unlock, which Commit always calls.
+	unlock()
 	_ = file.Close()
 	cmd, reader := startStoreHelper(t, "hold", dir)
 	line, err := reader.ReadString('\n')

@@ -14,8 +14,10 @@ func TestLockDirectory(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Opened as os.Root opens directories, sharing delete; os.Open does not,
+	// and Windows renames no directory held open without it.
 	open := func(path string) *os.File {
-		f, err := os.Open(path)
+		f, err := OpenShared(path)
 		if err != nil {
 			t.Fatal(err)
 		}
