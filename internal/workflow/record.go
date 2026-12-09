@@ -18,7 +18,7 @@ const RecordFileName = "workflow-state.json"
 // never trimmed, cleaned, or rewritten, and it is checked before any
 // path.Join.
 func validFeatureID(featureID string) bool {
-	return featureID != "." && fs.ValidPath(featureID) && !strings.Contains(featureID, "/") && platformValidName(featureID)
+	return featureID != "." && fs.ValidPath(featureID) && !strings.Contains(featureID, "/")
 }
 
 // FeatureDir returns the slash-separated path of featureID's spec-kit
@@ -44,7 +44,7 @@ func FeatureExists(root fs.FS, featureID string) bool {
 		return false // no safe no-follow inspection is available
 	}
 	info, err := lstatRoot.Lstat(dir)
-	return err == nil && info.IsDir() && info.Mode()&fs.ModeSymlink == 0 && exactName(root, "specs", featureID)
+	return err == nil && info.IsDir() && info.Mode()&fs.ModeSymlink == 0
 }
 
 // ResolveRecord determines an existing feature's current Workflow State by

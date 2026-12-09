@@ -40,6 +40,7 @@ func TestGatestoreHelperProcess(t *testing.T) {
 			os.Exit(4)
 		}
 		if _, err := lockDir(file); err != nil {
+			fmt.Fprintln(os.Stderr, "helper lock:", err)
 			os.Exit(5)
 		}
 		fmt.Println("ready")

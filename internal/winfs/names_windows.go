@@ -69,3 +69,16 @@ func SameFile(a, b string) (bool, error) {
 	}
 	return os.SameFile(ia, ib), nil
 }
+
+// HasSpelling reports whether the open file f is named exactly name on
+// disk. NTFS opens specs/F for specs/f; the final path from the handle has
+// the stored spelling (F020-FR-005, T096).
+func HasSpelling(f *os.File, name string) bool {
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetFinalPathNameByHandle(windows.Handle(f.Fd()), &buf[0], uint32(len(buf)), 0)
+	if err != nil || n == 0 || int(n) >= len(buf) {
+		return false
+	}
+	final := windows.UTF16ToString(buf[:n])
+	return final[strings.LastIndexAny(final, `\/`)+1:] == name
+}

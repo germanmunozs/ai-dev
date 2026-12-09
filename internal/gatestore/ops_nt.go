@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 
 	"github.com/germanmunozs/ai-dev/internal/winfs"
 )
@@ -33,6 +34,12 @@ func defaultOps() ops {
 					err = errors.New("the feature directory is a reparse point")
 				}
 				return nil, err
+			}
+			// specs/F opens specs/f on NTFS; a decision is recorded only
+			// under the identifier the directory is named with (T096).
+			if !winfs.HasSpelling(file, path.Base(name)) {
+				_ = file.Close()
+				return nil, errors.New("the feature directory is named with another spelling")
 			}
 			return file, nil
 		},
