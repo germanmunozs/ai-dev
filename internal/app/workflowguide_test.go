@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 
 	"github.com/germanmunozs/ai-dev/internal/guide"
+	"github.com/germanmunozs/ai-dev/internal/testutil/ntfs"
 	"github.com/germanmunozs/ai-dev/internal/workflow"
 )
 
@@ -132,7 +133,11 @@ func guideTreeDigest(t *testing.T, dir string) []string {
 			}
 			content = string(data)
 		}
-		digest = append(digest, path+"|"+info.Mode().String()+"|"+info.ModTime().String()+"|"+content)
+		modified, err := ntfs.ModTime(path)
+		if err != nil {
+			return err
+		}
+		digest = append(digest, path+"|"+info.Mode().String()+"|"+modified.String()+"|"+content)
 		return nil
 	})
 	if err != nil {

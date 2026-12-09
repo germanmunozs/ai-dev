@@ -25,7 +25,7 @@ var fakePrograms = []string{"spring", "gradle", "mvn", "go", "uv", "uvx", "npm",
 func fakePATH(t *testing.T) (dir, log string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("the fake generators are POSIX shell scripts")
+		t.Skip("not-yet: T072: the fake generators are POSIX shell scripts")
 	}
 	dir = t.TempDir()
 	for _, name := range append([]string{"fake.sh"}, fakePrograms...) {

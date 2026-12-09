@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -25,6 +27,8 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/sdd"
 	"github.com/germanmunozs/ai-dev/internal/selection"
 	"github.com/germanmunozs/ai-dev/internal/system"
+	"github.com/germanmunozs/ai-dev/internal/testutil/access"
+	"github.com/germanmunozs/ai-dev/internal/testutil/ntfs"
 	"github.com/germanmunozs/ai-dev/internal/workflow"
 )
 
@@ -62,6 +66,9 @@ type featureFixture struct {
 func writeFeatures(t *testing.T, project string, features []featureFixture) {
 	t.Helper()
 	for _, f := range features {
+		if !ntfs.CanStore(f.id) {
+			continue // ntfs-name: a name NTFS refuses cannot be a feature on Windows
+		}
 		dir := filepath.Join(project, "specs", f.id)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -144,11 +151,12 @@ func TestCockpitFeaturesEqualTheCommands(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(rows) != len(cockpitFeatureFixtures) {
-				t.Fatalf("%d rows, want %d (the symbolic link excluded)", len(rows), len(cockpitFeatureFixtures))
+			fixtures := slices.DeleteFunc(slices.Clone(cockpitFeatureFixtures), func(f featureFixture) bool { return !ntfs.CanStore(f.id) })
+			if len(rows) != len(fixtures) {
+				t.Fatalf("%d rows, want %d (the symbolic link excluded)", len(rows), len(fixtures))
 			}
 			for i, row := range rows {
-				want := cockpitFeatureFixtures[i].id
+				want := fixtures[i].id
 				if row.ID != want {
 					t.Fatalf("row %d is %q, want %q (name order)", i, row.ID, want)
 				}
@@ -167,6 +175,9 @@ func TestCockpitFeaturesEqualTheCommands(t *testing.T) {
 				if row.AgentAvailable != (guidance.Availability == guide.Available) {
 					t.Errorf("%q: agent available %t, guidance %s", row.ID, row.AgentAvailable, guidance.Availability)
 				}
+			}
+			if !ntfs.CanStore(cockpitFeatureFixtures[len(cockpitFeatureFixtures)-1].id) {
+				return // ntfs-name: the hostile fixture is left out (writeFeatures)
 			}
 			hostile := rows[len(rows)-1]
 			if hostile.Name.String() != `010-\x1b]52;c;aGk=\x07` || strings.Contains(strings.Join(texts(hostile.Detail), "\n"), "\x1b") {
@@ -224,10 +235,7 @@ func TestCockpitFeaturesFailInsteadOfGoingStale(t *testing.T) {
 	unreadable := t.TempDir()
 	writeFeatures(t, unreadable, []featureFixture{{id: "001-a"}})
 	specs := filepath.Join(unreadable, "specs")
-	if err := os.Chmod(specs, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(specs, 0o755) })
+	access.DenyRead(t, specs)
 	if rows, err := (cockpitSource{executor: &fakeExecutor{}, root: os.DirFS(unreadable)}).LoadFeatures(context.Background()); err == nil {
 		t.Fatalf("unreadable specs: rows %v and no error", rows)
 	}
@@ -378,7 +386,9 @@ func TestCockpitAreasEqualTheCommands(t *testing.T) {
 		t.Fatalf("a failing inspection is not a failed area: %v", err)
 	}
 
-	if _, err := exec.LookPath("git"); err == nil {
+	// not-yet: T082: Git Management refuses on Windows until v0.9.0, and its
+	// cockpit area with the message of T082.
+	if _, err := exec.LookPath("git"); err == nil && runtime.GOOS != "windows" {
 		real := cockpitSource{executor: executor, root: root, git: DefaultGitManagementDependencies()}
 		repository, err := real.LoadRepository(ctx)
 		var inspectOut bytes.Buffer

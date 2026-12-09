@@ -26,6 +26,7 @@ import (
 
 	"github.com/germanmunozs/ai-dev/internal/app"
 	"github.com/germanmunozs/ai-dev/internal/system"
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 	"github.com/germanmunozs/ai-dev/internal/update"
 )
 
@@ -58,7 +59,7 @@ func buildVersion(t *testing.T, version string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(t.TempDir(), "ai-dev")
+	bin := filepath.Join(t.TempDir(), exe.Name("ai-dev"))
 	build := exec.Command("go", "build", "-ldflags", "-X github.com/germanmunozs/ai-dev/internal/version.Version="+version, "-o", bin, "./cmd/ai-dev")
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {

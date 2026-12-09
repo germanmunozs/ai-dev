@@ -70,7 +70,7 @@ func wantFakeOutput(executable string, args []string) string {
 // SC-002, SC-003, 002 FR-010 to FR-019).
 func TestAgentRunStartsEachCatalogAgentsExactInvocation(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("fake executables are POSIX shell scripts")
+		t.Skip("not-yet: T058: fake executables are POSIX shell scripts")
 	}
 	bin := buildWorkflowNextBinary(t)
 	fakes := fakeAgents(t)
@@ -128,7 +128,7 @@ func TestAgentRunStartsEachCatalogAgentsExactInvocation(t *testing.T) {
 // written before Feature 013 stays valid (F013-FR-010, FR-011, US3).
 func TestNewCatalogAgentsCanBeConfiguredForRoles(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("fake executables are POSIX shell scripts")
+		t.Skip("not-yet: T058: fake executables are POSIX shell scripts")
 	}
 	bin := buildWorkflowNextBinary(t)
 	fakes := fakeAgents(t)

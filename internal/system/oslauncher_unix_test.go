@@ -5,23 +5,26 @@ package system
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 func TestOSLauncherCancellationStopsChildBeforeWaitReturns(t *testing.T) {
-	requirePOSIXShell(t)
-
 	temp := t.TempDir()
 	releaseFile := filepath.Join(temp, "never-release")
 	pidFile := filepath.Join(temp, "pid")
 	stdout := newObservedWriter("stdout-before-exit\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	handle, err := (OSLauncher{}).Launch(ctx, Spec{
-		Name:   fixturePath(t, "streaming-agent.sh"),
-		Args:   []string{releaseFile, pidFile, "0"},
+		Name:   fakeagent.Build(t),
+		Args:   []string{"stream", releaseFile, pidFile, "0"},
 		Stdout: stdout,
 	})
 	if err != nil {
@@ -55,4 +58,22 @@ func TestOSLauncherCancellationStopsChildBeforeWaitReturns(t *testing.T) {
 	if err := syscall.Kill(pid, 0); err == nil || !errors.Is(err, syscall.ESRCH) {
 		t.Fatalf("child pid %d still exists after Wait; signal check error = %v", pid, err)
 	}
+}
+
+func waitForPID(t *testing.T, path string) int {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		contents, err := os.ReadFile(path)
+		if err == nil {
+			pid, err := strconv.Atoi(strings.TrimSpace(string(contents)))
+			if err != nil {
+				t.Fatalf("parse fixture pid: %v", err)
+			}
+			return pid
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("fixture did not write pid file %s", path)
+	return 0
 }

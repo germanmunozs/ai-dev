@@ -59,6 +59,19 @@ func parsedTree(t *testing.T) []goFile {
 // kernel. No production file outside safety.go writes a permit literal,
 // the controlled test constructor exists only in a _test.go file, and no
 // adapter can reach the unexported fields through unsafe or reflection.
+// unsafeAllowed are the production files that may import unsafe, each to
+// pass pointers to its own values to the operating system; none sees a
+// permit.
+var unsafeAllowed = map[string]bool{
+	"internal/app/terminal_posix.go": true, // the termios ioctl
+	// Windows API calls (Feature 020): structure sizes, a job object's
+	// limits, and the SIDs inside an ACL's entries.
+	"internal/system/procgroup_windows.go":       true,
+	"internal/winfs/dacl_windows.go":             true,
+	"internal/winfs/rename_windows.go":           true,
+	"internal/testutil/access/access_windows.go": true, // a token's privileges, in tests
+}
+
 func TestMutationPermitCannotBeBypassed(t *testing.T) {
 	testConstructor := 0
 	for _, file := range parsedTree(t) {
@@ -86,10 +99,8 @@ func TestMutationPermitCannotBeBypassed(t *testing.T) {
 			continue
 		}
 		for _, imported := range file.ast.Imports {
-			// The one exception is the terminal ioctl, which passes a
-			// pointer to its own termios value and never sees a permit.
 			if path, _ := strconv.Unquote(imported.Path.Value); path == "unsafe" &&
-				(file.path != "internal/app/terminal_posix.go" || strings.Contains(file.source, "MutationPermit")) {
+				(!unsafeAllowed[file.path] || strings.Contains(file.source, "MutationPermit")) {
 				t.Errorf("%s imports unsafe", file.path)
 			}
 		}

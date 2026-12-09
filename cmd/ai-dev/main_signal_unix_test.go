@@ -8,10 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 func TestCommandHandledInterruptStopsChildBeforeExitAndReportsExecutionFailed(t *testing.T) {
@@ -30,22 +34,15 @@ func assertInterruptStopsChild(t *testing.T, repoRoot, bin string, sig syscall.S
 	pidFile := filepath.Join(temp, "child.pid")
 	releaseFile := filepath.Join(temp, "never-release")
 	pathDir := t.TempDir()
-	fixture, err := filepath.Abs(filepath.Join(repoRoot, "internal", "system", "testdata", "streaming-agent.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	claude := filepath.Join(pathDir, "claude")
-	launcher := "#!/bin/sh\nexec \"" + fixture + "\" \"$AI_DEV_RELEASE_FILE\" \"$AI_DEV_PID_FILE\" 0\n"
-	if err := os.WriteFile(claude, []byte(launcher), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	fakeagent.Install(t, pathDir, "claude")
 
 	cmd := exec.Command(bin, "agent", "run", "claude-code", "wait for cancellation")
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(),
 		"PATH="+pathDir+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"AI_DEV_RELEASE_FILE="+releaseFile,
-		"AI_DEV_PID_FILE="+pidFile,
+		"AI_DEV_FAKE_MODE=stream",
+		"AI_DEV_FAKE_RELEASE="+releaseFile,
+		"AI_DEV_FAKE_PID="+pidFile,
 	)
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
@@ -132,4 +129,38 @@ func TestCommandInterruptWhileStdinStaysOpenReportsExecutionFailed(t *testing.T)
 			})
 		}
 	}
+}
+
+// buildCommand builds ai-dev from this checkout into a temporary directory.
+func buildCommand(t *testing.T) (repoRoot, bin string) {
+	t.Helper()
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin = filepath.Join(t.TempDir(), exe.Name("ai-dev"))
+	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
+	build.Dir = repoRoot
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build command: %v\n%s", err, output)
+	}
+	return repoRoot, bin
+}
+
+func waitForFixturePID(t *testing.T, path string) int {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		contents, err := os.ReadFile(path)
+		if err == nil {
+			pid, err := strconv.Atoi(strings.TrimSpace(string(contents)))
+			if err != nil {
+				t.Fatalf("parse fixture pid: %v", err)
+			}
+			return pid
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("fixture did not write pid file %s", path)
+	return 0
 }

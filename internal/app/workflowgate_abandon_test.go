@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,9 @@ import (
 )
 
 func TestWorkflowGateAbandonEveryNonTerminalState(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T041: the gate store refuses on Windows until phase 3")
+	}
 	states := []workflow.State{workflow.Draft, workflow.Specified, workflow.Planned, workflow.Tasked, workflow.Implemented}
 	for _, state := range states {
 		t.Run(string(state), func(t *testing.T) {

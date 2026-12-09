@@ -94,7 +94,7 @@ func TestWorkflowGateRefusalInvalidRecordMatrix(t *testing.T) {
 	for _, kind := range []string{"directory", "symlink", "unreadable"} {
 		t.Run(kind, func(t *testing.T) {
 			if kind == "unreadable" && (runtime.GOOS == "windows" || os.Geteuid() == 0) {
-				t.Skip("permissions")
+				t.Skip("not-yet: T040: gate store failures on Windows")
 			}
 			repo := controlledTempDir(t)
 			dir := filepath.Join(repo, "specs", "f")

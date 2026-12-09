@@ -88,7 +88,7 @@ func TestAppliedGateCarriesEvidence(t *testing.T) {
 		h.setRecord("implemented", toImplemented)
 		stop := h.running(t, defaultOptions())
 		h.setRecord("approved", toImplemented, toApproved)
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(249 * time.Millisecond)
 		synctest.Wait()
 		if got := h.stateChanges(t); len(got) != 0 {
@@ -118,7 +118,7 @@ func TestRefusedRequestEmitsNothing(t *testing.T) {
 		h.addFeature("f", "approved", "spec.md")
 		h.setRecord("approved", toApproved)
 		stop := h.running(t, defaultOptions())
-		h.notify("/p/specs/f") // a refused request touches nothing that matters
+		h.notify(fp("specs/f")) // a refused request touches nothing that matters
 		time.Sleep(time.Second)
 		synctest.Wait()
 		if types := h.out.types(t); len(types) != 1 {
@@ -142,7 +142,7 @@ func TestChangeWithoutNewEntryHasNoEvidence(t *testing.T) {
 				h.setRecord("implemented", toImplemented)
 				stop := h.running(t, defaultOptions())
 				change(h)
-				h.notify("/p/specs/f")
+				h.notify(fp("specs/f"))
 				time.Sleep(time.Second)
 				synctest.Wait()
 				got := h.stateChanges(t)
@@ -164,12 +164,12 @@ func TestHistoryReadableAgainHasNoEvidence(t *testing.T) {
 		h.setRecord("implemented", "!")
 		stop := h.running(t, defaultOptions())
 		h.setRecord("approved", toImplemented, toApproved)
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(time.Second)
 		synctest.Wait()
 		abandon := gateEntry("abandonment", "approved", "abandoned", "2026-11-26T08:00:00Z")
 		h.setRecord("abandoned", toImplemented, toApproved, abandon)
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(time.Second)
 		synctest.Wait()
 		got := h.stateChanges(t)
@@ -187,10 +187,10 @@ func TestTwoEntriesInOneWindow(t *testing.T) {
 		h.setRecord("tasked")
 		stop := h.running(t, defaultOptions())
 		h.setRecord("implemented", toImplemented)
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(100 * time.Millisecond)
 		h.setRecord("approved", toImplemented, toApproved)
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(time.Second)
 		synctest.Wait()
 		got := h.stateChanges(t)
@@ -207,7 +207,7 @@ func TestRecordCreatedFromDraft(t *testing.T) {
 		h.addFeature("f", "draft")
 		stop := h.running(t, defaultOptions())
 		h.setRecord("abandoned", gateEntry("abandonment", "draft", "abandoned", "2026-11-26T08:00:00Z"))
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(time.Second)
 		synctest.Wait()
 		got := h.stateChanges(t)
@@ -224,7 +224,7 @@ func TestChangeToInvalidState(t *testing.T) {
 		h.addFeature("f", "planned", "spec.md", "plan.md")
 		stop := h.running(t, defaultOptions())
 		h.source.update(func(s *fakeSource) { s.states["f"] = "" })
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(time.Second)
 		synctest.Wait()
 		got := h.stateChanges(t)
@@ -252,11 +252,11 @@ func TestFixedDebounceWindow(t *testing.T) {
 			return n
 		}
 		before := reads()
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(100 * time.Millisecond)
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(100 * time.Millisecond)
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(49 * time.Millisecond)
 		synctest.Wait()
 		if reads() != before {
@@ -282,7 +282,7 @@ func TestNotificationDuringSnapshot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness()
 		h.addFeature("f", "planned", "spec.md", "plan.md")
-		h.notify("/p/specs/f") // already reflected in the snapshot
+		h.notify(fp("specs/f")) // already reflected in the snapshot
 		stop := h.running(t, defaultOptions())
 		time.Sleep(time.Second)
 		synctest.Wait()
@@ -293,7 +293,7 @@ func TestNotificationDuringSnapshot(t *testing.T) {
 
 		h = newHarness()
 		h.addFeature("f", "planned", "spec.md", "plan.md")
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		stop = h.running(t, defaultOptions())
 		h.setRecord("tasked") // after the snapshot, before the window closes
 		time.Sleep(time.Second)
@@ -313,7 +313,7 @@ func TestStateArtifactsNextOrder(t *testing.T) {
 		h.fs.set("specs/f/plan.md", &fstest.MapFile{Data: []byte("# plan\n")})
 		h.setRecord("planned")
 		h.source.update(func(s *fakeSource) { s.next["f"] = "workflow_terminal" })
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		time.Sleep(time.Second)
 		synctest.Wait()
 		types := h.out.types(t)

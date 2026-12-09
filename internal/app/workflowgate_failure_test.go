@@ -25,6 +25,9 @@ func (s stateChangingStore) Commit(id string, expected workflow.State, entry gat
 }
 
 func TestWorkflowGateFailureOutcomes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T041: the gate store refuses on Windows until phase 3")
+	}
 	t.Run("malformed history", func(t *testing.T) {
 		repo := controlledTempDir(t)
 		dir := filepath.Join(repo, "specs", "f")
@@ -146,7 +149,7 @@ func TestWorkflowGateUnsupportedStoreNotCalledBeforePersistence(t *testing.T) {
 
 func TestWorkflowGateReadOnlyDirectoryFails(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("permissions")
+		t.Skip("not-yet: T040: gate store failures on Windows")
 	}
 	repo := controlledTempDir(t)
 	dir := filepath.Join(repo, "specs", "f")

@@ -222,7 +222,7 @@ func TestMissingArtifactsExactNameAndRegularFileOnly(t *testing.T) {
 
 func TestMissingArtifactsRealFilesystemSymlinks(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation requires elevated privileges on Windows")
+		t.Skip("not-yet: T096: symbolic links and reparse points on Windows")
 	}
 	for _, targetKind := range []string{"file", "dangling", "directory"} {
 		t.Run(targetKind, func(t *testing.T) {
@@ -276,7 +276,7 @@ func TestMissingArtifactsReadDirErrors(t *testing.T) {
 
 func TestMissingArtifactsPermissionsAreMetadataOnly(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("POSIX permissions test is not meaningful on this host")
+		t.Skip("posix-mechanism: POSIX permissions")
 	}
 
 	t.Run("unlistable directory", func(t *testing.T) {

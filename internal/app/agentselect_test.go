@@ -169,7 +169,7 @@ func TestSnapshotDirDetectsAddedEmptyDirectory(t *testing.T) {
 // permission-bit change on an otherwise-untouched file.
 func TestSnapshotDirDetectsFileModeChange(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("POSIX permission bits are not meaningfully enforced on Windows")
+		t.Skip("posix-mechanism: POSIX permission bits are not enforced on Windows")
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "file.txt")
@@ -198,7 +198,7 @@ func TestSnapshotDirDetectsFileModeChange(t *testing.T) {
 // symlink, not what it resolves to.
 func TestSnapshotDirDetectsSymlinkTargetChange(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation requires elevated privileges on Windows")
+		t.Skip("not-yet: T096: symbolic links and reparse points on Windows")
 	}
 	dir := t.TempDir()
 	targetA := filepath.Join(dir, "a.txt")

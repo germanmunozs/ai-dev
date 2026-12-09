@@ -1,0 +1,163 @@
+// Command fakeagent stands in for coding agents, tools and Neovim in tests
+// on every platform (Feature 020, research R-20). The mode comes from
+// AI_DEV_FAKE_MODE, else from the executable's name ("nvim"), else from
+// the first argument. With AI_DEV_FAKE_MARKER set, it first creates that
+// file, whatever the mode:
+//
+//	exit <code> [args…]         print cwd= and arg= lines, "fixture-stderr" on stderr, exit code
+//	stdin                       read one line and print stdin=<line>
+//	stream <release> <pid> [c]  print markers, publish its pid, wait for <release>, exit c (130 on interrupt);
+//	                            AI_DEV_FAKE_RELEASE and AI_DEV_FAKE_PID replace the arguments when set,
+//	                            for a fake agent whose arguments are the ones ai-dev passes
+//	spawn <release> <pid>       start a "stream" child first (pid in <pid>.child), then behave as stream;
+//	                            the same variables replace the arguments;
+//	                            with AI_DEV_FAKE_IGNORE_INTERRUPT=1, both ignore interrupts
+//	record                      write its arguments as JSON to $AI_DEV_FAKE_RECORD
+//	env                         print its environment, one entry per line
+//	nvim                        print "NVIM $AI_DEV_FAKE_NVIM_VERSION" as nvim --version does
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+func main() {
+	if marker := os.Getenv("AI_DEV_FAKE_MARKER"); marker != "" {
+		_ = os.WriteFile(marker, nil, 0o600) // proves the program ran
+	}
+	mode, args := os.Getenv("AI_DEV_FAKE_MODE"), os.Args[1:]
+	if mode == "" && strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe") == "nvim" {
+		mode = "nvim"
+	}
+	if mode == "" && len(args) > 0 {
+		mode, args = args[0], args[1:]
+	}
+	switch mode {
+	case "exit":
+		exitMode(args)
+	case "stdin":
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		fmt.Printf("stdin=%s\n", strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r"))
+	case "stream":
+		stream(args)
+	case "spawn":
+		spawn(args)
+	case "record":
+		data, _ := json.Marshal(args)
+		if err := os.WriteFile(os.Getenv("AI_DEV_FAKE_RECORD"), data, 0o600); err != nil {
+			fail(err)
+		}
+	case "env":
+		for _, entry := range os.Environ() {
+			fmt.Println(entry)
+		}
+	case "nvim":
+		fmt.Printf("NVIM %s\nBuild type: Release\n", os.Getenv("AI_DEV_FAKE_NVIM_VERSION"))
+	default:
+		fail(fmt.Errorf("unknown mode %q", mode))
+	}
+}
+
+func exitMode(args []string) {
+	if len(args) == 0 {
+		fail(fmt.Errorf("exit: missing code"))
+	}
+	code, err := strconv.Atoi(args[0])
+	if err != nil {
+		fail(err)
+	}
+	cwd, _ := os.Getwd()
+	fmt.Printf("cwd=%s\n", cwd)
+	for _, a := range args[1:] {
+		fmt.Printf("arg=%s\n", a)
+	}
+	fmt.Fprintln(os.Stderr, "fixture-stderr")
+	os.Exit(code)
+}
+
+// stream prints both markers, then publishes its pid atomically: tests
+// interrupt the process as soon as the pid file appears.
+func stream(args []string) {
+	if release, pid := os.Getenv("AI_DEV_FAKE_RELEASE"), os.Getenv("AI_DEV_FAKE_PID"); release != "" && pid != "" {
+		args = []string{release, pid}
+	}
+	if len(args) < 2 {
+		fail(fmt.Errorf("stream: want <release> <pid> [code]"))
+	}
+	code := 0
+	if len(args) > 2 {
+		code, _ = strconv.Atoi(args[2])
+	}
+	interrupted := make(chan os.Signal, 1)
+	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM)
+	if os.Getenv("AI_DEV_FAKE_IGNORE_INTERRUPT") == "1" {
+		// Handled and dropped: on Windows, signal.Ignore leaves CTRL_BREAK
+		// to the default handler, which ends the process.
+		ignored := interrupted
+		interrupted = make(chan os.Signal)
+		go func() {
+			for range ignored {
+			}
+		}()
+	}
+	fmt.Println("stdout-before-exit")
+	fmt.Fprintln(os.Stderr, "stderr-before-exit")
+	publish(args[1], strconv.Itoa(os.Getpid()))
+	for {
+		select {
+		case <-interrupted:
+			os.Exit(130)
+		case <-time.After(10 * time.Millisecond):
+		}
+		if _, err := os.Stat(args[0]); err == nil {
+			os.Exit(code)
+		}
+	}
+}
+
+// spawn starts a child that would outlive an interrupted parent, so tests
+// can prove the whole tree is stopped.
+func spawn(args []string) {
+	if release, pid := os.Getenv("AI_DEV_FAKE_RELEASE"), os.Getenv("AI_DEV_FAKE_PID"); release != "" && pid != "" {
+		args = []string{release, pid}
+	}
+	if len(args) < 2 {
+		fail(fmt.Errorf("spawn: want <release> <pid>"))
+	}
+	child := exec.Command(os.Args[0], "stream", args[0], args[1]+".child")
+	child.Env = append(os.Environ(), "AI_DEV_FAKE_MODE=", "AI_DEV_FAKE_RELEASE=", "AI_DEV_FAKE_PID=")
+	if err := child.Start(); err != nil {
+		fail(err)
+	}
+	for {
+		if _, err := os.Stat(args[1] + ".child"); err == nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	stream(args[:2])
+}
+
+func publish(path, content string) {
+	if err := os.WriteFile(path+".tmp", []byte(content+"\n"), 0o600); err != nil {
+		fail(err)
+	}
+	if err := os.Rename(path+".tmp", path); err != nil {
+		fail(err)
+	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "fakeagent:", err)
+	os.Exit(2)
+}

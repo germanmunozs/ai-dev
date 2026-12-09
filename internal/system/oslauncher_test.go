@@ -6,21 +6,20 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 func TestOSLauncherPropagatesDirectoryArgumentsAndStreams(t *testing.T) {
-	requirePOSIXShell(t)
-
 	workdir := t.TempDir()
 	var stdout, stderr bytes.Buffer
 	handle, err := (OSLauncher{}).Launch(context.Background(), Spec{
-		Name:   fixturePath(t, "exit-agent.sh"),
-		Args:   []string{"0", "hello world", "$HOME", "line one\nline two"},
+		Name:   fakeagent.Build(t),
+		Args:   []string{"exit", "0", "hello world", "$HOME", "line one\nline two"},
 		Dir:    workdir,
 		Stdout: &stdout,
 		Stderr: &stderr,
@@ -52,12 +51,10 @@ func TestOSLauncherPropagatesDirectoryArgumentsAndStreams(t *testing.T) {
 }
 
 func TestOSLauncherReportsNormalNonZeroAndAbnormalTermination(t *testing.T) {
-	requirePOSIXShell(t)
-
 	t.Run("normal non-zero", func(t *testing.T) {
 		handle, err := (OSLauncher{}).Launch(context.Background(), Spec{
-			Name: fixturePath(t, "exit-agent.sh"),
-			Args: []string{"7"},
+			Name: fakeagent.Build(t),
+			Args: []string{"exit", "7"},
 		})
 		if err != nil {
 			t.Fatalf("Launch() error = %v", err)
@@ -72,6 +69,9 @@ func TestOSLauncherReportsNormalNonZeroAndAbnormalTermination(t *testing.T) {
 	})
 
 	t.Run("terminated by signal", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("posix-mechanism: a process killing itself with SIGTERM; Windows has no signal termination")
+		}
 		handle, err := (OSLauncher{}).Launch(context.Background(), Spec{
 			Name: "sh",
 			Args: []string{"-c", "kill -TERM $$"},
@@ -90,16 +90,14 @@ func TestOSLauncherReportsNormalNonZeroAndAbnormalTermination(t *testing.T) {
 }
 
 func TestOSLauncherStreamsMarkersBeforeProcessExit(t *testing.T) {
-	requirePOSIXShell(t)
-
 	temp := t.TempDir()
 	releaseFile := filepath.Join(temp, "release")
 	pidFile := filepath.Join(temp, "pid")
 	stdout := newObservedWriter("stdout-before-exit\n")
 	stderr := newObservedWriter("stderr-before-exit\n")
 	handle, err := (OSLauncher{}).Launch(context.Background(), Spec{
-		Name:   fixturePath(t, "streaming-agent.sh"),
-		Args:   []string{releaseFile, pidFile, "0"},
+		Name:   fakeagent.Build(t),
+		Args:   []string{"stream", releaseFile, pidFile, "0"},
 		Stdout: stdout,
 		Stderr: stderr,
 	})
@@ -149,51 +147,16 @@ func waitObserved(t *testing.T, observed <-chan struct{}, name string) {
 	}
 }
 
-func waitForPID(t *testing.T, path string) int {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		contents, err := os.ReadFile(path)
-		if err == nil {
-			pid, err := strconv.Atoi(strings.TrimSpace(string(contents)))
-			if err != nil {
-				t.Fatalf("parse fixture pid: %v", err)
-			}
-			return pid
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatalf("fixture did not write pid file %s", path)
-	return 0
-}
-
-func fixturePath(t *testing.T, name string) string {
-	t.Helper()
-	path, err := filepath.Abs(filepath.Join("testdata", name))
-	if err != nil {
-		t.Fatalf("fixture path: %v", err)
-	}
-	return path
-}
-
-func requirePOSIXShell(t *testing.T) {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shell fixture")
-	}
-}
-
 // F017-FR-007: Env adds or replaces entries in the parent's environment;
 // its zero value keeps the parent's environment exactly.
 func TestOSLauncherEnv(t *testing.T) {
-	requirePOSIXShell(t)
 	t.Setenv("AI_DEV_T_INHERITED", "parent")
 	t.Setenv("AI_DEV_T_REPLACED", "parent")
 
 	run := func(env []string) []string {
 		t.Helper()
 		var stdout bytes.Buffer
-		handle, err := (OSLauncher{}).Launch(context.Background(), Spec{Name: "/usr/bin/env", Env: env, Stdout: &stdout})
+		handle, err := (OSLauncher{}).Launch(context.Background(), Spec{Name: fakeagent.Build(t), Args: []string{"env"}, Env: env, Stdout: &stdout})
 		if err != nil {
 			t.Fatalf("Launch() error = %v", err)
 		}
@@ -223,8 +186,15 @@ func TestOSLauncherEnv(t *testing.T) {
 	}
 
 	got = run(nil)
-	if n, line := count(got, "PATH="); n != 1 || line != "PATH="+os.Getenv("PATH") {
-		t.Errorf("zero Env PATH: %d, %q", n, line)
+	// Windows names the variable Path; its name is case-insensitive there.
+	var paths []string
+	for _, line := range got {
+		if name, value, _ := strings.Cut(line, "="); strings.EqualFold(name, "PATH") && (name == "PATH" || runtime.GOOS == "windows") {
+			paths = append(paths, value)
+		}
+	}
+	if len(paths) != 1 || paths[0] != os.Getenv("PATH") {
+		t.Errorf("zero Env PATH: %q", paths)
 	}
 	if n, _ := count(got, "AI_DEV_T="); n != 0 {
 		t.Errorf("zero Env added AI_DEV_T")

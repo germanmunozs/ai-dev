@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/gate"
@@ -52,6 +53,9 @@ func TestAuthorityExistingCapabilitiesDoNotApprove(t *testing.T) {
 }
 
 func TestAuthorityReplayIsTransitionInvalid(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T041: the gate store refuses on Windows until phase 3")
+	}
 	repo := controlledTempDir(t)
 	dir := filepath.Join(repo, "specs", "f")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

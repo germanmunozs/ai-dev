@@ -23,7 +23,7 @@ func TestOSExecutorLookPath(t *testing.T) {
 
 func TestOSExecutorRunPropagatesStdoutAndErrors(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("test helper is a POSIX shell script")
+		t.Skip("not-yet: T058: test helper is a POSIX shell script")
 	}
 	dir := t.TempDir()
 	script := filepath.Join(dir, "helper")

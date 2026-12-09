@@ -6,10 +6,16 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 )
 
-// setProcessGroup makes cmd the leader of a new process group.
-func setProcessGroup(cmd *exec.Cmd) bool {
+const processStopGracePeriod = 5 * time.Second
+
+// prepare makes cmd the leader of a new process group when group is set.
+func prepare(cmd *exec.Cmd, group bool) bool {
+	if !group {
+		return false
+	}
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
@@ -17,13 +23,20 @@ func setProcessGroup(cmd *exec.Cmd) bool {
 	return true
 }
 
-// signalGroup sends sig to every process of the group led by pid.
-func signalGroup(pid int, sig os.Signal) error {
-	return syscall.Kill(-pid, sig.(syscall.Signal))
+func afterStart(*osHandle) error { return nil }
+
+// interrupt sends SIGINT to the process, or to its whole group.
+func interrupt(h *osHandle) error {
+	if h.group {
+		return syscall.Kill(-h.cmd.Process.Pid, syscall.SIGINT)
+	}
+	return h.cmd.Process.Signal(os.Interrupt)
 }
 
-// killGroup kills every process left in the group led by pid; a group
-// with no process left is not an error.
-func killGroup(pid int) {
-	_ = syscall.Kill(-pid, syscall.SIGKILL)
+// release kills every process left in the group; a group with no process
+// left is not an error.
+func release(h *osHandle) {
+	if h.group {
+		_ = syscall.Kill(-h.cmd.Process.Pid, syscall.SIGKILL)
+	}
 }

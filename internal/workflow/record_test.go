@@ -286,7 +286,7 @@ func TestSymlinkedFeatureDirectoryIsNotFollowed(t *testing.T) {
 
 func TestRealFilesystemSymlinksAreNotFollowed(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation requires elevated privileges on Windows")
+		t.Skip("not-yet: T096: symbolic links and reparse points on Windows")
 	}
 	dir := t.TempDir()
 	mustMkdir := func(p string) {

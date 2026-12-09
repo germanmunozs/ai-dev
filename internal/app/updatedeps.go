@@ -2,8 +2,9 @@ package app
 
 import (
 	"os"
-	"path/filepath"
+	"path"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/gitmanager"
@@ -49,9 +50,28 @@ func updateStateDir(deps UpdateDependencies) (string, bool) {
 	if deps.LookupEnv == nil {
 		return "", false
 	}
+	if deps.GOOS == "windows" {
+		return windowsStateDir(deps.LookupEnv)
+	}
 	root, err := gitmanager.ResolveStateRoot(deps.GOOS, deps.LookupEnv)
 	if err != nil {
 		return "", false
 	}
-	return filepath.Dir(string(root.Bytes())), true
+	// The root is a POSIX path whatever the host is.
+	return path.Dir(string(root.Bytes())), true
+}
+
+// windowsStateDir is %LOCALAPPDATA%\ai-dev\state (F020-FR-004, research
+// R-06). Git Management's state root joins it when Git Management comes to
+// Windows (Feature 020, phase 9). A base that is not an absolute drive path
+// is refused, so a network or relative location is never used.
+func windowsStateDir(lookupEnv func(string) (string, bool)) (string, bool) {
+	base, _ := lookupEnv("LOCALAPPDATA")
+	base = strings.TrimRight(base, `\/`)
+	// An absolute drive path: a letter, a colon and a separator.
+	letter := len(base) > 0 && ('a' <= base[0] && base[0] <= 'z' || 'A' <= base[0] && base[0] <= 'Z')
+	if len(base) < 3 || !letter || base[1] != ':' || (base[2] != '\\' && base[2] != '/') || strings.ContainsRune(base, 0) {
+		return "", false
+	}
+	return base + `\ai-dev\state`, true
 }

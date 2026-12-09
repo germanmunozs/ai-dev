@@ -155,6 +155,7 @@ A test may skip on Windows only with one of these reasons (R-19); a sourcecheck 
 | The test asserts a POSIX-only mechanism directly | `flock`, `kill(2)` on a pid, FIFOs, file modes as permissions (each has a Windows counterpart test) |
 | The test asserts exact terminal bytes | escape sequences that ConPTY rewrites (the rendered-text assertion runs instead) |
 | The race detector on arm64 | `windows/arm64` has no race detector; `windows/amd64` runs it |
+| Not yet on Windows (`not-yet: Txxx`, added in phase 1) | a test of a story a later phase brings to Windows; the reason names that task, which removes the skip. None may remain at v0.9.0 (T094) |
 
 ### Changes outside the new code
 

@@ -8,6 +8,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
+	"github.com/germanmunozs/ai-dev/internal/testutil/ntfs"
 )
 
 const guideStatement = "options for the human only; not authorization. Running an agent or a review is not approval; approval is your own Human Gate decision after completing the activity"
@@ -31,7 +34,11 @@ func guideRepoDigest(t *testing.T, dir string) []string {
 			}
 			content = string(data)
 		}
-		digest = append(digest, path+"|"+info.Mode().String()+"|"+info.ModTime().String()+"|"+content)
+		modified, err := ntfs.ModTime(path)
+		if err != nil {
+			return err
+		}
+		digest = append(digest, path+"|"+info.Mode().String()+"|"+modified.String()+"|"+content)
 		return nil
 	})
 	if err != nil {
@@ -40,18 +47,15 @@ func guideRepoDigest(t *testing.T, dir string) []string {
 	return digest
 }
 
-// guideAgentPath returns a PATH directory holding the named fake agents. Each
-// fake records any run in marker, which must never appear.
-func guideAgentPath(t *testing.T, marker string, names ...string) string {
+// guideAgentEnv returns a PATH holding only the named fake agents, and the
+// marker each of them creates if it runs, which must never appear.
+func guideAgentEnv(t *testing.T, marker string, names ...string) []string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, name := range names {
-		script := "#!/bin/sh\ntouch '" + marker + "'\n"
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		fakeagent.Install(t, dir, name)
 	}
-	return dir
+	return []string{"PATH=" + dir, "AI_DEV_FAKE_MARKER=" + marker}
 }
 
 func TestWorkflowGuideBinaryContract(t *testing.T) {
@@ -90,7 +94,7 @@ func TestWorkflowGuideBinaryContract(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := makeWorkflowNextRepo(t, &specified, "spec.md")
-			env := []string{"PATH=" + guideAgentPath(t, marker, tc.agents...), "HOME=" + t.TempDir()}
+			env := append(guideAgentEnv(t, marker, tc.agents...), "HOME="+t.TempDir())
 			before := guideRepoDigest(t, repo)
 
 			cmd := exec.Command(bin, "workflow", "guide", "f")
@@ -174,7 +178,7 @@ func TestNoAutonomousCapabilityExists(t *testing.T) {
 	specified := `{"state":"specified"}`
 	repo := makeWorkflowNextRepo(t, &specified, "spec.md")
 	marker := filepath.Join(t.TempDir(), "agent-ran")
-	env := []string{"PATH=" + guideAgentPath(t, marker, "claude", "codex"), "HOME=" + t.TempDir()}
+	env := append(guideAgentEnv(t, marker, "claude", "codex"), "HOME="+t.TempDir())
 	const (
 		workflowUsage = "Usage: ai-dev workflow <state|transition|next|guide|approve|abandon> [options]\n"
 		topUsage      = "Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|update|version|help|completion> [options]\n"

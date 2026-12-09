@@ -15,7 +15,7 @@ func (h *harness) typesAfterSnapshot(t *testing.T) []Type {
 }
 
 func TestAgentsConfigChanged(t *testing.T) {
-	for _, path := range []string{"/p/.ai-dev", "/p/.ai-dev/agents.json"} {
+	for _, path := range []string{fp(".ai-dev"), fp(".ai-dev/agents.json")} {
 		t.Run(path, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				h := newHarness()

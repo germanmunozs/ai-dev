@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/gitstore"
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 )
 
 // productionTempDir returns a fresh temporary directory, skipping the test
@@ -36,7 +37,7 @@ func TestInitPlanSubprocess(t *testing.T) {
 	}
 	repoRoot, _ := filepath.Abs(filepath.Join("..", ".."))
 	base := productionTempDir(t)
-	bin := filepath.Join(base, "ai-dev")
+	bin := filepath.Join(base, exe.Name("ai-dev"))
 	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
 	build.Dir = repoRoot
 	if output, err := build.CombinedOutput(); err != nil {

@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -180,6 +181,9 @@ func assertUnchanged(t *testing.T, target string) {
 // TestInstall proves F019-FR-004–FR-007 and research R-05: a verified
 // release replaces the resolved file, not the link.
 func TestInstall(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: the Windows replacement comes in phase 7")
+	}
 	for _, gh := range []bool{true, false} {
 		r := goodRelease(t, "v0.7.0")
 		src, _ := serve(t, r)
@@ -307,6 +311,9 @@ func TestInstallSHA256SUMSStarForm(t *testing.T) {
 // TestInstallNotWritable proves F019-FR-009: an unwritable directory is a
 // refusal before any download.
 func TestInstallNotWritable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: the Windows replacement comes in phase 7")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root can write any directory")
 	}
@@ -371,6 +378,9 @@ func TestInstallInterrupted(t *testing.T) {
 // TestInstallConcurrent covers the spec's edge case: two updates at once
 // leave one complete build.
 func TestInstallConcurrent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: the Windows replacement comes in phase 7")
+	}
 	r := goodRelease(t, "v0.7.0")
 	src, _ := serve(t, r)
 	target, _ := installed(t)
@@ -394,6 +404,9 @@ func TestInstallConcurrent(t *testing.T) {
 // TestInstallKeepsPermissions: the new build gets the installed file's
 // permissions, not wider ones (review R4).
 func TestInstallKeepsPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: the Windows replacement comes in phase 7")
+	}
 	for _, mode := range []os.FileMode{0o750, 0o700, 0o555} {
 		r := goodRelease(t, "v0.7.0")
 		src, _ := serve(t, r)

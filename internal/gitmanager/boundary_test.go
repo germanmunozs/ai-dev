@@ -39,7 +39,7 @@ func TestFeature008ImportBoundaries(t *testing.T) {
 // planoutput may use only the standard library. planoutput is 008's plan
 // output check, extracted unchanged so Feature 016 reuses it (016 R-08). Tests may import adapters for integration, but process execution is
 // allowed only in gitprocess tests and in the controlled hostile-sentinel
-// harness in testhelpers_test.go.
+// harness in testhelpers_test.go and sentinel_unix_test.go.
 func checkFeature008Tree(root string) []error {
 	sources, findings := loadGoSources(root)
 	packages := make(map[string][]featureSource)
@@ -199,7 +199,8 @@ func isStandardImport(importPath string) bool {
 }
 
 func sentinelHarnessException(source featureSource) bool {
-	return !source.production && source.filename == "internal/gitmanager/testhelpers_test.go"
+	return !source.production && (source.filename == "internal/gitmanager/testhelpers_test.go" ||
+		source.filename == "internal/gitmanager/sentinel_unix_test.go")
 }
 
 func checkIndirectManagerDependencies(start string, packages map[string][]featureSource) []error {

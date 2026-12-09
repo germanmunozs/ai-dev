@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -110,6 +111,9 @@ const noticeV07 = "ai-dev: v0.7.0 is available (this is v0.6.0); run: ai-dev upd
 // TestNoticeFlow proves F019-FR-014, FR-015, SC-003, SC-004 and User Story
 // 3 scenarios 1–4.
 func TestNoticeFlow(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
+	}
 	t.Run("fresh cache names a newer release", func(t *testing.T) {
 		s := newReleaseStandIn(t, "v0.7.0")
 		deps, e, stdout, stderr := noticeDeps(t, s)
@@ -230,6 +234,9 @@ func TestNoticeFlow(t *testing.T) {
 // still counts as the day's attempt, so the next command neither looks up
 // again nor waits (F019-FR-014, review R1).
 func TestNoticeSlowLookupCountsOnce(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
+	}
 	block := make(chan struct{})
 	var requests atomic.Int32
 	slow := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
