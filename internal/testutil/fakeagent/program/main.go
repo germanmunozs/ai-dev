@@ -12,6 +12,7 @@
 //	spawn <release> <pid>       start a "stream" child first (pid in <pid>.child), then behave as stream;
 //	                            the same variables replace the arguments;
 //	                            with AI_DEV_FAKE_IGNORE_INTERRUPT=1, both ignore interrupts
+//	detach <pid>                start a "stream" child that never ends (pid in <pid>.child) and exit 0
 //	record                      write its arguments as JSON to $AI_DEV_FAKE_RECORD
 //	log                         append [its name, its arguments…] as one JSON line to $AI_DEV_FAKE_LOG
 //	env                         print its environment, one entry per line
@@ -63,6 +64,8 @@ func main() {
 		stream(args)
 	case "spawn":
 		spawn(args)
+	case "detach":
+		detach(args)
 	case "record":
 		data, _ := json.Marshal(args)
 		if err := os.WriteFile(os.Getenv("AI_DEV_FAKE_RECORD"), data, 0o600); err != nil {
@@ -169,6 +172,24 @@ func spawn(args []string) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	stream(args[:2])
+}
+
+// detach leaves a running child behind, as a tool starting a server does.
+func detach(args []string) {
+	if len(args) < 1 {
+		fail(fmt.Errorf("detach: want <pid>"))
+	}
+	child := exec.Command(os.Args[0], "stream", args[0]+".never", args[0]+".child")
+	child.Env = append(os.Environ(), "AI_DEV_FAKE_MODE=", "AI_DEV_FAKE_RELEASE=", "AI_DEV_FAKE_PID=")
+	if err := child.Start(); err != nil {
+		fail(err)
+	}
+	for {
+		if _, err := os.Stat(args[0] + ".child"); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func publish(path, content string) {

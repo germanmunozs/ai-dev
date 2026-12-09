@@ -28,7 +28,9 @@ func defaultOps() ops {
 		openTmp: func(root *os.Root, name string) (*os.File, error) {
 			return root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		},
-		chmodTmp:  func(file *os.File, perm fs.FileMode) error { return file.Chmod(perm) },
+		// The read-only attribute is the only mode on Windows; copied to
+		// the temporary file, it would make the rename fail (review R3).
+		chmodTmp:  func(*os.File, fs.FileMode) error { return nil },
 		writeTmp:  func(file *os.File, data []byte) error { _, err := file.Write(data); return err },
 		syncTmp:   func(file *os.File) error { return file.Sync() },
 		closeTmp:  func(file *os.File) error { return file.Close() },

@@ -180,3 +180,61 @@ func TestRealNpmShim(t *testing.T) {
 		}
 	}
 }
+
+// Review R1, R6: the file checked is the file started, whatever spelling
+// names it, and a batch file's own path must be inert too.
+func TestBatchFileSpellings(t *testing.T) {
+	dir, _, sentinel := shimEnvironment(t)
+	plain := filepath.Join(dir, "plain.cmd")
+	if err := os.WriteFile(plain, []byte("@echo off\r\nnode \"%~dp0\\node_modules\\fake\\cli.js\" %*\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, spec := range []Spec{
+		{Name: filepath.Join(dir, "plain")},     // PATHEXT finds plain.cmd
+		{Name: plain + "."},                     // Win32 drops the dot
+		{Name: plain + " "},                     // and the space
+		{Name: "plain", Dir: dir},               // found on the PATH
+		{Name: `.\plain`, Dir: dir},             // relative to Dir
+		{Name: filepath.Join(dir, "PLAIN.CMD")}, // case
+	} {
+		spec.Args = []string{"a & calc"}
+		err := launchAndWait(t, spec)
+		var unsafe *UnsafeLauncherError
+		if !errors.As(err, &unsafe) {
+			t.Errorf("%+v: %v, want unsafe_launcher", spec, err)
+		}
+	}
+	odd := filepath.Join(t.TempDir(), "Tom&Jerry")
+	if err := os.Mkdir(odd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gen := filepath.Join(odd, "gen.cmd")
+	if err := os.WriteFile(gen, []byte("@echo off\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := launchAndWait(t, Spec{Name: gen, Args: []string{"init"}, Batch: BatchCatalogArgs})
+	var unsafe *UnsafeLauncherError
+	if !errors.As(err, &unsafe) || !strings.Contains(err.Error(), "path holds") {
+		t.Errorf("batch path with &: %v, want unsafe_launcher", err)
+	}
+	if _, err := os.Stat(sentinel); err == nil {
+		t.Fatal("calc ran")
+	}
+}
+
+// Review R2: OSExecutor.Run applies the catalog policy.
+func TestExecutorRunRefusesHostileBatchArguments(t *testing.T) {
+	dir, _, sentinel := shimEnvironment(t)
+	gen := filepath.Join(dir, "tool.cmd")
+	if err := os.WriteFile(gen, []byte("@echo off\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := OSExecutor{}.Run(context.Background(), gen, "-C", `C:\w\a&calc`)
+	var unsafe *UnsafeLauncherError
+	if !errors.As(err, &unsafe) {
+		t.Errorf("Run: %v, want unsafe_launcher", err)
+	}
+	if _, err := os.Stat(sentinel); err == nil {
+		t.Fatal("calc ran")
+	}
+}

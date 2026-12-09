@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// F020-FR-010, research R-09: PATHEXT decides the extensions and their order.
+// F020-FR-010, research R-09: PATHEXT decides the order; a batch file is
+// never Git (F020-FR-008, review R2).
 func TestLocateGitFollowsPATHEXT(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"git.cmd", "git.exe"} {
@@ -17,8 +18,8 @@ func TestLocateGitFollowsPATHEXT(t *testing.T) {
 	for pathext, want := range map[string]string{
 		"":                    "git.exe", // the default, .COM;.EXE;.BAT;.CMD
 		".EXE;.CMD":           "git.exe",
-		".CMD;.EXE":           "git.cmd",
-		".BAT; .Cmd ;.EXE":    "git.cmd",
+		".CMD;.EXE":           "git.exe",
+		".BAT; .Cmd ;.EXE":    "git.exe",
 		".COM;.EXE;.BAT;.CMD": "git.exe",
 	} {
 		t.Setenv("PATHEXT", pathext)
@@ -26,5 +27,12 @@ func TestLocateGitFollowsPATHEXT(t *testing.T) {
 		if err != nil || path != filepath.Join(dir, want) {
 			t.Errorf("PATHEXT=%q: %q, %v; want %s", pathext, path, err, want)
 		}
+	}
+	if err := os.Remove(filepath.Join(dir, "git.exe")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATHEXT", ".CMD;.EXE")
+	if path, _, err := LocateGit(dir); err == nil {
+		t.Errorf("git.cmd selected: %q", path)
 	}
 }

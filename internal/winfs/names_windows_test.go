@@ -12,6 +12,7 @@ import (
 // F020-FR-005, research R-08, data-model "Path Name Rules".
 func TestValidName(t *testing.T) {
 	for _, name := range []string{"CON", "con", "nul.txt", "COM1", "COM¹", "LPT9.md", "aux .md", "spec.", "plan ", "spec.md:hidden",
+		"COM0", "lpt0.txt", "CONIN$", "conout$",
 		"a<b", "a>b", "a:b", `a"b`, "a/b", `a\b`, "a|b", "a?b", "a*b", "a\x00b", "a\x1bb", "a\nb", "", ".", "..",
 		"\xa8", "\xc3", "spec\xff.md"} {
 		if err := ValidName(name); reasonOf(err) != "invalid_name" {

@@ -27,3 +27,15 @@ func TestCommitRefusesAnotherSpelling(t *testing.T) {
 		t.Fatalf("exact spelling: status=%v", status)
 	}
 }
+
+// Review R8: every component counts, specs included.
+func TestCommitRefusesAnotherSpellingOfSpecs(t *testing.T) {
+	repo := makeStoreRepo(t, `{"state":"draft"}`)
+	if err := os.Rename(filepath.Join(repo, "specs"), filepath.Join(repo, "Specs")); err != nil {
+		t.Fatal(err)
+	}
+	status, _ := New(repo).Commit("f", workflow.Draft, testEvidence(workflow.Draft, workflow.Specified, "", false))
+	if status == gate.Committed {
+		t.Fatal("committed through Specs for specs")
+	}
+}

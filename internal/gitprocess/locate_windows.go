@@ -7,7 +7,9 @@ import (
 )
 
 // gitNames are "git" with each extension of PATHEXT, in its order, as
-// Windows finds programs (F020-FR-010, research R-09).
+// Windows finds programs (F020-FR-010, research R-09), keeping only .exe
+// and .com: Git is never run through a batch or script launcher, whose
+// interpreter would parse ai-dev's arguments (F020-FR-008, review R2).
 func gitNames() []string {
 	exts := os.Getenv("PATHEXT")
 	if exts == "" {
@@ -15,7 +17,7 @@ func gitNames() []string {
 	}
 	var names []string
 	for _, ext := range strings.Split(exts, ";") {
-		if ext = strings.ToLower(strings.TrimSpace(ext)); strings.HasPrefix(ext, ".") && len(ext) > 1 {
+		if ext = strings.ToLower(strings.TrimSpace(ext)); ext == ".exe" || ext == ".com" {
 			names = append(names, "git"+ext)
 		}
 	}

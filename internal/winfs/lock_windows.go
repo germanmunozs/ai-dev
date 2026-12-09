@@ -38,8 +38,10 @@ func LockDirectory(f *os.File) (unlock func(), err error) {
 	if err != nil {
 		return nil, err
 	}
+	// No delete sharing: a lock file deleted while held would let a second
+	// process lock a new one (review R4).
 	h, err := windows.CreateFile(path, windows.GENERIC_READ|windows.GENERIC_WRITE,
-		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil,
 		windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
 		return nil, fmt.Errorf("open the lock file: %w", err)
@@ -75,6 +77,11 @@ func lockDir() (string, error) {
 	}
 	dir := filepath.Join(base, "ai-dev", "state", "locks")
 	if err := MkdirAllOwnerOnly(dir); err != nil {
+		return "", err
+	}
+	// The drive was checked before creating anything; the directory itself
+	// is checked through its handle, past any junction on the way (R5).
+	if err := CheckVolume(dir); err != nil {
 		return "", err
 	}
 	return dir, nil

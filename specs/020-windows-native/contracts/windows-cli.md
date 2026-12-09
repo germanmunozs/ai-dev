@@ -14,7 +14,7 @@ ai-dev: outcome=execution_failed agent=<id> reason="unsafe_launcher: <path> is a
 
 - Exit 1; nothing is started. The reason text starts with the code `unsafe_launcher`, as the existing `reason="…"` texts of `agent run` start with their cause.
 - JSON: the existing `agent run` JSON with that reason text.
-- `ai-dev doctor`, `ai-dev agents` and `ai-dev setup` show the agent as installed with the note `unsafe_launcher`; the agent is not offered as available for a role.
+- `ai-dev doctor`, `ai-dev agents` and `ai-dev setup` show the agent as `unavailable`, with the note `unsafe_launcher` that says it is installed but refused (`agents`: a fourth column; `setup`: ` note=unsafe_launcher` and JSON `"note"`; `doctor`: the coding-agent explanation names it); the agent is offered for no role. Nothing changes for an agent without a note (review Q6).
 
 ## `ai-dev workflow guide` — `--shell` (F020-FR-012, Amendment A3)
 
@@ -28,7 +28,7 @@ Usage: ai-dev workflow guide [--format text|json] [--shell posix|powershell] <fe
 
 - An unknown value is a usage error (exit 2).
 - PowerShell templates contain only `& 'ai-dev' '<literal>' …` lines and comments; no variables, subexpressions, pipelines or here-strings.
-- JSON: with `--shell posix` (the default on macOS and Linux) the report is byte-identical to today's `ai-dev.workflow-guide/v1` (F020-FR-023). With `--shell powershell` the report is `ai-dev.workflow-guide/v2`: the v1 fields plus `"shell": "powershell"`, so a consumer of v1 never receives PowerShell templates unknowingly.
+- JSON: with `--shell posix` (the default on macOS and Linux) the report is byte-identical to today's `ai-dev.workflow-guide/v1` (F020-FR-023). With `--shell powershell` the report is `ai-dev.workflow-guide/v2`: the v1 fields plus `"shell": "powershell"`, so a consumer of v1 never receives PowerShell templates unknowingly; a template withheld because the feature identifier cannot be passed literally has `"command": ""` and `"withheld": true` (review R9). In text, its command line is the comment `# not shown: the feature identifier holds a character PowerShell cannot pass literally`.
 - The help and completions of every shell list `--shell` and its values (F010).
 
 ## `ai-dev completion powershell` (F020-FR-013, Amendment A4)

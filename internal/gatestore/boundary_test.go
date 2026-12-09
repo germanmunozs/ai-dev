@@ -24,8 +24,12 @@ const (
 )
 
 // windowsFiles may import internal/winfs, which holds the store's Windows
-// primitives (Feature 020): no other file reaches the Windows API.
-var windowsFiles = map[string]bool{"ops_nt.go": true, "lock_nt.go": true}
+// primitives (Feature 020), and only these of its names: no other file
+// reaches the Windows API, and no write bypasses os.Root (review R7).
+var windowsFiles = map[string]map[string]bool{
+	"ops_nt.go":  {"CheckVolume": true, "IsReparseFile": true, "HasSpelling": true, "RenameRetry": true},
+	"lock_nt.go": {"LockDirectory": true, "ErrLockHeld": true},
+}
 
 var storeImports = map[string]bool{
 	"bytes": true, "crypto/rand": true, "encoding/hex": true, "encoding/json": true, "errors": true,
@@ -56,7 +60,7 @@ func checkGatestoreSource(filename string, source any) []error {
 				findings = append(findings, fmt.Errorf("syscall imported by %s", filename))
 			}
 		} else if importPath == "github.com/germanmunozs/ai-dev/internal/winfs" {
-			if !windowsFiles[filepath.Base(filename)] {
+			if windowsFiles[filepath.Base(filename)] == nil {
 				findings = append(findings, fmt.Errorf("winfs imported by %s", filename))
 			}
 		} else if !storeImports[importPath] {
@@ -74,6 +78,9 @@ func checkGatestoreSource(filename string, source any) []error {
 			findings = append(findings, fmt.Errorf("%s contains go statement", filename))
 		case *ast.SelectorExpr:
 			id, ok := n.X.(*ast.Ident)
+			if ok && aliases[id.Name] == "github.com/germanmunozs/ai-dev/internal/winfs" && !windowsFiles[filepath.Base(filename)][n.Sel.Name] {
+				findings = append(findings, fmt.Errorf("%s uses winfs.%s", filename, n.Sel.Name))
+			}
 			if !ok || aliases[id.Name] != "os" {
 				return true
 			}
@@ -490,6 +497,9 @@ func TestBoundaryGatestoreSelfCheck(t *testing.T) {
 	}
 	if findings := checkGatestoreSource("lock_nt.go", `package gatestore; import "github.com/germanmunozs/ai-dev/internal/winfs"; var _ = winfs.ErrLockHeld`); len(findings) != 0 {
 		t.Errorf("winfs in lock_nt.go rejected: %v", findings)
+	}
+	if findings := checkGatestoreSource("ops_nt.go", `package gatestore; import "github.com/germanmunozs/ai-dev/internal/winfs"; var _ = winfs.Rename`); len(findings) == 0 {
+		t.Error("accepted a path-based winfs.Rename in ops_nt.go")
 	}
 
 	badRepository := map[string]string{

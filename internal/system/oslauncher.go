@@ -42,6 +42,9 @@ func (OSLauncher) Launch(ctx context.Context, spec Spec) (Handle, error) {
 	if err := afterStart(handle); err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
+		if ctx.Err() != nil {
+			return nil, ctx.Err() // cancelled before it ran (review Q2)
+		}
 		return nil, err
 	}
 	return handle, nil
