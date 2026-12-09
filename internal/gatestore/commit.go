@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gatestore
 
@@ -15,36 +15,25 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/workflow"
 )
 
-type posixStore struct {
+// fileStore commits a record by an atomic replace in the feature
+// directory, locked against concurrent commits, on macOS, Linux and Windows
+// (Feature 020); ops holds what differs between them.
+type fileStore struct {
 	dir string
 	ops ops
 }
 
-func newPlatformStore(dir string) gate.Store { return &posixStore{dir: dir, ops: defaultOps()} }
+type lockResult int
 
-func defaultOps() ops {
-	return ops{
-		openRoot: os.OpenRoot,
-		openDir:  func(root *os.Root, name string) (*os.File, error) { return root.Open(name) },
-		lstat:    func(root *os.Root, name string) (fs.FileInfo, error) { return root.Lstat(name) },
-		flock:    flockDir,
-		readFile: func(root *os.Root, name string) ([]byte, error) { return root.ReadFile(name) },
-		openTmp: func(root *os.Root, name string, flag int, perm fs.FileMode) (*os.File, error) {
-			return root.OpenFile(name, flag, perm)
-		},
-		chmodTmp:  func(file *os.File, perm fs.FileMode) error { return file.Chmod(perm) },
-		writeTmp:  func(file *os.File, data []byte) error { _, err := file.Write(data); return err },
-		syncTmp:   func(file *os.File) error { return file.Sync() },
-		closeTmp:  func(file *os.File) error { return file.Close() },
-		rename:    func(root *os.Root, oldname, newname string) error { return root.Rename(oldname, newname) },
-		remove:    func(root *os.Root, name string) error { return root.Remove(name) },
-		syncDir:   func(file *os.File) error { return file.Sync() },
-		closeDir:  func(file *os.File) error { return file.Close() },
-		afterStep: func(string) {},
-	}
-}
+const (
+	lockAcquired lockResult = iota + 1
+	lockHeld
+	lockAmbiguous
+)
 
-func (s *posixStore) Commit(featureID string, expected workflow.State, entry gate.Evidence) (status gate.CommitStatus, warnings []string) {
+func newPlatformStore(dir string) gate.Store { return &fileStore{dir: dir, ops: defaultOps()} }
+
+func (s *fileStore) Commit(featureID string, expected workflow.State, entry gate.Evidence) (status gate.CommitStatus, warnings []string) {
 	// fail gives Failed with the step that failed, so persistence_failed
 	// says why (audit finding 4).
 	fail := func(format string, args ...any) (gate.CommitStatus, []string) {
@@ -73,13 +62,14 @@ func (s *posixStore) Commit(featureID string, expected workflow.State, entry gat
 		}
 	}()
 
-	lockErr := s.ops.flock(dirFile)
+	unlock, lockErr := s.ops.lock(dirFile)
 	switch classifyLock(lockErr) {
 	case lockHeld:
 		return gate.Conflict, nil
 	case lockAmbiguous:
 		return fail("cannot lock the feature directory: %v", lockErr)
 	}
+	defer unlock()
 	s.ops.afterStep("locked")
 	openedInfo, err := dirFile.Stat()
 	if err != nil {

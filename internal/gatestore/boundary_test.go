@@ -17,9 +17,15 @@ import (
 )
 
 const (
-	posixPlatformConstraint = "(darwin && !ios) || (linux && !android)"
-	otherPlatformConstraint = "!((darwin && !ios) || (linux && !android))"
+	posixPlatformConstraint     = "(darwin && !ios) || (linux && !android)"
+	windowsPlatformConstraint   = "windows"
+	supportedPlatformConstraint = "(darwin && !ios) || (linux && !android) || windows"
+	otherPlatformConstraint     = "!((darwin && !ios) || (linux && !android) || windows)"
 )
+
+// windowsFiles may import internal/winfs, which holds the store's Windows
+// primitives (Feature 020): no other file reaches the Windows API.
+var windowsFiles = map[string]bool{"ops_nt.go": true, "lock_nt.go": true}
 
 var storeImports = map[string]bool{
 	"bytes": true, "crypto/rand": true, "encoding/hex": true, "encoding/json": true, "errors": true,
@@ -48,6 +54,10 @@ func checkGatestoreSource(filename string, source any) []error {
 		if importPath == "syscall" {
 			if filepath.Base(filename) != "lock_posix.go" {
 				findings = append(findings, fmt.Errorf("syscall imported by %s", filename))
+			}
+		} else if importPath == "github.com/germanmunozs/ai-dev/internal/winfs" {
+			if !windowsFiles[filepath.Base(filename)] {
+				findings = append(findings, fmt.Errorf("winfs imported by %s", filename))
 			}
 		} else if !storeImports[importPath] {
 			findings = append(findings, fmt.Errorf("%s forbidden import %q", filename, importPath))
@@ -105,14 +115,17 @@ func parseConstraintLine(source string) (constraint.Expr, error) {
 
 func checkPlatformSources(sources map[string]string) []error {
 	want := map[string]string{
-		"commit_posix.go": posixPlatformConstraint,
-		"lock_posix.go":   posixPlatformConstraint,
-		"new_other.go":    otherPlatformConstraint,
+		"commit.go":     supportedPlatformConstraint,
+		"ops_posix.go":  posixPlatformConstraint,
+		"lock_posix.go": posixPlatformConstraint,
+		"ops_nt.go":     windowsPlatformConstraint,
+		"lock_nt.go":    windowsPlatformConstraint,
+		"new_other.go":  otherPlatformConstraint,
 	}
 	constraints := map[string]constraint.Expr{}
 	var findings []error
 	declarations := []string{}
-	protected := map[string]bool{"posixStore": true, "defaultOps": true, "flockDir": true, "classifyLock": true, "syscall": true}
+	protected := map[string]bool{"fileStore": true, "defaultOps": true, "lockDir": true, "classifyLock": true, "syscall": true, "winfs": true}
 	gooses := []string{"darwin", "linux", "ios", "android", "windows", "freebsd", "openbsd", "netbsd", "dragonfly", "solaris", "illumos", "aix", "plan9", "js", "wasip1"}
 	goarches := []string{"386", "amd64", "arm", "arm64", "loong64", "mips", "mips64", "mips64le", "mipsle", "ppc64", "ppc64le", "riscv64", "s390x", "wasm"}
 
@@ -140,8 +153,8 @@ func checkPlatformSources(sources map[string]string) []error {
 			}
 			return true
 		})
-		if usesProtected && (constraintErr != nil || expr.String() != posixPlatformConstraint) {
-			findings = append(findings, fmt.Errorf("%s references POSIX implementation without exact constraint", name))
+		if usesProtected && (constraintErr != nil || (expr.String() != posixPlatformConstraint && expr.String() != windowsPlatformConstraint && expr.String() != supportedPlatformConstraint)) {
+			findings = append(findings, fmt.Errorf("%s references the store implementation without an exact constraint", name))
 		}
 
 		for _, decl := range file.Decls {
@@ -168,25 +181,28 @@ func checkPlatformSources(sources map[string]string) []error {
 		}
 	}
 
-	if len(declarations) != 2 || !containsString(declarations, "commit_posix.go") || !containsString(declarations, "new_other.go") {
+	if len(declarations) != 2 || !containsString(declarations, "commit.go") || !containsString(declarations, "new_other.go") {
 		findings = append(findings, fmt.Errorf("newPlatformStore declarations=%v", declarations))
 	}
-	posix, posixOK := constraints["commit_posix.go"]
-	other, otherOK := constraints["new_other.go"]
-	if posixOK && otherOK {
+	if len(constraints) >= len(want) {
 		for _, goos := range gooses {
 			tags := platformTags(goos)
-			selectedPosix := posix.Eval(func(tag string) bool { return tags[tag] })
-			selectedOther := other.Eval(func(tag string) bool { return tags[tag] })
-			if selectedPosix == selectedOther {
+			selected := func(name string) bool {
+				expr, ok := constraints[name]
+				return ok && expr.Eval(func(tag string) bool { return tags[tag] })
+			}
+			posix := goos == "darwin" || goos == "linux"
+			windows := goos == "windows"
+			if selected("commit.go") == selected("new_other.go") {
 				findings = append(findings, fmt.Errorf("constraints are not complementary for %s", goos))
 			}
-			wantPosix := goos == "darwin" || goos == "linux"
-			if selectedPosix != wantPosix {
-				findings = append(findings, fmt.Errorf("commit_posix.go selection for %s=%t want %t", goos, selectedPosix, wantPosix))
-			}
-			if selectedOther == wantPosix {
-				findings = append(findings, fmt.Errorf("new_other.go selection for %s=%t want %t", goos, selectedOther, !wantPosix))
+			for name, wanted := range map[string]bool{
+				"commit.go": posix || windows, "new_other.go": !posix && !windows,
+				"ops_posix.go": posix, "lock_posix.go": posix, "ops_nt.go": windows, "lock_nt.go": windows,
+			} {
+				if selected(name) != wanted {
+					findings = append(findings, fmt.Errorf("%s selection for %s=%t want %t", name, goos, selected(name), wanted))
+				}
 			}
 		}
 	}
@@ -259,14 +275,15 @@ func TestBoundaryGatestorePlatformSelectionGoList(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		goos      string
-		wantPosix bool
+		goos             string
+		posix, ntWindows bool
 	}{
-		{"darwin", true},
-		{"linux", true},
-		{"ios", false},
-		{"android", false},
-		{"windows", false},
+		{"darwin", true, false},
+		{"linux", true, false},
+		{"ios", false, false},
+		{"android", false, false},
+		{"windows", false, true},
+		{"freebsd", false, false},
 	} {
 		t.Run(tc.goos, func(t *testing.T) {
 			cmd := exec.Command(goTool, "list", "-f", `{{join .GoFiles ","}}`, ".")
@@ -276,11 +293,14 @@ func TestBoundaryGatestorePlatformSelectionGoList(t *testing.T) {
 				t.Fatalf("go list: %v\n%s", err, output)
 			}
 			files := strings.Split(strings.TrimSpace(string(output)), ",")
-			hasCommit := containsString(files, "commit_posix.go")
-			hasLock := containsString(files, "lock_posix.go")
-			hasFallback := containsString(files, "new_other.go")
-			if hasCommit != tc.wantPosix || hasLock != tc.wantPosix || hasFallback == tc.wantPosix {
-				t.Fatalf("files=%v, wantPosix=%t", files, tc.wantPosix)
+			supported := tc.posix || tc.ntWindows
+			for name, wanted := range map[string]bool{
+				"commit.go": supported, "new_other.go": !supported,
+				"ops_posix.go": tc.posix, "lock_posix.go": tc.posix, "ops_nt.go": tc.ntWindows, "lock_nt.go": tc.ntWindows,
+			} {
+				if containsString(files, name) != wanted {
+					t.Fatalf("files=%v: %s selected=%t, want %t", files, name, !wanted, wanted)
+				}
 			}
 		})
 	}
@@ -439,33 +459,37 @@ func TestBoundaryGatestoreSelfCheck(t *testing.T) {
 	}
 
 	goodPlatform := map[string]string{
-		"commit_posix.go": "//go:build (darwin && !ios) || (linux && !android)\npackage gatestore\ntype posixStore struct{}\nfunc defaultOps(){}\nfunc newPlatformStore(string) any{return &posixStore{}}",
-		"lock_posix.go":   "//go:build (darwin && !ios) || (linux && !android)\npackage gatestore\nimport \"syscall\"\nfunc flockDir() { _ = syscall.EINTR }\nfunc classifyLock(){}",
-		"new_other.go":    "//go:build !((darwin && !ios) || (linux && !android))\npackage gatestore\ntype unsupportedStore struct{}\nfunc newPlatformStore(string) any{return unsupportedStore{}}",
-		"store.go":        "package gatestore",
+		"commit.go":     "//go:build (darwin && !ios) || (linux && !android) || windows\npackage gatestore\ntype fileStore struct{}\nfunc newPlatformStore(string) any{return &fileStore{}}",
+		"ops_posix.go":  "//go:build (darwin && !ios) || (linux && !android)\npackage gatestore\nfunc defaultOps(){ _ = lockDir }",
+		"lock_posix.go": "//go:build (darwin && !ios) || (linux && !android)\npackage gatestore\nimport \"syscall\"\nfunc lockDir() { _ = syscall.EINTR }\nfunc classifyLock(){}",
+		"ops_nt.go":     "//go:build windows\npackage gatestore\nfunc defaultOps(){ _ = lockDir }",
+		"lock_nt.go":    "//go:build windows\npackage gatestore\nfunc lockDir() {}\nfunc classifyLock(){}",
+		"new_other.go":  "//go:build !((darwin && !ios) || (linux && !android) || windows)\npackage gatestore\ntype unsupportedStore struct{}\nfunc newPlatformStore(string) any{return unsupportedStore{}}",
+		"store.go":      "package gatestore",
 	}
 	if findings := checkPlatformSources(goodPlatform); len(findings) != 0 {
 		t.Fatalf("good platform sources rejected: %v", findings)
 	}
-	badReturn := cloneSources(goodPlatform)
-	badReturn["new_other.go"] = "//go:build !((darwin && !ios) || (linux && !android))\npackage gatestore\ntype posixStore struct{}\nfunc newPlatformStore(string) any{return &posixStore{}}"
-	if findings := checkPlatformSources(badReturn); len(findings) == 0 {
-		t.Fatal("accepted new_other.go returning posixStore")
+	for name, change := range map[string][2]string{
+		"new_other.go returning fileStore": {"new_other.go", "//go:build !((darwin && !ios) || (linux && !android) || windows)\npackage gatestore\ntype fileStore struct{}\nfunc newPlatformStore(string) any{return &fileStore{}}"},
+		"non-complementary constraint":     {"new_other.go", "//go:build !darwin\npackage gatestore\ntype unsupportedStore struct{}\nfunc newPlatformStore(string) any{return unsupportedStore{}}"},
+		"legacy POSIX constraint":          {"lock_posix.go", "//go:build darwin || linux\npackage gatestore\nimport \"syscall\"\nfunc lockDir() { _ = syscall.EINTR }\nfunc classifyLock(){}"},
+		"legacy fallback constraint":       {"new_other.go", "//go:build !(darwin || linux)\npackage gatestore\ntype unsupportedStore struct{}\nfunc newPlatformStore(string) any{return unsupportedStore{}}"},
+		"Windows back to unsupported":      {"commit.go", "//go:build (darwin && !ios) || (linux && !android)\npackage gatestore\ntype fileStore struct{}\nfunc newPlatformStore(string) any{return &fileStore{}}"},
+		"NT files on every platform":       {"ops_nt.go", "//go:build !darwin\npackage gatestore\nfunc defaultOps(){ _ = lockDir }"},
+		"untagged store reference":         {"store.go", "package gatestore\nvar _ = defaultOps"},
+	} {
+		bad := cloneSources(goodPlatform)
+		bad[change[0]] = change[1]
+		if findings := checkPlatformSources(bad); len(findings) == 0 {
+			t.Errorf("accepted %s", name)
+		}
 	}
-	badConstraint := cloneSources(goodPlatform)
-	badConstraint["new_other.go"] = "//go:build !darwin\npackage gatestore\ntype unsupportedStore struct{}\nfunc newPlatformStore(string) any{return unsupportedStore{}}"
-	if findings := checkPlatformSources(badConstraint); len(findings) == 0 {
-		t.Fatal("accepted non-complementary platform constraint")
+	if findings := checkGatestoreSource("commit.go", `package gatestore; import "github.com/germanmunozs/ai-dev/internal/winfs"; var _ = winfs.Rename`); len(findings) == 0 {
+		t.Error("accepted winfs outside the Windows files")
 	}
-	legacyPosix := cloneSources(goodPlatform)
-	legacyPosix["commit_posix.go"] = "//go:build darwin || linux\npackage gatestore\ntype posixStore struct{}\nfunc defaultOps(){}\nfunc newPlatformStore(string) any{return &posixStore{}}"
-	if findings := checkPlatformSources(legacyPosix); len(findings) == 0 {
-		t.Fatal("accepted legacy POSIX platform constraint")
-	}
-	legacyFallback := cloneSources(goodPlatform)
-	legacyFallback["new_other.go"] = "//go:build !(darwin || linux)\npackage gatestore\ntype unsupportedStore struct{}\nfunc newPlatformStore(string) any{return unsupportedStore{}}"
-	if findings := checkPlatformSources(legacyFallback); len(findings) == 0 {
-		t.Fatal("accepted legacy fallback platform constraint")
+	if findings := checkGatestoreSource("lock_nt.go", `package gatestore; import "github.com/germanmunozs/ai-dev/internal/winfs"; var _ = winfs.ErrLockHeld`); len(findings) != 0 {
+		t.Errorf("winfs in lock_nt.go rejected: %v", findings)
 	}
 
 	badRepository := map[string]string{

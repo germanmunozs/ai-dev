@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/gate"
@@ -14,9 +13,6 @@ import (
 )
 
 func TestWorkflowGateApplyWalk(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T041: the gate store refuses on Windows until phase 3")
-	}
 	repo := controlledTempDir(t)
 	featureDir := filepath.Join(repo, "specs", "f")
 	if err := os.MkdirAll(featureDir, 0o755); err != nil {

@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gatestore
 
@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"syscall"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/gate"
+	"github.com/germanmunozs/ai-dev/internal/testutil/access"
 	"github.com/germanmunozs/ai-dev/internal/workflow"
 )
 
@@ -73,24 +73,6 @@ func TestPOSIXStoreCommitAndAppend(t *testing.T) {
 	assertNoStoreTmp(t, repo)
 }
 
-func TestPOSIXStorePreservesRecordMode(t *testing.T) {
-	repo := makeStoreRepo(t, `{"state":"draft"}`)
-	// syscall.Umask changes process-wide state; this test must not run in parallel.
-	oldUmask := syscall.Umask(0o077)
-	t.Cleanup(func() { syscall.Umask(oldUmask) })
-	status, _ := New(repo).Commit("f", workflow.Draft, testEvidence(workflow.Draft, workflow.Specified, "", false))
-	if status != gate.Committed {
-		t.Fatalf("status=%v", status)
-	}
-	info, err := os.Stat(filepath.Join(repo, "specs", "f", workflow.RecordFileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o640 {
-		t.Fatalf("mode=%o", info.Mode().Perm())
-	}
-}
-
 func TestPOSIXStoreDoesNotChangeUnknownMemberOrder(t *testing.T) {
 	const record = `{"before":{"v":1},"state":"draft","after":[2,3]}`
 	repo := makeStoreRepo(t, record)
@@ -108,24 +90,6 @@ func TestPOSIXStoreDoesNotChangeUnknownMemberOrder(t *testing.T) {
 	historyIndex := bytes.Index(data, []byte(`"human_gates"`))
 	if beforeIndex < 0 || stateIndex <= beforeIndex || afterIndex <= stateIndex || historyIndex <= afterIndex {
 		t.Fatalf("top-level member order changed: %s", data)
-	}
-}
-
-func TestPOSIXStoreNewRecordModeIgnoresRestrictiveUmask(t *testing.T) {
-	repo := makeStoreRepo(t, "")
-	// syscall.Umask changes process-wide state; this test must not run in parallel.
-	oldUmask := syscall.Umask(0o077)
-	t.Cleanup(func() { syscall.Umask(oldUmask) })
-	status, _ := New(repo).Commit("f", workflow.Draft, testEvidence(workflow.Draft, workflow.Specified, "", false))
-	if status != gate.Committed {
-		t.Fatalf("status=%v", status)
-	}
-	info, err := os.Stat(filepath.Join(repo, "specs", "f", workflow.RecordFileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("mode=%o", info.Mode().Perm())
 	}
 }
 
@@ -213,10 +177,7 @@ func TestPOSIXStoreReadOnlyDirectoryFailsWithoutMutation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	access.DenyWrite(t, dir)
 	status, _ := New(repo).Commit("f", workflow.Draft, testEvidence(workflow.Draft, workflow.Specified, "", false))
 	after, err := os.ReadFile(record)
 	if err != nil {

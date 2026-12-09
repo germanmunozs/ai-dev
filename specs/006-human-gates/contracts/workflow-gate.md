@@ -96,7 +96,7 @@ The following go to stderr:
 - internal errors (an invalid report, or a nil store);
 - store warnings, after the report: a post-commit directory flush or descriptor close failure
   (`ai-dev: warning: committed, but …`), or the unsupported-platform notice
-  (`ai-dev: warning: human gate persistence is supported only on macOS and Linux`), which accompanies
+  (`ai-dev: warning: human gate persistence is supported only on macOS, Linux and Windows`), which accompanies
   `persistence_failed`; or, on macOS and Linux, the step that failed
   (`ai-dev: warning: human gate not persisted: <reason>`), which also accompanies
   `persistence_failed`.

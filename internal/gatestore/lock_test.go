@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gatestore
 
@@ -39,7 +39,7 @@ func TestGatestoreHelperProcess(t *testing.T) {
 		if err != nil {
 			os.Exit(4)
 		}
-		if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		if _, err := lockDir(file); err != nil {
 			os.Exit(5)
 		}
 		fmt.Println("ready")
@@ -49,7 +49,7 @@ func TestGatestoreHelperProcess(t *testing.T) {
 	case "commit-pause":
 		repo, id, step := args[separator+1], args[separator+2], args[separator+4]
 		expected := workflow.State(args[separator+3])
-		store := New(repo).(*posixStore)
+		store := New(repo).(*fileStore)
 		store.ops.afterStep = func(got string) {
 			if got == step {
 				fmt.Println("paused:" + got)
@@ -99,9 +99,11 @@ func TestGatestoreLockActiveAndKilledHolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = file.Close() })
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	unlock, err := lockDir(file)
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(unlock)
 	recordPath := filepath.Join(dir, workflow.RecordFileName)
 	before, err := os.ReadFile(recordPath)
 	if err != nil {
@@ -147,9 +149,9 @@ func TestGatestoreAmbiguousLockFailsClosedOnce(t *testing.T) {
 	for _, injected := range []error{syscall.ENOLCK, syscall.EOPNOTSUPP, syscall.EINVAL, syscall.EINTR} {
 		t.Run(injected.Error(), func(t *testing.T) {
 			repo := makeStoreRepo(t, `{"state":"draft"}`)
-			store := New(repo).(*posixStore)
+			store := New(repo).(*fileStore)
 			calls := 0
-			store.ops.flock = func(*os.File) error { calls++; return injected }
+			store.ops.lock = func(*os.File) (func(), error) { calls++; return nil, injected }
 			entriesBefore, err := os.ReadDir(filepath.Join(repo, "specs", "f"))
 			if err != nil {
 				t.Fatal(err)
@@ -179,7 +181,7 @@ func TestGatestoreDirectoryBindingConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := New(repo).(*posixStore)
+	store := New(repo).(*fileStore)
 	store.ops.lstat = func(*os.Root, string) (os.FileInfo, error) { return otherInfo, nil }
 	record := filepath.Join(repo, "specs", "f", workflow.RecordFileName)
 	before, err := os.ReadFile(record)
@@ -211,7 +213,7 @@ func TestGatestoreDirectorySymlinkSwapConflicts(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(copyDir, workflow.RecordFileName), []byte(`{"state":"draft"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	store := New(repo).(*posixStore)
+	store := New(repo).(*fileStore)
 	store.ops.afterStep = func(step string) {
 		if step != "locked" {
 			return
