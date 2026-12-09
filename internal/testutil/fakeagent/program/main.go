@@ -13,6 +13,7 @@
 //	                            the same variables replace the arguments;
 //	                            with AI_DEV_FAKE_IGNORE_INTERRUPT=1, both ignore interrupts
 //	record                      write its arguments as JSON to $AI_DEV_FAKE_RECORD
+//	log                         append [its name, its arguments…] as one JSON line to $AI_DEV_FAKE_LOG
 //	env                         print its environment, one entry per line
 //	nvim                        print "NVIM $AI_DEV_FAKE_NVIM_VERSION" as nvim --version does
 //
@@ -65,6 +66,18 @@ func main() {
 	case "record":
 		data, _ := json.Marshal(args)
 		if err := os.WriteFile(os.Getenv("AI_DEV_FAKE_RECORD"), data, 0o600); err != nil {
+			fail(err)
+		}
+	case "log":
+		name := strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe")
+		data, _ := json.Marshal(append([]string{name}, args...))
+		file, err := os.OpenFile(os.Getenv("AI_DEV_FAKE_LOG"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+		if err != nil {
+			fail(err)
+		}
+		_, err = file.Write(append(data, '\n'))
+		file.Close()
+		if err != nil {
 			fail(err)
 		}
 	case "env":

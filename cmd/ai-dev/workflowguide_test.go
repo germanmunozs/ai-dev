@@ -153,7 +153,7 @@ func TestWorkflowGuideBinaryOutcomesAndUsage(t *testing.T) {
 	}
 
 	repo := makeWorkflowNextRepo(t, nil)
-	const wantUsage = "Usage: ai-dev workflow guide [--format text|json] <feature-id>\n"
+	const wantUsage = "Usage: ai-dev workflow guide [--format text|json] [--shell posix|powershell] <feature-id>\n"
 	for _, args := range [][]string{
 		{"workflow", "guide"},
 		{"workflow", "guide", "   "},
@@ -182,7 +182,7 @@ func TestNoAutonomousCapabilityExists(t *testing.T) {
 	const (
 		workflowUsage = "Usage: ai-dev workflow <state|transition|next|guide|approve|abandon> [options]\n"
 		topUsage      = "Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|update|version|help|completion> [options]\n"
-		guideUsage    = "Usage: ai-dev workflow guide [--format text|json] <feature-id>\n"
+		guideUsage    = "Usage: ai-dev workflow guide [--format text|json] [--shell posix|powershell] <feature-id>\n"
 	)
 	cases := []struct {
 		args []string

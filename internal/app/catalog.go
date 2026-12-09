@@ -67,7 +67,7 @@ var (
 	agentValues     = catalogAgentValues()
 	roleValues      = roleNames()
 	roleAgentValues = roleAgentPairs()
-	shellValues     = []string{"bash", "zsh"}
+	shellValues     = []string{"bash", "zsh", "powershell"}
 	// The extension kinds come from the advisor (F016-FR-001, FR-026).
 	kindValues = adviseKindValues()
 	// The stack choices come from the stack catalog (F017-FR-021, A1).
@@ -229,7 +229,9 @@ var catalog = []commandSpec{
 	{path: []string{"workflow", "next"}, description: "Recommend the next Spec-Driven Development step", usage: workflowNextUsage,
 		args: []argSpec{featureArg()}, options: []optionSpec{formatOption()}, changes: changesNothing, exitCodes: exitCodesDomain},
 	{path: []string{"workflow", "guide"}, description: "Guide the next human actions, with command templates (read-only)", usage: workflowGuideUsage,
-		args: []argSpec{featureArg()}, options: []optionSpec{formatOption()}, changes: changesNothing, exitCodes: exitCodesDomain},
+		args: []argSpec{featureArg()}, options: []optionSpec{formatOption(),
+			{name: "shell", value: "SHELL", values: []string{"posix", "powershell"}, description: "Shell the templates are for (default powershell on Windows, posix elsewhere)"}},
+		changes: changesNothing, exitCodes: exitCodesDomain},
 	workflowGateSpec("approve", workflowApproveUsage, "Record a human approval and apply its transition", "Why (optional)"),
 	workflowGateSpec("abandon", workflowAbandonUsage, "Record a human abandonment", "Why (required)"),
 	{path: []string{"init"}, description: "Initialize Git interactively (needs a terminal)", usage: gitWizardUsage,

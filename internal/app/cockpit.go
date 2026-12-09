@@ -246,7 +246,7 @@ func featureRow(root fs.FS, featureID string, selector guide.Selector) cockpit.F
 	}
 	if !guidance.Valid() {
 		fmt.Fprintf(&detail, "ai-dev: internal error: workflow guide report cannot be rendered for feature %q\n", featureID)
-	} else if err := report.WriteGuideText(&detail, guidance); err != nil {
+	} else if err := report.WriteGuideTextShell(&detail, guidance, defaultGuideShell); err != nil {
 		fmt.Fprintf(&detail, "write workflow guide report: %v\n", err)
 	}
 	row := cockpit.FeatureRow{
