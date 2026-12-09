@@ -20,8 +20,11 @@ type Spec struct {
 	// ProcessGroup starts the process in its own process group. Cancelling
 	// it signals the whole group, and when it ends any process left in the
 	// group is killed, so no descendant outlives it (Feature 017 review M1).
-	// It has effect on Unix systems only.
+	// On Windows, the process tree is a Job Object (Feature 020).
 	ProcessGroup bool
+	// Batch decides whether a .cmd or .bat program may run on Windows;
+	// the zero value never lets cmd.exe parse the arguments (F020-FR-008).
+	Batch BatchPolicy
 }
 
 // ExitStatus distinguishes a normal process exit from signal termination.

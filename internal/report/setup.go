@@ -32,6 +32,7 @@ type SetupAgent struct {
 	ID           string
 	Label        string
 	Availability string
+	Note         string // unsafe_launcher on Windows (Feature 020), else empty
 	Chosen       bool
 }
 
@@ -123,6 +124,9 @@ func WriteSetupText(w io.Writer, r SetupReport) error {
 			chosen = "yes"
 		}
 		fmt.Fprintf(&out, "  agent %s availability=%s chosen=%s", a.ID, a.Availability, chosen)
+		if a.Note != "" {
+			fmt.Fprintf(&out, " note=%s", a.Note)
+		}
 		if warning := a.warning(); warning != "" {
 			fmt.Fprintf(&out, " warning=%s", warning)
 		}
@@ -147,6 +151,7 @@ func WriteSetupJSON(w io.Writer, r SetupReport) error {
 		ID           string `json:"id"`
 		Label        string `json:"label"`
 		Availability string `json:"availability"`
+		Note         string `json:"note,omitempty"`
 		Chosen       bool   `json:"chosen"`
 	}
 	type wireRole struct {

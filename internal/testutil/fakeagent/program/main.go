@@ -15,6 +15,8 @@
 //	record                      write its arguments as JSON to $AI_DEV_FAKE_RECORD
 //	env                         print its environment, one entry per line
 //	nvim                        print "NVIM $AI_DEV_FAKE_NVIM_VERSION" as nvim --version does
+//
+// Installed as calc, it only creates $AI_DEV_FAKE_SENTINEL.
 package main
 
 import (
@@ -36,8 +38,16 @@ func main() {
 		_ = os.WriteFile(marker, nil, 0o600) // proves the program ran
 	}
 	mode, args := os.Getenv("AI_DEV_FAKE_MODE"), os.Args[1:]
-	if mode == "" && strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe") == "nvim" {
-		mode = "nvim"
+	switch strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe") {
+	case "nvim":
+		if mode == "" {
+			mode = "nvim"
+		}
+	case "calc":
+		// A sentinel: installed as calc, it proves a command injected
+		// through cmd.exe ran.
+		_ = os.WriteFile(os.Getenv("AI_DEV_FAKE_SENTINEL"), nil, 0o600)
+		return
 	}
 	if mode == "" && len(args) > 0 {
 		mode, args = args[0], args[1:]

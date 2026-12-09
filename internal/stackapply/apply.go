@@ -319,6 +319,10 @@ func runStep(ctx context.Context, launcher system.Launcher, step stack.Step, dir
 		Name: step.Program, Args: step.Argv, Dir: dir, Env: step.Env, Stdout: opts.Stdout, Stderr: opts.Stderr,
 		// No process the step leaves behind may write after it (review M1).
 		ProcessGroup: true,
+		// The arguments come from the catalog and validated metadata
+		// (F020-FR-008): a batch generator (npm.cmd, gradle.bat) may run
+		// only when every one is inert to cmd.exe.
+		Batch: system.BatchCatalogArgs,
 	})
 	if err != nil {
 		if ctx.Err() != nil {

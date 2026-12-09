@@ -116,7 +116,11 @@ func (w *setupWizard) choose(executor system.Executor, root fs.FS) (projectconfi
 	statuses := agent.NewRegistry(executor).List()
 	fmt.Fprintln(w.out, "Agents detected in the catalog:")
 	for i, status := range statuses {
-		fmt.Fprintf(w.out, "  %d. %s (%s): %s\n", i+1, status.Agent.ID, status.Agent.DisplayLabel, status.Availability)
+		note := ""
+		if status.Note != "" {
+			note = " (" + status.Note + ")"
+		}
+		fmt.Fprintf(w.out, "  %d. %s (%s): %s%s\n", i+1, status.Agent.ID, status.Agent.DisplayLabel, status.Availability, note)
 	}
 	prompt := "Which agents does this project work with? (numbers or ids, comma-separated)"
 	if keep {

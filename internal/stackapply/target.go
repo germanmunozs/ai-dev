@@ -91,7 +91,7 @@ func LanguageNotice(ctx context.Context, ch stack.Choice, goos string, launcher 
 	ctx, cancel := context.WithTimeout(ctx, versionCommandTimeout)
 	defer cancel()
 	var out bytes.Buffer
-	handle, err := launcher.Launch(ctx, system.Spec{Name: argv[0], Args: argv[1:], Stdout: &out, Stderr: &out})
+	handle, err := launcher.Launch(ctx, system.Spec{Name: argv[0], Args: argv[1:], Stdout: &out, Stderr: &out, Batch: system.BatchCatalogArgs})
 	if err != nil {
 		return NoticeLanguageVersionMissing
 	}

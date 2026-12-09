@@ -12,7 +12,11 @@ import (
 type OSLauncher struct{}
 
 func (OSLauncher) Launch(ctx context.Context, spec Spec) (Handle, error) {
-	cmd := exec.CommandContext(ctx, spec.Name, spec.Args...)
+	name, args, err := resolveProgram(spec)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = spec.Dir
 	cmd.Stdin = spec.Stdin
 	cmd.Stdout = spec.Stdout
