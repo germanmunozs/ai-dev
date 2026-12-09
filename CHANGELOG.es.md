@@ -14,6 +14,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.7.1-dev+<commit>` en lugar de `v0.6.1-dev+<commit>`.
 
+### Fixed
+
+- Human Gates (006): una decisión registrada cuyo `decided_at` no es una fecha-hora RFC 3339 exacta (por ejemplo, una hora de un dígito, `T4:32:07Z`, que el parser de Go acepta) o es el tiempo cero (`0001-01-01T00:00:00Z`) ahora invalida el historial, como cualquier otra entrada mal formada; antes se leía como una decisión. ai-dev nunca escribe esos valores. Lo encontró el fuzzing del nuevo CI de Windows.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

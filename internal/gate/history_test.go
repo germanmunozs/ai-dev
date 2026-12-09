@@ -75,9 +75,15 @@ func TestReadHistoryRefusesInvalidRecords(t *testing.T) {
 		"unknown decision":        `{"human_gates":[{"feature_id":"f","decision":"approve","approver":"a","from_state":"implemented","to_state":"approved","decided_at":"2026-11-25T14:32:07Z"}]}`,
 		"unrecognized state":      `{"human_gates":[{"feature_id":"f","decision":"approval","approver":"a","from_state":"Implemented","to_state":"approved","decided_at":"2026-11-25T14:32:07Z"}]}`,
 		"decided_at not RFC 3339": `{"human_gates":[{"feature_id":"f","decision":"approval","approver":"a","from_state":"implemented","to_state":"approved","decided_at":"yesterday"}]}`,
-		"reason not a string":     `{"human_gates":[{"feature_id":"f","decision":"approval","approver":"a","from_state":"implemented","to_state":"approved","decided_at":"2026-11-25T14:32:07Z","reason":1}]}`,
-		"not an object":           `[]`,
-		"invalid JSON":            `{"human_gates":[`,
+		// time.Parse accepts a one-digit hour, which RFC 3339 does not; the
+		// zero time is no decision's time (found by FuzzReadHistory).
+		"decided_at one-digit hour": `{"human_gates":[{"feature_id":"f","decision":"approval","approver":"a","from_state":"implemented","to_state":"approved","decided_at":"2026-11-25T4:32:07Z"}]}`,
+		"decided_at zero time":      `{"human_gates":[{"feature_id":"f","decision":"approval","approver":"a","from_state":"implemented","to_state":"approved","decided_at":"0001-01-01T00:00:00Z"}]}`,
+		"decided_at zero, short":    `{"human_gates":[{"feature_id":"f","decision":"approval","approver":"a","from_state":"implemented","to_state":"approved","decided_at":"0001-01-01T0:00:00Z"}]}`,
+		"decided_at lowercase t":    `{"human_gates":[{"feature_id":"f","decision":"approval","approver":"a","from_state":"implemented","to_state":"approved","decided_at":"2026-11-25t14:32:07Z"}]}`,
+		"reason not a string":       `{"human_gates":[{"feature_id":"f","decision":"approval","approver":"a","from_state":"implemented","to_state":"approved","decided_at":"2026-11-25T14:32:07Z","reason":1}]}`,
+		"not an object":             `[]`,
+		"invalid JSON":              `{"human_gates":[`,
 	}
 	for name, record := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -92,6 +98,19 @@ func TestReadHistoryRefusesInvalidFeatureIDs(t *testing.T) {
 	for _, id := range []string{"..", "a/b", "", "."} {
 		if _, ok := ReadHistory(historyFS(`{}`), id); ok {
 			t.Errorf("ReadHistory accepted feature id %q", id)
+		}
+	}
+}
+
+func TestRFC3339DateTime(t *testing.T) {
+	for s, want := range map[string]bool{
+		"2026-11-25T14:32:07Z": true, "2026-11-25T14:32:07.5Z": true, "2026-11-25T14:32:07.123456789+01:00": true,
+		"2026-11-26T08:00:00-03:30": true, "2026-11-25T4:32:07Z": false, "2026-11-25T14:32:07": false,
+		"2026-11-25T14:32:07.Z": false, "2026-11-25t14:32:07Z": false, "2026-11-25T14:32:07z": false,
+		"2026-11-25T14:32:07+0100": false, "2026-11-25 14:32:07Z": false, "": false,
+	} {
+		if got := rfc3339DateTime(s); got != want {
+			t.Errorf("rfc3339DateTime(%q) = %v, want %v", s, got, want)
 		}
 	}
 }

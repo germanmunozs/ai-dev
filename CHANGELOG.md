@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - `scripts/install-dev.sh` marks development builds as `v0.7.1-dev+<commit>` instead of `v0.6.1-dev+<commit>`.
 
+### Fixed
+
+- Human Gates (006): a recorded decision whose `decided_at` is not an exact RFC 3339 date-time (for example a one-digit hour, `T4:32:07Z`, which Go's parser accepts) or is the zero time (`0001-01-01T00:00:00Z`) now makes the history invalid, like any other malformed entry; before, it was read as a decision. ai-dev itself never writes such values. Found by fuzzing on the new Windows CI.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added
