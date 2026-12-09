@@ -50,10 +50,10 @@ func powershells(t *testing.T) map[string]string {
 func powershellSentinels(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"ai-dev", "claude", "codex", "select", "run", "after", "then", "report", "replace", "not", "ai-dev:"} {
-		if strings.Contains(name, ":") && runtime.GOOS == "windows" {
-			continue // ntfs-name: no file may be named so on Windows
-		}
+	// As in the POSIX corpus, a program literally named "ai-dev:" is not a
+	// sentinel: the status line would run it in any shell; what matters is
+	// that no value it carries is expanded or executed.
+	for _, name := range []string{"ai-dev", "claude", "codex", "select", "run", "after", "then", "report", "replace", "not"} {
 		fakeagent.Install(t, dir, name)
 	}
 	return dir

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/gate"
@@ -102,6 +103,7 @@ func TestWorkflowGateRefusalInvalidRecordMatrix(t *testing.T) {
 				t.Fatal(err)
 			}
 			recordPath := filepath.Join(dir, workflow.RecordFileName)
+			restoreAccess := func() {}
 			switch kind {
 			case "directory":
 				if err := os.Mkdir(recordPath, 0o755); err != nil {
@@ -118,8 +120,7 @@ func TestWorkflowGateRefusalInvalidRecordMatrix(t *testing.T) {
 				if err := os.WriteFile(recordPath, []byte(`{"state":"specified"}`), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				access.DenyRead(t, recordPath)
-				defer os.Chmod(recordPath, 0o644)
+				restoreAccess = access.DenyRead(t, recordPath)
 			}
 			if kind == "unreadable" {
 				var out, errOut bytes.Buffer
@@ -128,12 +129,11 @@ func TestWorkflowGateRefusalInvalidRecordMatrix(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if code != 1 || !bytes.Contains(out.Bytes(), []byte("state_invalid")) || info.Mode().Perm() != 0 {
+				// Mode 0 is how POSIX shows it; on Windows a deny entry does.
+				if code != 1 || !bytes.Contains(out.Bytes(), []byte("state_invalid")) || (runtime.GOOS != "windows" && info.Mode().Perm() != 0) {
 					t.Fatalf("code=%d mode=%o out=%q err=%q", code, info.Mode().Perm(), out.String(), errOut.String())
 				}
-				if err := os.Chmod(recordPath, 0o644); err != nil {
-					t.Fatal(err)
-				}
+				restoreAccess()
 				content, err := os.ReadFile(recordPath)
 				if err != nil {
 					t.Fatal(err)

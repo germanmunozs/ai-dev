@@ -9,50 +9,43 @@ import (
 
 // F020-FR-007, research R-05.
 func TestLockDirectory(t *testing.T) {
-	dir := t.TempDir()
-	open := func() *os.File {
-		f, err := os.Open(dir)
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	dir := filepath.Join(t.TempDir(), "f")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	open := func(path string) *os.File {
+		f, err := os.Open(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { f.Close() })
 		return f
 	}
-	unlock, err := LockDirectory(open())
+	unlock, err := LockDirectory(open(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LockDirectory(open()); !errors.Is(err, ErrLockHeld) {
+	if _, err := LockDirectory(open(dir)); !errors.Is(err, ErrLockHeld) {
 		t.Fatalf("second lock: %v, want ErrLockHeld", err)
 	}
-	// Work inside the directory is not affected, nor is reading it.
-	tmp, target := filepath.Join(dir, "tmp"), filepath.Join(dir, "record.json")
-	if err := os.WriteFile(target, []byte("old"), 0o600); err != nil {
-		t.Fatal(err)
+	// A console standing in the directory, which opens it without delete
+	// sharing, neither blocks the lock nor is blocked by it; the directory
+	// can still be renamed, and the lock follows it.
+	if err := os.Rename(dir, dir+"-moved"); err != nil {
+		t.Fatalf("rename a locked directory: %v", err)
 	}
-	if err := os.WriteFile(tmp, []byte("new"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	if err := root.Rename("tmp", "record.json"); err != nil {
-		t.Fatalf("rename inside a locked directory: %v", err)
-	}
-	if _, err := os.ReadDir(dir); err != nil {
-		t.Fatalf("list a locked directory: %v", err)
-	}
-	// Moving the locked directory itself is refused.
-	if err := os.Rename(dir, dir+"-moved"); err == nil {
-		os.Rename(dir+"-moved", dir)
-		t.Error("a locked directory was moved")
+	if _, err := LockDirectory(open(dir + "-moved")); !errors.Is(err, ErrLockHeld) {
+		t.Fatalf("the lock did not follow the directory: %v", err)
 	}
 	unlock()
-	unlock2, err := LockDirectory(open())
+	unlock2, err := LockDirectory(open(dir + "-moved"))
 	if err != nil {
 		t.Fatalf("lock after unlock: %v", err)
 	}
 	unlock2()
+	locks := filepath.Join(os.Getenv("LOCALAPPDATA"), "ai-dev", "state", "locks")
+	if err := ValidateOwnerOnly(locks); err != nil {
+		t.Errorf("lock directory: %v", err)
+	}
 }

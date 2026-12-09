@@ -181,7 +181,7 @@ func TestRunWorkflowGuideHasNoSideEffects(t *testing.T) {
 }
 
 func TestRunDispatchesWorkflowGuide(t *testing.T) {
-	code, stdout, stderr, executor, launcher := runDispatcher(t, []string{"workflow", "guide", workflowTestFeature}, workflowFixture(nil))
+	code, stdout, stderr, executor, launcher := runDispatcher(t, []string{"workflow", "guide", "--shell", "posix", workflowTestFeature}, workflowFixture(nil))
 	const wantFirst = "ai-dev: outcome=step_recommended feature=\"004-workflow-state\" state=draft activity=specify role=specification agent=claude-code availability=unavailable source=built_in note="
 	if code != 0 || stderr != "" || !strings.HasPrefix(stdout, wantFirst) {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)

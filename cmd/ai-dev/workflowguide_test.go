@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -97,7 +98,7 @@ func TestWorkflowGuideBinaryContract(t *testing.T) {
 			env := append(guideAgentEnv(t, marker, tc.agents...), "HOME="+t.TempDir())
 			before := guideRepoDigest(t, repo)
 
-			cmd := exec.Command(bin, "workflow", "guide", "f")
+			cmd := exec.Command(bin, "workflow", "guide", "--shell", "posix", "f")
 			cmd.Dir, cmd.Env = repo, env
 			stdout, stderr, code := runCommand(cmd)
 			if code != 0 || stderr != "" || !strings.HasPrefix(stdout, tc.wantText) {
@@ -107,7 +108,7 @@ func TestWorkflowGuideBinaryContract(t *testing.T) {
 				t.Fatalf("text stdout = %q, want exactly %q", stdout, tc.wantText)
 			}
 
-			cmd = exec.Command(bin, "workflow", "guide", "--format", "json", "f")
+			cmd = exec.Command(bin, "workflow", "guide", "--format", "json", "--shell", "posix", "f")
 			cmd.Dir, cmd.Env = repo, env
 			stdout, stderr, code = runCommand(cmd)
 			if code != 0 || stderr != "" || (tc.wantJSON != "" && stdout != tc.wantJSON) {
@@ -143,7 +144,7 @@ func TestWorkflowGuideBinaryOutcomesAndUsage(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := makeWorkflowNextRepo(t, tc.record, tc.files...)
-			cmd := exec.Command(bin, "workflow", "guide", tc.id)
+			cmd := exec.Command(bin, "workflow", "guide", "--shell", "posix", tc.id)
 			cmd.Dir = repo
 			stdout, stderr, code := runCommand(cmd)
 			if code != tc.code || stderr != "" || !strings.HasPrefix(stdout, tc.first) {
@@ -209,7 +210,7 @@ func TestNoAutonomousCapabilityExists(t *testing.T) {
 		}
 	}
 	for _, variable := range []string{"AI_DEV_AUTONOMOUS=1", "AI_DEV_MODE=autonomous", "AI_DEV_EXECUTE=1"} {
-		cmd := exec.Command(bin, "workflow", "guide", "f")
+		cmd := exec.Command(bin, "workflow", "guide", "--shell", "posix", "f")
 		cmd.Dir, cmd.Env = repo, append(append([]string{}, env...), variable)
 		stdout, stderr, code := runCommand(cmd)
 		if code != 0 || stderr != "" || !strings.Contains(stdout, ")instruction(") {
@@ -221,5 +222,20 @@ func TestNoAutonomousCapabilityExists(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("a coding agent ran")
+	}
+}
+
+// F020-FR-012: the binary writes PowerShell templates by default on
+// Windows and POSIX ones elsewhere; the tests above ask for POSIX.
+func TestWorkflowGuideBinaryDefaultShell(t *testing.T) {
+	bin := buildWorkflowNextBinary(t)
+	specified := `{"state":"specified"}`
+	repo := makeWorkflowNextRepo(t, &specified, "spec.md")
+	cmd := exec.Command(bin, "workflow", "guide", "f")
+	cmd.Dir = repo
+	stdout, stderr, code := runCommand(cmd)
+	powershell := strings.Contains(stdout, "& 'ai-dev' 'workflow'")
+	if code != 0 || stderr != "" || powershell != (runtime.GOOS == "windows") {
+		t.Fatalf("code=%d stderr=%q PowerShell templates=%v on %s:\n%s", code, stderr, powershell, runtime.GOOS, stdout)
 	}
 }
