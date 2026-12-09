@@ -3,6 +3,7 @@ package winfs
 import (
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/sys/windows"
 )
@@ -22,6 +23,11 @@ var reserved = map[string]bool{
 func ValidName(name string) error {
 	invalid := &Error{Code: "invalid_name", Path: name}
 	if name == "" || name == "." || name == ".." {
+		return invalid
+	}
+	// Windows stores names in UTF-16; invalid UTF-8 would be stored as
+	// U+FFFD, another name than the one given (found by FuzzWindowsName).
+	if !utf8.ValidString(name) {
 		return invalid
 	}
 	for _, r := range name {
