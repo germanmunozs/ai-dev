@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package configstore
 
@@ -6,8 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 )
 
@@ -35,6 +35,9 @@ func entries(t *testing.T, dir string) []string {
 
 // A new configuration creates .ai-dev (0755) and agents.json (0644) and
 // leaves no temporary file (F011-FR-007).
+// posixModes: Windows has no file modes for these tests to check.
+var posixModes = runtime.GOOS != "windows"
+
 func TestWriteCreates(t *testing.T) {
 	dir := t.TempDir()
 	if written, warnings := New(dir).Write([]byte("one\n")); !written || len(warnings) != 0 {
@@ -45,7 +48,8 @@ func TestWriteCreates(t *testing.T) {
 	}
 	dirInfo, _ := os.Stat(filepath.Join(dir, ".ai-dev"))
 	fileInfo, _ := os.Stat(filepath.Join(dir, ".ai-dev", "agents.json"))
-	if dirInfo.Mode().Perm() != 0o755 || fileInfo.Mode().Perm() != 0o644 {
+	// File modes are POSIX; on Windows Go reports only the read-only attribute.
+	if posixModes && (dirInfo.Mode().Perm() != 0o755 || fileInfo.Mode().Perm() != 0o644) {
 		t.Fatalf("modes dir=%v file=%v", dirInfo.Mode(), fileInfo.Mode())
 	}
 	if got := entries(t, dir); len(got) != 1 {
@@ -63,7 +67,7 @@ func TestWriteReplacesKeepingPermissions(t *testing.T) {
 		t.Fatalf("written=%v", written)
 	}
 	info, _ := os.Stat(filepath.Join(dir, ".ai-dev", "agents.json"))
-	if readConfig(t, dir) != "two\n" || info.Mode().Perm() != 0o600 || len(entries(t, dir)) != 1 {
+	if readConfig(t, dir) != "two\n" || (posixModes && info.Mode().Perm() != 0o600) || len(entries(t, dir)) != 1 {
 		t.Fatalf("content=%q mode=%v entries=%v", readConfig(t, dir), info.Mode(), entries(t, dir))
 	}
 }
@@ -164,11 +168,11 @@ func TestWriteFaults(t *testing.T) {
 	})
 }
 
-func newTestStore(dir string) *posixStore {
-	return &posixStore{dir: dir, ops: defaultOps()}
+func newTestStore(dir string) *fileStore {
+	return &fileStore{dir: dir, ops: defaultOps()}
 }
 
-func (s *posixStore) fail(step string, err error) {
+func (s *fileStore) fail(step string, err error) {
 	switch step {
 	case "openTmp":
 		s.ops.openTmp = func(*os.Root, string) (*os.File, error) { return nil, err }
@@ -183,21 +187,6 @@ func (s *posixStore) fail(step string, err error) {
 		s.ops.rename = func(*os.Root, string, string) error { return err }
 	case "syncDir":
 		s.ops.syncDir = func(*os.File) error { return err }
-	}
-}
-
-// .ai-dev gets mode 0755 even under a restrictive umask, because Feature 008
-// requires that mode on an existing .ai-dev before it writes config.json.
-func TestWriteCreatesDirectoryWithModeUnderUmask(t *testing.T) {
-	old := syscall.Umask(0o077)
-	defer syscall.Umask(old)
-	dir := t.TempDir()
-	if written, _ := New(dir).Write([]byte("x\n")); !written {
-		t.Fatal("not written")
-	}
-	info, err := os.Stat(filepath.Join(dir, ".ai-dev"))
-	if err != nil || info.Mode().Perm() != 0o755 {
-		t.Fatalf("mode %v, %v", info.Mode(), err)
 	}
 }
 

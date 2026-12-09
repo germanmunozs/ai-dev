@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package configstore
 
@@ -16,7 +16,9 @@ import (
 
 const tempPrefix = ".agents.json."
 
-type posixStore struct {
+// fileStore writes .ai-dev/agents.json by an atomic replace on macOS, Linux
+// and Windows (Feature 020); ops and openProject hold what differs.
+type fileStore struct {
 	dir string
 	ops ops
 }
@@ -37,37 +39,18 @@ type ops struct {
 	afterStep func(step string)
 }
 
-func newPlatformStore(dir string) Store { return &posixStore{dir: dir, ops: defaultOps()} }
-
-func defaultOps() ops {
-	return ops{
-		lstat:   func(root *os.Root, name string) (fs.FileInfo, error) { return root.Lstat(name) },
-		mkdir:   func(root *os.Root, name string) error { return root.Mkdir(name, 0o755) },
-		openDir: func(root *os.Root, name string) (*os.File, error) { return root.Open(name) },
-		openTmp: func(root *os.Root, name string) (*os.File, error) {
-			return root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		},
-		chmodTmp:  func(file *os.File, perm fs.FileMode) error { return file.Chmod(perm) },
-		writeTmp:  func(file *os.File, data []byte) error { _, err := file.Write(data); return err },
-		syncTmp:   func(file *os.File) error { return file.Sync() },
-		closeTmp:  func(file *os.File) error { return file.Close() },
-		rename:    func(root *os.Root, oldname, newname string) error { return root.Rename(oldname, newname) },
-		remove:    func(root *os.Root, name string) error { return root.Remove(name) },
-		syncDir:   func(file *os.File) error { return file.Sync() },
-		afterStep: func(string) {},
-	}
-}
+func newPlatformStore(dir string) Store { return &fileStore{dir: dir, ops: defaultOps()} }
 
 // Write follows research R-03: check .ai-dev (creating it if absent), open
 // it as its own root and confirm it is the directory just checked, so every
 // later step stays inside that directory even if the path is swapped; refuse
 // a non-regular agents.json, then write a temporary file, sync, rename and
 // sync the directory. Each refusal says why (review L3, L5).
-func (s *posixStore) Write(data []byte) (bool, []string) {
+func (s *fileStore) Write(data []byte) (bool, []string) {
 	fail := func(format string, args ...any) (bool, []string) {
 		return false, []string{"ai-dev: setup: " + fmt.Sprintf(format, args...)}
 	}
-	root, err := os.OpenRoot(s.dir)
+	root, err := openProject(s.dir)
 	if err != nil {
 		return fail("cannot open the project directory: %v", err)
 	}

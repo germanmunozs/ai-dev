@@ -5,17 +5,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 // The setup commands, agent select and workflow guide start no agent and
 // never touch Git (SC-002, F011-FR-008), and apply is reproducible (SC-006).
 func TestSetupStartsNothingAndLeavesGitAlone(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T043: the configuration store refuses on Windows until phase 3")
-	}
 	realGit, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git unavailable")
@@ -46,11 +44,9 @@ func TestSetupStartsNothingAndLeavesGitAlone(t *testing.T) {
 
 	fakes := t.TempDir()
 	log := filepath.Join(t.TempDir(), "invocations.log")
+	// Each fake creates log if it ever runs.
 	for _, name := range []string{"claude", "codex", "git"} {
-		script := "#!/bin/sh\necho " + name + " \"$@\" >> '" + log + "'\nexit 1\n"
-		if err := os.WriteFile(filepath.Join(fakes, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		fakeagent.Install(t, fakes, name)
 	}
 	apply := []string{"setup", "apply", "--agent", "claude-code", "--agent", "codex-cli",
 		"--role", "specification=claude-code", "--role", "planning=claude-code", "--role", "implementation=claude-code",
@@ -59,7 +55,7 @@ func TestSetupStartsNothingAndLeavesGitAlone(t *testing.T) {
 		t.Helper()
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = project
-		cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=" + fakes}
+		cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=" + fakes, "AI_DEV_FAKE_MARKER=" + log}
 		cmd.Stdin = strings.NewReader("")
 		output, err := cmd.Output()
 		var exit *exec.ExitError
