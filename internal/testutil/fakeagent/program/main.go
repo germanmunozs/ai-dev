@@ -20,12 +20,18 @@
 //	tool                        a fake tool: as git, create $AI_DEV_TEST_MARKER and print "true"; otherwise nothing
 //	echo                        print "FAKE:<its name>" and one "ARG:<argument>" line each; exit $FAKE_EXIT
 //	print <text> [fail]         print text without a newline; exit 7 with "fail"
+//	marker                      create $AI_DEV_MARKER_DIR/<its name>.ran
+//	calls                       append CALL, each argument and END, each followed by a NUL byte, to
+//	                            $FAKE_AGENT_LOG; as sh, create $AI_DEV_SH_MARKER and exit 99 instead
+//	script                      run <itself without .exe>.sh with $AI_DEV_FAKE_SH and its arguments, as
+//	                            one process tree that ends with it; for the plugin's Lua tests on Windows
 //
 // Installed as calc, it only creates $AI_DEV_FAKE_SENTINEL.
 package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -36,6 +42,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/system"
 )
 
 func main() {
@@ -106,6 +114,25 @@ func main() {
 		}
 		code, _ := strconv.Atoi(os.Getenv("FAKE_EXIT"))
 		os.Exit(code)
+	case "calls":
+		if name() == "sh" {
+			_ = os.WriteFile(os.Getenv("AI_DEV_SH_MARKER"), nil, 0o600)
+			os.Exit(99)
+		}
+		record := "CALL\x00" + strings.Join(append(args, "END"), "\x00") + "\x00"
+		file, err := os.OpenFile(os.Getenv("FAKE_AGENT_LOG"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+		if err != nil {
+			fail(err)
+		}
+		_, err = file.WriteString(record) // one write, so concurrent calls append whole records
+		file.Close()
+		if err != nil {
+			fail(err)
+		}
+	case "script":
+		runScript(args)
+	case "marker":
+		_ = os.WriteFile(filepath.Join(os.Getenv("AI_DEV_MARKER_DIR"), name()+".ran"), nil, 0o600)
 	case "print":
 		if len(args) > 0 {
 			fmt.Print(args[0])
@@ -214,6 +241,37 @@ func detach(args []string) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// runScript runs the shell script beside the executable with Git for
+// Windows' sh. The arguments reach sh as they are, never through cmd.exe;
+// MSYS=noglob keeps sh from expanding them. ProcessGroup puts sh and its
+// children in a Job Object that is killed when this process ends, so a
+// stopped fake leaves no script running.
+func runScript(args []string) {
+	self, err := os.Executable()
+	if err != nil {
+		fail(err)
+	}
+	sh := os.Getenv("AI_DEV_FAKE_SH")
+	script := strings.TrimSuffix(self, filepath.Ext(self)) + ".sh"
+	handle, err := system.OSLauncher{}.Launch(context.Background(), system.Spec{
+		Name:         sh,
+		Args:         append([]string{script}, args...),
+		Stdin:        os.Stdin,
+		Stdout:       os.Stdout,
+		Stderr:       os.Stderr,
+		Env:          []string{"MSYS=noglob", "PATH=" + filepath.Dir(sh) + string(os.PathListSeparator) + os.Getenv("PATH")},
+		ProcessGroup: true,
+	})
+	if err != nil {
+		fail(err)
+	}
+	status, err := handle.Wait()
+	if err != nil && !status.Exited {
+		fail(err)
+	}
+	os.Exit(status.ExitCode)
 }
 
 // name is the executable's name without ".exe".

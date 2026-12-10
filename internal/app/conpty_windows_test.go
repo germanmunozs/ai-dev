@@ -2,8 +2,6 @@ package app
 
 import (
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -11,30 +9,12 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-
-	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 )
 
 // The Windows counterpart of the PTY tests (Feature 020, research R-12,
 // T061–T063): ai-dev runs attached to a pseudo-console (ConPTY), and the
 // tests read the screen it draws. ConPTY re-renders the output, so they
 // assert on a screen model, not on the bytes ai-dev wrote.
-
-// buildBinary builds ai-dev once per test.
-func buildBinary(t *testing.T) string {
-	t.Helper()
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin := filepath.Join(t.TempDir(), exe.Name("ai-dev"))
-	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
-	build.Dir = repoRoot
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build ai-dev: %v\n%s", err, output)
-	}
-	return bin
-}
 
 // conpty is one process on a pseudo-console.
 type conpty struct {

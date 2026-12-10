@@ -94,7 +94,7 @@ func openFile(ctx context.Context, deps openDependencies, path string, line, col
 	if errors.As(err, &pathErr) {
 		return openResult{Outcome: "path_refused", Reason: pathErr.Reason}
 	}
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows" {
 		return openResult{Outcome: "editor_unavailable", Reason: editor.ReasonPlatformUnsupported, loc: loc}
 	}
 	if endpoint := deps.Getenv("NVIM"); endpoint != "" {
@@ -152,7 +152,7 @@ var openReasonText = map[string]string{
 	editor.ReasonNoAnswer:            "the Neovim named by $NVIM does not answer",
 	editor.ReasonNotNeovim:           "the program named by $NVIM is not Neovim",
 	editor.ReasonVersionUnsupported:  "the Neovim named by $NVIM is older than 0.11.7",
-	editor.ReasonPlatformUnsupported: "ai-dev open supports macOS and Linux only",
+	editor.ReasonPlatformUnsupported: "ai-dev open supports macOS, Linux and Windows only",
 	"no_terminal":                    "$NVIM is not set and standard input and output are not a terminal",
 	"nvim_not_found":                 "$NVIM is not set and nvim is not on the search path",
 }

@@ -70,6 +70,7 @@ var unsafeAllowed = map[string]bool{
 	"internal/winfs/dacl_windows.go":             true,
 	"internal/winfs/rename_windows.go":           true,
 	"internal/testutil/access/access_windows.go": true, // a token's privileges, in tests
+	"internal/editor/endpoint_windows.go":        true, // WaitNamedPipeW's name
 }
 
 func TestMutationPermitCannotBeBypassed(t *testing.T) {

@@ -209,6 +209,39 @@ jobs:
           AI_DEV_REQUIRE_PWSH: '1'
         run: go test -count=1 -timeout 60m ./...
 
+      # Feature 020 (T070): the Neovim tests on Windows, with the same two
+      # versions as the gates job, each from its release zip pinned by the
+      # SHA-256 of its release asset.
+      - name: Install Neovim
+        run: |
+          set -euo pipefail
+          case "$RUNNER_ARCH" in
+            X64)
+              asset=nvim-win64
+              digests="v0.11.7=7b10e6e08b14bf256422b72cfe706ef0452fd9c0a40e138426e1af09803d697f v0.12.6=4e12b7103b601ffc8f25954b4da100f339faa73dccb69a5b135e897fa3d893ed" ;;
+            ARM64)
+              asset=nvim-win-arm64
+              digests="v0.11.7=8e4fff5c06eee1b1bb6dead9be74da5f7c59b540c3f90409bd17b85971c03b5d v0.12.6=2e58d259ffcc6145e5112ea02330126c6b57da09087bb9265fb2fa9aa10b485c" ;;
+          esac
+          for entry in $digests; do
+            version=${entry%%=*}
+            archive="$RUNNER_TEMP/$asset-$version.zip"
+            curl -fsSL -o "$archive" "https://github.com/neovim/neovim/releases/download/$version/$asset.zip"
+            echo "${entry#*=}  $archive" | sha256sum -c -
+            mkdir -p "$RUNNER_TEMP/nvim-$version"
+            unzip -q "$archive" -d "$RUNNER_TEMP/nvim-$version"
+            mv "$RUNNER_TEMP/nvim-$version/$asset"/* "$RUNNER_TEMP/nvim-$version/"
+          done
+
+      - name: Neovim tests
+        run: |
+          set -euo pipefail
+          for version in v0.11.7 v0.12.6; do
+            bin="$RUNNER_TEMP/nvim-$version/bin"
+            test "$("$bin/nvim" --version | head -1 | tr -d '\r')" = "NVIM $version"
+            PATH="$bin:$PATH" AI_DEV_REQUIRE_NVIM=1 go test -count=1 -run '^TestNvim' ./...
+          done
+
       # The race detector needs cgo; the runner image's MinGW gcc provides it.
       - name: Race detector
         if: runner.arch == 'X64'

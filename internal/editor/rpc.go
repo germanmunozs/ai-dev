@@ -1,7 +1,8 @@
 package editor
 
 import (
-	"net"
+	"errors"
+	"io"
 	"time"
 )
 
@@ -17,9 +18,16 @@ var (
 // structured: a method name and its arguments as values, never a command
 // string (F014-FR-005).
 type Client struct {
-	conn     net.Conn
+	conn     stream
 	nextID   int64
 	deadline time.Time
+}
+
+// stream is the connection to Neovim: a Unix socket, or a named pipe on
+// Windows (Feature 020, research R-16).
+type stream interface {
+	io.ReadWriteCloser
+	SetDeadline(time.Time) error
 }
 
 // CallError is an error response from Neovim, with its raw message.
@@ -29,11 +37,16 @@ func (e *CallError) Error() string { return "neovim: " + e.Message }
 
 var errNoAnswer = &EndpointError{Reason: ReasonNoAnswer}
 
-// Dial connects to the Unix socket at endpoint. Every call through the
-// client ends by deadline.
+// Dial connects to endpoint: a Unix socket, or on Windows a named pipe
+// whose server and owner are checked (dial_windows.go). Every call through
+// the client ends by deadline.
 func Dial(endpoint string, deadline time.Time) (*Client, error) {
-	conn, err := net.DialTimeout("unix", endpoint, min(dialTimeout, time.Until(deadline)))
+	conn, err := dialEndpoint(endpoint, min(dialTimeout, time.Until(deadline)))
 	if err != nil {
+		var refused *EndpointError
+		if errors.As(err, &refused) {
+			return nil, refused
+		}
 		return nil, errNoAnswer
 	}
 	return &Client{conn: conn, deadline: deadline}, nil

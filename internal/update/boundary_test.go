@@ -16,9 +16,9 @@ import (
 var networkImports = []string{"net", "net/http", "net/url", "crypto/tls"}
 
 // localSockets are the files allowed to import net for a local socket
-// only: Neovim's Unix socket (Feature 014). TestEditorDialsUnixOnly keeps
-// them local.
-var localSockets = map[string]bool{"internal/editor/rpc.go": true}
+// only: Neovim's Unix socket (Feature 014; on Windows a named pipe, which
+// needs no net). TestEditorDialsUnixOnly keeps them local.
+var localSockets = map[string]bool{"internal/editor/dial_unix.go": true}
 
 // TestOnlyUpdateUsesTheNetwork proves the plan's boundary gate: outside
 // internal/update, no production file imports a network package, and

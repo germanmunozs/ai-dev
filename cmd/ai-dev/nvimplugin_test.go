@@ -7,11 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 	"github.com/germanmunozs/ai-dev/internal/testutil/nvim"
 )
 
@@ -31,7 +33,7 @@ func luaRun(t *testing.T, extraEnv []string, files ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, bin, "--headless", "--clean", "-l", "nvim/tests/run.lua")
 	cmd.Dir = repoRoot
 	home := t.TempDir()
-	cmd.Env = append([]string{
+	cmd.Env = append(append(platformEnv(t), []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + home,
 		"XDG_CONFIG_HOME=" + filepath.Join(home, "config"),
@@ -40,7 +42,7 @@ func luaRun(t *testing.T, extraEnv []string, files ...string) (string, error) {
 		"XDG_CACHE_HOME=" + filepath.Join(home, "cache"),
 		"TMPDIR=" + t.TempDir(),
 		"AI_DEV_LUA_TESTS=" + strings.Join(files, ","),
-	}, extraEnv...)
+	}...), extraEnv...)
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		err = errors.New("Lua tests timed out after 60 s")
@@ -103,16 +105,11 @@ func TestNvimLuaViews(t *testing.T) {
 func pluginAgentPath(t *testing.T, shMarker string) string {
 	t.Helper()
 	dir := t.TempDir()
-	body := "#!/bin/sh\nprintf '%s\\0' CALL \"$@\" END >> \"$FAKE_AGENT_LOG\"\n"
 	for _, run := range catalogRuns {
-		if err := os.WriteFile(filepath.Join(dir, run.executable), []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		fakeagent.Install(t, dir, run.executable)
 	}
-	sh := "#!/bin/sh\n: > '" + shMarker + "'\nexit 99\n"
-	if err := os.WriteFile(filepath.Join(dir, "sh"), []byte(sh), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	fakeagent.Install(t, dir, "sh")
+	_ = shMarker // passed as $AI_DEV_SH_MARKER by the caller
 	return dir
 }
 
@@ -126,6 +123,8 @@ func TestNvimPluginAsk(t *testing.T) {
 	output, err := luaRun(t, []string{
 		"PATH=" + pluginAgentPath(t, shMarker),
 		"AI_DEV_E2E_BIN=" + bin,
+		"AI_DEV_FAKE_MODE=calls",
+		"AI_DEV_SH_MARKER=" + shMarker,
 		"FAKE_AGENT_LOG=" + agentLog,
 	}, "e2e_ask_test.lua")
 	if err != nil {
@@ -329,13 +328,11 @@ func TestNvimPluginInstall(t *testing.T) {
 
 	markers := t.TempDir()
 	for _, name := range append([]string{"sh", "bash", "zsh", "git", "specify", "curl", "wget"}, catalogExecutables()...) {
-		script := "#!/bin/sh\n: > \"$AI_DEV_MARKER_DIR/" + name + ".ran\"\n"
-		if err := os.WriteFile(filepath.Join(markers, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		fakeagent.Install(t, markers, name)
 	}
 	runLuaEnv(t, []string{
-		"PATH=" + markers + ":/usr/bin:/bin",
+		"PATH=" + markers + string(os.PathListSeparator) + systemPath(),
+		"AI_DEV_FAKE_MODE=marker",
 		"AI_DEV_MARKER_DIR=" + markers,
 		"AI_DEV_TEST_SECRET=sentinel-4d1c9e",
 		"NVIM=" + filepath.Join(t.TempDir(), "not-a-socket"),
@@ -370,3 +367,35 @@ func catalogExecutables() []string {
 }
 
 func strconvQuote(s string) string { return strconv.Quote(s) }
+
+// platformEnv is what the Lua tests need on Windows: the system variables
+// every program expects, Neovim's data directory under the private HOME,
+// and, for the fake ai-dev of nvim/tests/helpers.lua, fakeagent and Git for
+// Windows' sh.
+func platformEnv(t *testing.T) []string {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("git: %v", err)
+	}
+	// Git for Windows: <root>\cmd\git.exe and <root>\usr\bin\sh.exe.
+	sh := filepath.Join(filepath.Dir(filepath.Dir(git)), "usr", "bin", "sh.exe")
+	if _, err := os.Stat(sh); err != nil {
+		t.Fatalf("Git for Windows' sh: %v", err)
+	}
+	local := filepath.Join(t.TempDir(), "local")
+	return []string{
+		"SystemRoot=" + os.Getenv("SystemRoot"),
+		"SystemDrive=" + os.Getenv("SystemDrive"),
+		"TEMP=" + os.Getenv("TEMP"),
+		"TMP=" + os.Getenv("TMP"),
+		"USERPROFILE=" + os.Getenv("USERPROFILE"),
+		"LOCALAPPDATA=" + local,
+		"APPDATA=" + local,
+		"AI_DEV_FAKEAGENT=" + fakeagent.Build(t),
+		"AI_DEV_FAKE_SH=" + sh,
+	}
+}

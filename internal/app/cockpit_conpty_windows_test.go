@@ -60,7 +60,7 @@ func conptyRecord(t *testing.T, project string) string {
 // F020-FR-011, User Story 3: the cockpit draws its panels at the sizes of
 // F012 and F018, and q and Ctrl-C quit with 0.
 func TestCockpitInConPTY(t *testing.T) {
-	bin := buildBinary(t)
+	bin := buildSetupBinary(t)
 	conptyEnvironment(t)
 	for _, size := range [][2]int{{120, 36}, {80, 24}} {
 		for name, quit := range map[string]string{"q": "q", "Ctrl-C": "\x03"} {
@@ -82,7 +82,7 @@ func TestCockpitInConPTY(t *testing.T) {
 
 // A resize to 80×24 keeps every panel reachable.
 func TestCockpitResizeInConPTY(t *testing.T) {
-	bin := buildBinary(t)
+	bin := buildSetupBinary(t)
 	conptyEnvironment(t)
 	c := startConPTY(t, 120, 36, conptyProject(t), bin, "tui")
 	c.waitFor(">[2] Features")
@@ -98,7 +98,7 @@ func TestCockpitResizeInConPTY(t *testing.T) {
 // SC-003 of 012 on Windows: the fake agent receives the instruction as one
 // argument, the exit code is shown, and Enter returns to the feature.
 func TestCockpitRunsTheAgentInConPTY(t *testing.T) {
-	bin := buildBinary(t)
+	bin := buildSetupBinary(t)
 	record := conptyEnvironment(t)
 	c := startConPTY(t, 120, 36, conptyProject(t), bin, "tui")
 	c.waitFor(">[2] Features")
@@ -130,7 +130,7 @@ func TestCockpitRunsTheAgentInConPTY(t *testing.T) {
 // SC-003 of US4 on Windows: an approval from the cockpit leaves the record
 // the typed command leaves.
 func TestCockpitRecordsDecisionsInConPTY(t *testing.T) {
-	bin := buildBinary(t)
+	bin := buildSetupBinary(t)
 	conptyEnvironment(t)
 	project, twin := conptyProject(t), conptyProject(t)
 	c := startConPTY(t, 120, 36, project, bin, "tui")
@@ -165,7 +165,7 @@ func TestCockpitRecordsDecisionsInConPTY(t *testing.T) {
 // 011 on Windows: the wizard writes the configuration, and closing the
 // console in the middle of it leaves no file (review M2 of the analysis).
 func TestSetupWizardInConPTY(t *testing.T) {
-	bin := buildBinary(t)
+	bin := buildSetupBinary(t)
 	conptyEnvironment(t)
 	project := t.TempDir()
 	c := startConPTY(t, 120, 36, project, bin, "setup")
@@ -197,7 +197,7 @@ func TestSetupWizardInConPTY(t *testing.T) {
 // User Story 3 scenario 2: commands that need a terminal refuse without
 // one, as on macOS and Linux.
 func TestTerminalCommandsRefuseWithoutAConsole(t *testing.T) {
-	bin := buildBinary(t)
+	bin := buildSetupBinary(t)
 	conptyEnvironment(t)
 	for _, args := range [][]string{{"tui"}, {"setup"}} {
 		cmd := exec.Command(bin, args...)
