@@ -81,6 +81,9 @@ func startConPTY(t *testing.T, cols, rows int, dir string, argv ...string) *conp
 	}
 	startup := windows.StartupInfoEx{ProcThreadAttributeList: attributes.List()}
 	startup.Cb = uint32(unsafe.Sizeof(startup))
+	// Null standard handles: without STARTF_USESTDHANDLES the child would
+	// inherit go test's redirected ones instead of the pseudo-console's.
+	startup.Flags = windows.STARTF_USESTDHANDLES
 	commandLine, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(argv))
 	if err != nil {
 		t.Fatal(err)
