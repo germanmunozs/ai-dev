@@ -6,7 +6,7 @@
 |---|---|
 | `completion bash` | the bash script on stdout; exit 0 |
 | `completion zsh` | the zsh script on stdout; exit 0 |
-| `completion`, `completion fish`, `completion bash extra` | `Usage: ai-dev completion bash|zsh` on stderr; exit 2; stdout empty |
+| `completion`, `completion fish`, `completion bash extra` | `Usage: ai-dev completion bash|zsh|powershell` on stderr; exit 2; stdout empty |
 
 ## What is completed (F010-FR-007)
 

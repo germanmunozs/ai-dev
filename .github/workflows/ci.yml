@@ -64,6 +64,12 @@ jobs:
           zsh --version
           command -v dash
 
+      # Feature 020: the PowerShell guide templates and completion are tested
+      # in PowerShell 7 on Linux too; the runner image provides it.
+      - name: PowerShell for the guide and completion tests
+        if: runner.os == 'Linux'
+        run: pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+
       - name: gofmt
         run: test -z "$(gofmt -l .)"
 
@@ -79,6 +85,8 @@ jobs:
           done
 
       - name: Tests
+        env:
+          AI_DEV_REQUIRE_PWSH: ${{ runner.os == 'Linux' && '1' || '' }}
         run: go test -count=1 ./...
 
       # Feature 014 (research R-08): the oldest supported Neovim and the
@@ -128,6 +136,8 @@ jobs:
           for target in FuzzWildmatch FuzzCanonicalWriter FuzzAttributeParser FuzzPlanDecoder; do
             go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s ./internal/gitmanager
           done
+          go test -run '^$' -fuzz '^FuzzPowerShellQuote$' -fuzztime 20s ./internal/report
+          go test -run '^$' -fuzz '^FuzzCmdShim$' -fuzztime 20s ./internal/system
 
   # Feature 020: the gates on native Windows, on amd64 and arm64
   # (specs/020-windows-native). Steps run in Git Bash, so they read like the
@@ -185,7 +195,18 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # Windows PowerShell 5.1 and PowerShell 7 run the guide paste and
+      # completion tests; AI_DEV_REQUIRE_PWSH makes a missing one a failure.
+      - name: PowerShell
+        run: |
+          powershell -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+          pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+          node --version
+          npm --version
+
       - name: Tests
+        env:
+          AI_DEV_REQUIRE_PWSH: '1'
         run: go test -count=1 -timeout 60m ./...
 
       # The race detector needs cgo; the runner image's MinGW gcc provides it.
@@ -193,6 +214,7 @@ jobs:
         if: runner.arch == 'X64'
         env:
           CGO_ENABLED: '1'
+          AI_DEV_REQUIRE_PWSH: '1'
         run: |
           gcc --version | head -1
           go test -race -count=1 -timeout 60m ./...
@@ -203,6 +225,8 @@ jobs:
           go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime 20s ./internal/editor
           go test -run '^$' -fuzz '^FuzzReadHistory$' -fuzztime 20s ./internal/gate
           go test -run '^$' -fuzz '^FuzzWindowsName$' -fuzztime 20s ./internal/winfs
+          go test -run '^$' -fuzz '^FuzzPowerShellQuote$' -fuzztime 20s ./internal/report
+          go test -run '^$' -fuzz '^FuzzCmdShim$' -fuzztime 20s ./internal/system
 
   # Known vulnerabilities in the standard library and in reachable code, and
   # staticcheck's default checks, for Linux, macOS and Windows. Both tools
@@ -231,10 +255,10 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           "$RUNNER_TEMP/bin/staticcheck" ./...
           GOOS=darwin "$RUNNER_TEMP/bin/staticcheck" ./...
-          # On Windows, the POSIX-only helpers of the stores, Git Management
-          # and plan outputs are unused until Feature 020 brings those
-          # packages there (T041, T043, T089); U1000 is off for them alone.
-          deferred='internal/gatestore|internal/gitmanager|internal/gitstore|internal/planoutput'
+          # On Windows, the POSIX-only helpers of Git Management and plan
+          # outputs are unused until Feature 020 brings those packages there
+          # (T089); U1000 is off for them alone.
+          deferred='internal/gitmanager|internal/gitstore|internal/planoutput'
           GOOS=windows "$RUNNER_TEMP/bin/staticcheck" $(GOOS=windows go list ./... | grep -Ev "/($deferred)$")
           GOOS=windows "$RUNNER_TEMP/bin/staticcheck" -checks 'inherit,-U1000' $(GOOS=windows go list ./... | grep -E "/($deferred)$")
 

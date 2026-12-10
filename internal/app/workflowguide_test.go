@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 
 	"github.com/germanmunozs/ai-dev/internal/guide"
+	"github.com/germanmunozs/ai-dev/internal/report"
 	"github.com/germanmunozs/ai-dev/internal/testutil/ntfs"
 	"github.com/germanmunozs/ai-dev/internal/workflow"
 )
@@ -31,8 +32,10 @@ func TestRunWorkflowGuideUsageFailures(t *testing.T) {
 		{"flag after positional", []string{workflowTestFeature, "--format", "json"}},
 		{"autonomous flag", []string{"--autonomous", workflowTestFeature}},
 		{"execute flag", []string{"--execute", workflowTestFeature}},
+		{"invalid shell", []string{"--shell", "cmd", workflowTestFeature}},
+		{"shell missing value", []string{"--shell"}},
 	}
-	const wantUsage = "Usage: ai-dev workflow guide [--format text|json] <feature-id>\n"
+	const wantUsage = "Usage: ai-dev workflow guide [--format text|json] [--shell posix|powershell] <feature-id>\n"
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := &recordingRootFS{inner: workflowFixture(strPtr(`{"state":"planned"}`))}
@@ -178,7 +181,7 @@ func TestRunWorkflowGuideHasNoSideEffects(t *testing.T) {
 }
 
 func TestRunDispatchesWorkflowGuide(t *testing.T) {
-	code, stdout, stderr, executor, launcher := runDispatcher(t, []string{"workflow", "guide", workflowTestFeature}, workflowFixture(nil))
+	code, stdout, stderr, executor, launcher := runDispatcher(t, []string{"workflow", "guide", "--shell", "posix", workflowTestFeature}, workflowFixture(nil))
 	const wantFirst = "ai-dev: outcome=step_recommended feature=\"004-workflow-state\" state=draft activity=specify role=specification agent=claude-code availability=unavailable source=built_in note="
 	if code != 0 || stderr != "" || !strings.HasPrefix(stdout, wantFirst) {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
@@ -233,6 +236,47 @@ func TestWorkflowGuideFollowsTheProjectAssignment(t *testing.T) {
 		code := RunWorkflowGuide([]string{workflowTestFeature}, root, both, &stdout, &stderr)
 		if code != 0 || stderr.Len() != 0 || !strings.Contains(stdout.String(), test.want) {
 			t.Errorf("%s: code=%d stderr=%q stdout=%q", test.name, code, stderr.String(), stdout.String())
+		}
+	}
+}
+
+// Contract "workflow guide — --shell" (F020-FR-012): the default follows the
+// platform, and --shell chooses explicitly.
+func TestWorkflowGuideShell(t *testing.T) {
+	if guideShellFor("windows") != report.ShellPowerShell || guideShellFor("linux") != report.ShellPOSIX || guideShellFor("darwin") != report.ShellPOSIX {
+		t.Fatal("guideShellFor")
+	}
+	repo := t.TempDir()
+	dir := filepath.Join(repo, "specs", "f")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, workflow.RecordFileName), []byte(`{"state":"specified"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "spec.md"), []byte("spec"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) string {
+		var stdout, stderr bytes.Buffer
+		if code := RunWorkflowGuide(args, os.DirFS(repo), &fakeExecutor{}, &stdout, &stderr); code != 0 {
+			t.Fatalf("%v: exit %d, %s", args, code, stderr.String())
+		}
+		return stdout.String()
+	}
+	saved := defaultGuideShell
+	t.Cleanup(func() { defaultGuideShell = saved })
+	for _, def := range []report.Shell{report.ShellPOSIX, report.ShellPowerShell} {
+		defaultGuideShell = def
+		if got, want := strings.Contains(run("f"), "& 'ai-dev'"), def == report.ShellPowerShell; got != want {
+			t.Errorf("default %s: PowerShell templates %v", def, got)
+		}
+		if strings.Contains(run("--shell", "posix", "f"), "& 'ai-dev'") || !strings.Contains(run("--shell", "powershell", "f"), "& 'ai-dev' 'workflow'") {
+			t.Errorf("default %s: --shell not honoured", def)
+		}
+		if !strings.Contains(run("--format", "json", "--shell", "powershell", "f"), `"schema_version":"ai-dev.workflow-guide/v2"`) ||
+			!strings.Contains(run("--format", "json", "--shell", "posix", "f"), `"schema_version":"ai-dev.workflow-guide/v1"`) {
+			t.Errorf("default %s: JSON schema", def)
 		}
 	}
 }

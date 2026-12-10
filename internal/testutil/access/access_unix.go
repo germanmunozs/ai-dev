@@ -4,16 +4,18 @@ package access
 
 import (
 	"os"
+	"sync"
 	"testing"
 )
 
-// DenyRead makes path unreadable until the test ends.
-func DenyRead(t testing.TB, path string) { set(t, path, 0) }
+// DenyRead makes path unreadable until restore is called or the test ends.
+func DenyRead(t testing.TB, path string) (restore func()) { return set(t, path, 0) }
 
-// DenyWrite makes the directory path unwritable until the test ends.
-func DenyWrite(t testing.TB, path string) { set(t, path, 0o555) }
+// DenyWrite makes the directory path unwritable until restore is called or
+// the test ends.
+func DenyWrite(t testing.TB, path string) (restore func()) { return set(t, path, 0o555) }
 
-func set(t testing.TB, path string, mode os.FileMode) {
+func set(t testing.TB, path string, mode os.FileMode) func() {
 	t.Helper()
 	info, err := os.Stat(path)
 	if err != nil {
@@ -22,5 +24,8 @@ func set(t testing.TB, path string, mode os.FileMode) {
 	if err := os.Chmod(path, mode); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(path, info.Mode().Perm()) })
+	var once sync.Once
+	restore := func() { once.Do(func() { _ = os.Chmod(path, info.Mode().Perm()) }) }
+	t.Cleanup(restore)
+	return restore
 }

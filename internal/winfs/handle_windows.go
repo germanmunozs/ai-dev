@@ -1,6 +1,10 @@
 package winfs
 
-import "golang.org/x/sys/windows"
+import (
+	"os"
+
+	"golang.org/x/sys/windows"
+)
 
 // openNoFollow opens path itself, never the target of a reparse point,
 // with every sharing mode, so the handle disturbs no other program.
@@ -25,3 +29,8 @@ func isReparseHandle(h windows.Handle) (bool, error) {
 }
 
 func closeHandle(h windows.Handle) { _ = windows.CloseHandle(h) }
+
+// IsReparseFile reports whether the open file f is a reparse point.
+func IsReparseFile(f *os.File) (bool, error) {
+	return isReparseHandle(windows.Handle(f.Fd()))
+}

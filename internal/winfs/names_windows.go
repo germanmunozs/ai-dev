@@ -16,6 +16,7 @@ var reserved = map[string]bool{
 	"COM¹": true, "COM²": true, "COM³": true,
 	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true, "LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true,
 	"LPT¹": true, "LPT²": true, "LPT³": true,
+	"COM0": true, "LPT0": true, "CONIN$": true, "CONOUT$": true,
 }
 
 // ValidName accepts one path component that Windows stores and lists with
@@ -68,4 +69,27 @@ func SameFile(a, b string) (bool, error) {
 		return false, err
 	}
 	return os.SameFile(ia, ib), nil
+}
+
+// HasSpelling reports whether the open file f is reached by rel, a
+// slash-separated relative path, with every component spelled exactly as
+// stored on disk. NTFS opens Specs/F for specs/f; the final path from the
+// handle has the stored spelling (F020-FR-005, T096, review R8).
+func HasSpelling(f *os.File, rel string) bool {
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetFinalPathNameByHandle(windows.Handle(f.Fd()), &buf[0], uint32(len(buf)), 0)
+	if err != nil || n == 0 || int(n) >= len(buf) {
+		return false
+	}
+	stored := strings.Split(windows.UTF16ToString(buf[:n]), `\`)
+	wanted := strings.Split(rel, "/")
+	if len(wanted) > len(stored) {
+		return false
+	}
+	for i, name := range wanted {
+		if stored[len(stored)-len(wanted)+i] != name {
+			return false
+		}
+	}
+	return true
 }

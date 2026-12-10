@@ -8,16 +8,13 @@ import (
 	"syscall"
 )
 
-type lockResult int
-
-const (
-	lockAcquired lockResult = iota + 1
-	lockHeld
-	lockAmbiguous
-)
-
-func flockDir(file *os.File) error {
-	return syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+// lockDir takes flock(2) on the directory; closing the directory releases
+// it, so unlock has nothing to do.
+func lockDir(file *os.File) (unlock func(), err error) {
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return nil, err
+	}
+	return func() {}, nil
 }
 
 func classifyLock(err error) lockResult {

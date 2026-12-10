@@ -37,7 +37,7 @@ func idsWithPrefix(prefix string) []string {
 }
 
 func TestCompletionCommand(t *testing.T) {
-	for _, shell := range []string{"bash", "zsh"} {
+	for _, shell := range []string{"bash", "zsh", "powershell"} {
 		code, first, stderr, _, _ := runTopLevel(t, "completion", shell)
 		_, second, _, _, _ := runTopLevel(t, "completion", shell)
 		if code != 0 || stderr != "" || first == "" || first != second {
@@ -82,7 +82,7 @@ var completionCases = []struct {
 	{[]string{"ai-dev", "agent", "select", "re"}, []string{"review", "remediation"}},
 	{[]string{"ai-dev", "help", "init", ""}, []string{"inspect", "plan", "apply", "reconcile"}},
 	{[]string{"ai-dev", "help", ""}, []string{"doctor", "agents", "agent", "workflow", "init", "git", "setup", "tui", "open", "watch", "advise", "new", "update", "version", "help", "completion"}},
-	{[]string{"ai-dev", "completion", ""}, []string{"bash", "zsh"}},
+	{[]string{"ai-dev", "completion", ""}, []string{"bash", "zsh", "powershell"}},
 	{[]string{"ai-dev", "git", "commit", ""}, []string{"validate"}},
 	{[]string{"ai-dev", "version", "-"}, []string{"--format", "--help"}},
 	{[]string{"ai-dev", "update", "-"}, []string{"--check", "--format", "--help"}},

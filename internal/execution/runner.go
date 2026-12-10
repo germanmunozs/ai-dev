@@ -2,6 +2,7 @@ package execution
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
@@ -32,15 +33,21 @@ func (r Runner) Run(ctx context.Context, req Request, workdir string, stdout, st
 	}
 
 	available := false
+	var detail string
 	for _, status := range r.Registry.List() {
 		if status.Agent.ID == resolved.ID {
 			available = status.Availability == agent.Available
+			detail = status.Detail
 			break
 		}
 	}
 	if !available {
 		report.Outcome = ExecutionFailed
 		report.Explanation = fmt.Sprintf("agent unavailable: %s not found on PATH", resolved.ID)
+		if detail != "" {
+			// The reason starts with its code (contract "agent run").
+			report.Explanation = detail
+		}
 		return report
 	}
 
@@ -63,6 +70,11 @@ func (r Runner) Run(ctx context.Context, req Request, workdir string, stdout, st
 	if err != nil {
 		report.Outcome = ExecutionFailed
 		report.Explanation = fmt.Sprintf("launch agent: %v", err)
+		var unsafe *system.UnsafeLauncherError
+		if errors.As(err, &unsafe) {
+			// The reason starts with its code (contract "agent run").
+			report.Explanation = unsafe.Error()
+		}
 		return report
 	}
 

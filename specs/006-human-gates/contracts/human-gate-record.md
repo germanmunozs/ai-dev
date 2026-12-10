@@ -67,7 +67,7 @@ The POSIX store is selected only by
 `!((darwin && !ios) || (linux && !android))`, selects the fallback. On every other platform,
 including Windows, iOS, and Android, `Store.Commit` performs no filesystem access and returns
 `Failed`, giving `persistence_failed`, with the stderr warning
-`ai-dev: warning: human gate persistence is supported only on macOS and Linux`.
+`ai-dev: warning: human gate persistence is supported only on macOS, Linux and Windows`.
 
 ## Commit protocol (`Store.Commit(featureID, expected, entry)`, macOS/Linux)
 

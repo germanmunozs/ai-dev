@@ -31,20 +31,25 @@ func prepare(cmd *exec.Cmd, group bool) bool {
 	return group
 }
 
-// afterStart puts the suspended process in a Job Object that kills every
-// process in it when its last handle is closed, then resumes it. Children
-// inherit the job, so the whole tree belongs to it.
+// afterStart puts the suspended process in a Job Object, then resumes it.
+// Children inherit the job, so the whole tree belongs to it. With
+// ProcessGroup the job kills every process in it when its last handle is
+// closed, so nothing outlives the launch; without it, the tree is ended only
+// on cancellation, and a process the child leaves running when it exits on
+// its own keeps running, as on POSIX (review Q1).
 func afterStart(h *osHandle) error {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return fmt.Errorf("create job object: %w", err)
 	}
-	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
-	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
-		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
-		windows.CloseHandle(job)
-		return fmt.Errorf("configure job object: %w", err)
+	if h.group {
+		info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+		info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+		if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
+			uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
+			windows.CloseHandle(job)
+			return fmt.Errorf("configure job object: %w", err)
+		}
 	}
 	pid := uint32(h.cmd.Process.Pid)
 	process, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, pid)
@@ -59,6 +64,7 @@ func afterStart(h *osHandle) error {
 	}
 	h.job = uintptr(job)
 	if err := resumeThreads(pid); err != nil {
+		h.canceled.Store(true) // end the suspended process with its job
 		release(h)
 		return err
 	}
@@ -107,13 +113,16 @@ func interrupt(h *osHandle) error {
 	return nil
 }
 
-// release terminates whatever is left in the job and closes it.
+// release ends whatever is left in the job of a ProcessGroup or cancelled
+// launch, and closes the job.
 func release(h *osHandle) {
 	if h.job == 0 {
 		return
 	}
 	job := windows.Handle(h.job)
 	h.job = 0
-	_ = windows.TerminateJobObject(job, 1)
+	if h.group || h.canceled.Load() {
+		_ = windows.TerminateJobObject(job, 1)
+	}
 	windows.CloseHandle(job)
 }

@@ -2,6 +2,7 @@ package access
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"unsafe"
 
@@ -11,21 +12,24 @@ import (
 // DenyRead makes path unreadable to the current user until the test ends:
 // a deny entry for FILE_READ_DATA, which is FILE_LIST_DIRECTORY on a
 // directory. A generic right in an explicit entry would not be mapped to it.
-func DenyRead(t testing.TB, path string) { deny(t, path, "0x1") }
+func DenyRead(t testing.TB, path string) (restore func()) { return deny(t, path, "0x1") }
 
 // DenyWrite makes the directory path unwritable to the current user until
 // the test ends: no file or directory may be added or deleted in it
 // (FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_DELETE_CHILD).
-func DenyWrite(t testing.TB, path string) { deny(t, path, "0x46") }
+func DenyWrite(t testing.TB, path string) (restore func()) { return deny(t, path, "0x46") }
 
 // deny puts a deny entry first in path's DACL, where it takes precedence
-// over every allow entry, and restores the DACL when the test ends.
-func deny(t testing.TB, path, rights string) {
+// over every allow entry, and restores the DACL when restore is called or the
+// test ends.
+func deny(t testing.TB, path, rights string) func() {
 	t.Helper()
-	// An elevated process with SeBackupPrivilege enabled, as on the CI
-	// runners, reads through any DACL when it opens with backup semantics,
-	// which Go does for directories.
+	// An elevated process with SeBackupPrivilege and SeRestorePrivilege
+	// enabled, as on the CI runners, reads and writes through any DACL when
+	// it opens with backup semantics or backup intent, which Go does for
+	// directories and inside an os.Root.
 	disablePrivilege(t, "SeBackupPrivilege")
+	disablePrivilege(t, "SeRestorePrivilege")
 	before, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +48,10 @@ func deny(t testing.TB, path, rights string) {
 		t.Fatal(err)
 	}
 	setDACL(t, path, sd)
-	t.Cleanup(func() { setDACL(t, path, before) })
+	var once sync.Once
+	restore := func() { once.Do(func() { setDACL(t, path, before) }) }
+	t.Cleanup(restore)
+	return restore
 }
 
 func setDACL(t testing.TB, path string, sd *windows.SECURITY_DESCRIPTOR) {

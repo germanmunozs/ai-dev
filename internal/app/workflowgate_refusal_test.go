@@ -10,6 +10,7 @@ import (
 
 	"github.com/germanmunozs/ai-dev/internal/gate"
 	"github.com/germanmunozs/ai-dev/internal/gatestore"
+	"github.com/germanmunozs/ai-dev/internal/testutil/access"
 	"github.com/germanmunozs/ai-dev/internal/workflow"
 )
 
@@ -93,8 +94,8 @@ func TestWorkflowGateRefusalInvalidRecordMatrix(t *testing.T) {
 	}
 	for _, kind := range []string{"directory", "symlink", "unreadable"} {
 		t.Run(kind, func(t *testing.T) {
-			if kind == "unreadable" && (runtime.GOOS == "windows" || os.Geteuid() == 0) {
-				t.Skip("not-yet: T040: gate store failures on Windows")
+			if kind == "unreadable" && os.Geteuid() == 0 {
+				t.Skip("root reads unreadable files")
 			}
 			repo := controlledTempDir(t)
 			dir := filepath.Join(repo, "specs", "f")
@@ -102,6 +103,7 @@ func TestWorkflowGateRefusalInvalidRecordMatrix(t *testing.T) {
 				t.Fatal(err)
 			}
 			recordPath := filepath.Join(dir, workflow.RecordFileName)
+			restoreAccess := func() {}
 			switch kind {
 			case "directory":
 				if err := os.Mkdir(recordPath, 0o755); err != nil {
@@ -115,10 +117,10 @@ func TestWorkflowGateRefusalInvalidRecordMatrix(t *testing.T) {
 					t.Skip(err)
 				}
 			case "unreadable":
-				if err := os.WriteFile(recordPath, []byte(`{"state":"specified"}`), 0o000); err != nil {
+				if err := os.WriteFile(recordPath, []byte(`{"state":"specified"}`), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				defer os.Chmod(recordPath, 0o644)
+				restoreAccess = access.DenyRead(t, recordPath)
 			}
 			if kind == "unreadable" {
 				var out, errOut bytes.Buffer
@@ -127,12 +129,11 @@ func TestWorkflowGateRefusalInvalidRecordMatrix(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if code != 1 || !bytes.Contains(out.Bytes(), []byte("state_invalid")) || info.Mode().Perm() != 0 {
+				// Mode 0 is how POSIX shows it; on Windows a deny entry does.
+				if code != 1 || !bytes.Contains(out.Bytes(), []byte("state_invalid")) || (runtime.GOOS != "windows" && info.Mode().Perm() != 0) {
 					t.Fatalf("code=%d mode=%o out=%q err=%q", code, info.Mode().Perm(), out.String(), errOut.String())
 				}
-				if err := os.Chmod(recordPath, 0o644); err != nil {
-					t.Fatal(err)
-				}
+				restoreAccess()
 				content, err := os.ReadFile(recordPath)
 				if err != nil {
 					t.Fatal(err)

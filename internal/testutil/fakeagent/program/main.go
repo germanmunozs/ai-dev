@@ -12,9 +12,13 @@
 //	spawn <release> <pid>       start a "stream" child first (pid in <pid>.child), then behave as stream;
 //	                            the same variables replace the arguments;
 //	                            with AI_DEV_FAKE_IGNORE_INTERRUPT=1, both ignore interrupts
+//	detach <pid>                start a "stream" child that never ends (pid in <pid>.child) and exit 0
 //	record                      write its arguments as JSON to $AI_DEV_FAKE_RECORD
+//	log                         append [its name, its arguments…] as one JSON line to $AI_DEV_FAKE_LOG
 //	env                         print its environment, one entry per line
 //	nvim                        print "NVIM $AI_DEV_FAKE_NVIM_VERSION" as nvim --version does
+//
+// Installed as calc, it only creates $AI_DEV_FAKE_SENTINEL.
 package main
 
 import (
@@ -36,8 +40,16 @@ func main() {
 		_ = os.WriteFile(marker, nil, 0o600) // proves the program ran
 	}
 	mode, args := os.Getenv("AI_DEV_FAKE_MODE"), os.Args[1:]
-	if mode == "" && strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe") == "nvim" {
-		mode = "nvim"
+	switch strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe") {
+	case "nvim":
+		if mode == "" {
+			mode = "nvim"
+		}
+	case "calc":
+		// A sentinel: installed as calc, it proves a command injected
+		// through cmd.exe ran.
+		_ = os.WriteFile(os.Getenv("AI_DEV_FAKE_SENTINEL"), nil, 0o600)
+		return
 	}
 	if mode == "" && len(args) > 0 {
 		mode, args = args[0], args[1:]
@@ -52,9 +64,23 @@ func main() {
 		stream(args)
 	case "spawn":
 		spawn(args)
+	case "detach":
+		detach(args)
 	case "record":
 		data, _ := json.Marshal(args)
 		if err := os.WriteFile(os.Getenv("AI_DEV_FAKE_RECORD"), data, 0o600); err != nil {
+			fail(err)
+		}
+	case "log":
+		name := strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe")
+		data, _ := json.Marshal(append([]string{name}, args...))
+		file, err := os.OpenFile(os.Getenv("AI_DEV_FAKE_LOG"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+		if err != nil {
+			fail(err)
+		}
+		_, err = file.Write(append(data, '\n'))
+		file.Close()
+		if err != nil {
 			fail(err)
 		}
 	case "env":
@@ -146,6 +172,24 @@ func spawn(args []string) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	stream(args[:2])
+}
+
+// detach leaves a running child behind, as a tool starting a server does.
+func detach(args []string) {
+	if len(args) < 1 {
+		fail(fmt.Errorf("detach: want <pid>"))
+	}
+	child := exec.Command(os.Args[0], "stream", args[0]+".never", args[0]+".child")
+	child.Env = append(os.Environ(), "AI_DEV_FAKE_MODE=", "AI_DEV_FAKE_RELEASE=", "AI_DEV_FAKE_PID=")
+	if err := child.Start(); err != nil {
+		fail(err)
+	}
+	for {
+		if _, err := os.Stat(args[0] + ".child"); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func publish(path, content string) {

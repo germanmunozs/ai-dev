@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gatestore
 
@@ -101,7 +101,7 @@ func TestGatestorePostCommitFailuresRemainCommitted(t *testing.T) {
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			repo := makeStoreRepo(t, `{"state":"draft"}`)
-			store := New(repo).(*posixStore)
+			store := New(repo).(*fileStore)
 			if tc.mode == "sync" || tc.mode == "both" {
 				store.ops.syncDir = func(*os.File) error { return injected }
 			}
@@ -131,31 +131,31 @@ func TestGatestorePreCommitFaultsDoNotMutate(t *testing.T) {
 	cases := []struct {
 		name    string
 		record  string
-		mutate  func(*posixStore)
+		mutate  func(*fileStore)
 		warning string
 	}{
-		{"open root", `{"state":"draft"}`, func(s *posixStore) { s.ops.openRoot = func(string) (*os.Root, error) { return nil, injected } },
+		{"open root", `{"state":"draft"}`, func(s *fileStore) { s.ops.openRoot = func(string) (*os.Root, error) { return nil, injected } },
 			"cannot open the project directory: injected"},
-		{"open dir", `{"state":"draft"}`, func(s *posixStore) { s.ops.openDir = func(*os.Root, string) (*os.File, error) { return nil, injected } },
+		{"open dir", `{"state":"draft"}`, func(s *fileStore) { s.ops.openDir = func(*os.Root, string) (*os.File, error) { return nil, injected } },
 			"cannot open the feature directory: injected"},
-		{"lock ambiguous", `{"state":"draft"}`, func(s *posixStore) { s.ops.flock = func(*os.File) error { return injected } },
+		{"lock ambiguous", `{"state":"draft"}`, func(s *fileStore) { s.ops.lock = func(*os.File) (func(), error) { return nil, injected } },
 			"cannot lock the feature directory: injected"},
-		{"read", `{"state":"draft"}`, func(s *posixStore) { s.ops.readFile = func(*os.Root, string) ([]byte, error) { return nil, injected } },
+		{"read", `{"state":"draft"}`, func(s *fileStore) { s.ops.readFile = func(*os.Root, string) ([]byte, error) { return nil, injected } },
 			"cannot read workflow-state.json: injected"},
-		{"build refusal", `{"state":"draft","human_gates":{}}`, func(*posixStore) {},
+		{"build refusal", `{"state":"draft","human_gates":{}}`, func(*fileStore) {},
 			"the existing Human Gate evidence cannot be preserved: "},
-		{"open tmp", `{"state":"draft"}`, func(s *posixStore) {
+		{"open tmp", `{"state":"draft"}`, func(s *fileStore) {
 			s.ops.openTmp = func(*os.Root, string, int, os.FileMode) (*os.File, error) { return nil, injected }
 		}, "cannot create a temporary file: injected"},
-		{"chmod tmp", `{"state":"draft"}`, func(s *posixStore) { s.ops.chmodTmp = func(*os.File, os.FileMode) error { return injected } },
+		{"chmod tmp", `{"state":"draft"}`, func(s *fileStore) { s.ops.chmodTmp = func(*os.File, os.FileMode) error { return injected } },
 			"cannot set the temporary file mode: injected"},
-		{"write", `{"state":"draft"}`, func(s *posixStore) { s.ops.writeTmp = func(*os.File, []byte) error { return injected } },
+		{"write", `{"state":"draft"}`, func(s *fileStore) { s.ops.writeTmp = func(*os.File, []byte) error { return injected } },
 			"cannot write the temporary file: injected"},
-		{"sync", `{"state":"draft"}`, func(s *posixStore) { s.ops.syncTmp = func(*os.File) error { return injected } },
+		{"sync", `{"state":"draft"}`, func(s *fileStore) { s.ops.syncTmp = func(*os.File) error { return injected } },
 			"cannot sync the temporary file: injected"},
-		{"close", `{"state":"draft"}`, func(s *posixStore) { s.ops.closeTmp = func(f *os.File) error { _ = f.Close(); return injected } },
+		{"close", `{"state":"draft"}`, func(s *fileStore) { s.ops.closeTmp = func(f *os.File) error { _ = f.Close(); return injected } },
 			"cannot close the temporary file: injected"},
-		{"rename", `{"state":"draft"}`, func(s *posixStore) { s.ops.rename = func(*os.Root, string, string) error { return injected } },
+		{"rename", `{"state":"draft"}`, func(s *fileStore) { s.ops.rename = func(*os.Root, string, string) error { return injected } },
 			"cannot replace workflow-state.json: injected"},
 	}
 	for _, tc := range cases {
@@ -163,7 +163,7 @@ func TestGatestorePreCommitFaultsDoNotMutate(t *testing.T) {
 			repo := makeStoreRepo(t, tc.record)
 			record := filepath.Join(repo, "specs", "f", workflow.RecordFileName)
 			before, _ := os.ReadFile(record)
-			store := New(repo).(*posixStore)
+			store := New(repo).(*fileStore)
 			tc.mutate(store)
 			status, warnings := store.Commit("f", workflow.Draft, testEvidence(workflow.Draft, workflow.Specified, "", false))
 			after, _ := os.ReadFile(record)

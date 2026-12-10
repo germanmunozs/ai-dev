@@ -137,3 +137,25 @@ func TestANormalExitReleasesTheJob(t *testing.T) {
 		t.Errorf("status %+v, job %#x", status, handle.(*osHandle).job)
 	}
 }
+
+// Review Q1: a process the child leaves running when it exits on its own
+// keeps running without ProcessGroup, as on POSIX, and is ended with it.
+func TestBackgroundProcessesAfterANormalExit(t *testing.T) {
+	for _, group := range []bool{false, true} {
+		pidFile := filepath.Join(t.TempDir(), "pid")
+		handle, err := (OSLauncher{}).Launch(context.Background(), Spec{Name: fakeagent.Build(t), Args: []string{"detach", pidFile}, ProcessGroup: group})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status, err := handle.Wait(); err != nil || status.ExitCode != 0 {
+			t.Fatalf("group=%t: %+v, %v", group, status, err)
+		}
+		child := readPID(t, pidFile+".child")
+		if alive(child) == group {
+			t.Errorf("group=%t: background child alive=%t", group, alive(child))
+		}
+		if p, err := os.FindProcess(child); err == nil {
+			_ = p.Kill()
+		}
+	}
+}
