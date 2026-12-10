@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/advise"
-	"github.com/germanmunozs/ai-dev/internal/gitmanager"
 	"github.com/germanmunozs/ai-dev/internal/report"
 	"github.com/germanmunozs/ai-dev/internal/stack"
 	"github.com/germanmunozs/ai-dev/internal/stackapply"
@@ -61,7 +60,7 @@ func RunNew(ctx context.Context, args []string, deps Dependencies) int {
 		Executable:  os.Executable,
 		Executor:    deps.Executor,
 		WorkingDir:  deps.Git.WorkingDir,
-		CheckParent: gitmanager.ProductionParentCheck(deps.Git.ObserveFilesystem),
+		CheckParent: planOutputParentCheck(deps.Git.ObserveFilesystem),
 	}
 	nd.Apply = stackapply.Options{LookPath: nd.LookPath, Stdout: deps.Stdout, Stderr: deps.Stderr}
 	return runNewCommand(ctx, args, nd)

@@ -140,27 +140,29 @@ func Apply(root *os.Root, plan advise.Plan, reproduces func(advise.Target) bool)
 	return res
 }
 
-// inspect checks a target path: valid, no component a symbolic link, every
-// parent a directory, and the target absent or a regular file. It returns
-// the target's information, nil when absent.
+// inspect checks a target path: valid, every component a name the
+// platform stores as given, no component a symbolic link or another
+// reparse point such as a junction, every parent a directory, the existing
+// part spelled as given, and the target absent or a regular file. It
+// returns the target's information, nil when absent.
 func inspect(root *os.Root, name string) (fs.FileInfo, bool) {
-	if !advise.ValidTargetPath(name) {
+	if !advise.ValidTargetPath(name) || !validNames(name) {
 		return nil, false
 	}
 	parts := strings.Split(name, "/")
 	for i := range parts {
 		info, err := root.Lstat(strings.Join(parts[:i+1], "/"))
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, true
+			return nil, spelledAsGiven(root, strings.Join(parts[:i], "/"))
 		}
-		if err != nil || info.Mode()&fs.ModeSymlink != 0 {
+		if err != nil || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
 			return nil, false
 		}
 		if i < len(parts)-1 && !info.IsDir() {
 			return nil, false
 		}
 		if i == len(parts)-1 {
-			return info, info.Mode().IsRegular()
+			return info, info.Mode().IsRegular() && spelledAsGiven(root, name)
 		}
 	}
 	return nil, false

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -62,3 +63,42 @@ type buildError struct {
 }
 
 func (e *buildError) Error() string { return e.err.Error() + "\n" + e.out }
+
+// InstallScript installs the POSIX shell script as the program name in dir
+// and returns its path. Elsewhere than on Windows it is the script itself.
+// On Windows it is name.exe, a copy of the program, beside the script as
+// name.sh: with $AI_DEV_FAKE_SH set (ScriptEnv), the program runs the
+// script with Git for Windows' sh, so shell fakes run there unchanged.
+func InstallScript(t testing.TB, dir, name string, script []byte) string {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, script, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	if err := os.WriteFile(filepath.Join(dir, name+".sh"), script, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return Install(t, dir, name)
+}
+
+// ScriptEnv is the environment InstallScript's programs need: on Windows,
+// $AI_DEV_FAKE_SH naming Git for Windows' sh; elsewhere nothing.
+func ScriptEnv(t testing.TB) []string {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("git: %v", err)
+	}
+	// Git for Windows: <root>\cmd\git.exe and <root>\usr\bin\sh.exe.
+	sh := filepath.Join(filepath.Dir(filepath.Dir(git)), "usr", "bin", "sh.exe")
+	if _, err := os.Stat(sh); err != nil {
+		t.Fatalf("Git for Windows' sh: %v", err)
+	}
+	return []string{"AI_DEV_FAKE_SH=" + sh}
+}

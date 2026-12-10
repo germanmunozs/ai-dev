@@ -58,13 +58,14 @@ M.windows = vim.fn.has("win32") == 1
 -- the script's path and the log path, and sets $AI_DEV_FAKE_LOG.
 -- On Windows, the script is ai-dev.sh beside a copy of fakeagent
 -- ($AI_DEV_FAKEAGENT) named ai-dev.exe, which runs it with Git for Windows'
--- sh ($AI_DEV_FAKE_SH); cmd/ai-dev/nvimplugin_test.go sets both.
+-- sh ($AI_DEV_FAKE_SH), as fakeagent.InstallScript does;
+-- cmd/ai-dev/nvimplugin_test.go sets both.
 function M.fake_ai_dev(dir, script_body)
   local path = dir .. "/ai-dev"
   local log = dir .. "/ai-dev.log"
   if M.windows then
     vim.uv.fs_copyfile(assert(os.getenv("AI_DEV_FAKEAGENT"), "AI_DEV_FAKEAGENT is not set"), path .. ".exe")
-    path, vim.env.AI_DEV_FAKE_MODE = path .. ".sh", "script"
+    path = path .. ".sh"
   end
   M.write(path, table.concat({
     "#!/bin/sh",

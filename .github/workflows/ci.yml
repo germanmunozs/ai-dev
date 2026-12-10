@@ -288,10 +288,10 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           "$RUNNER_TEMP/bin/staticcheck" ./...
           GOOS=darwin "$RUNNER_TEMP/bin/staticcheck" ./...
-          # On Windows, the POSIX-only helpers of Git Management and plan
-          # outputs are unused until Feature 020 brings those packages there
-          # (T089); U1000 is off for them alone.
-          deferred='internal/gitmanager|internal/gitstore|internal/planoutput'
+          # On Windows, the POSIX-only helpers of Git Management are unused
+          # until Feature 020 brings those packages there (T089); U1000 is
+          # off for them alone. Plan outputs came to Windows with T072.
+          deferred='internal/gitmanager|internal/gitstore'
           GOOS=windows "$RUNNER_TEMP/bin/staticcheck" $(GOOS=windows go list ./... | grep -Ev "/($deferred)$")
           GOOS=windows "$RUNNER_TEMP/bin/staticcheck" -checks 'inherit,-U1000' $(GOOS=windows go list ./... | grep -E "/($deferred)$")
 

@@ -6,6 +6,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/germanmunozs/ai-dev/internal/winfs"
 )
 
 // ownProcessGroup starts cmd in its own console process group, which can be
@@ -19,3 +21,7 @@ func ownProcessGroup(cmd *exec.Cmd) {
 func stopSignal(p *os.Process, _ syscall.Signal) error {
 	return windows.GenerateConsoleCtrlEvent(windows.CTRL_BREAK_EVENT, uint32(p.Pid))
 }
+
+// onProductionFilesystem reports a local NTFS volume of a fixed disk, the
+// only one plan outputs accept on Windows.
+func onProductionFilesystem(dir string) bool { return winfs.CheckVolume(dir) == nil }

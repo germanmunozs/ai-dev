@@ -377,17 +377,8 @@ func platformEnv(t *testing.T) []string {
 	if runtime.GOOS != "windows" {
 		return nil
 	}
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatalf("git: %v", err)
-	}
-	// Git for Windows: <root>\cmd\git.exe and <root>\usr\bin\sh.exe.
-	sh := filepath.Join(filepath.Dir(filepath.Dir(git)), "usr", "bin", "sh.exe")
-	if _, err := os.Stat(sh); err != nil {
-		t.Fatalf("Git for Windows' sh: %v", err)
-	}
 	local := filepath.Join(t.TempDir(), "local")
-	return []string{
+	return append(fakeagent.ScriptEnv(t), []string{
 		"SystemRoot=" + os.Getenv("SystemRoot"),
 		"SystemDrive=" + os.Getenv("SystemDrive"),
 		"TEMP=" + os.Getenv("TEMP"),
@@ -396,6 +387,5 @@ func platformEnv(t *testing.T) []string {
 		"LOCALAPPDATA=" + local,
 		"APPDATA=" + local,
 		"AI_DEV_FAKEAGENT=" + fakeagent.Build(t),
-		"AI_DEV_FAKE_SH=" + sh,
-	}
+	}...)
 }

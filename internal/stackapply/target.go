@@ -29,6 +29,9 @@ func CheckTarget(target string) (string, *stack.Refusal) {
 	if parent == abs {
 		return "", refuse("target_parent_missing", "root", abs)
 	}
+	if !validName(filepath.Base(abs)) {
+		return "", refuse(stack.OutcomeUsage, "invalid_target", target)
+	}
 	physical, err := filepath.EvalSymlinks(parent)
 	if err != nil {
 		return "", refuse("target_parent_missing", "missing", parent)

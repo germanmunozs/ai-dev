@@ -43,6 +43,7 @@ func TestDeletedDirectoryIsGone(t *testing.T) {
 	if _, err := w.Sync([]string{root, feature}, nil); err != nil {
 		t.Fatal(err)
 	}
+	drain(w, 100*time.Millisecond)
 	if err := os.RemoveAll(feature); err != nil {
 		t.Fatal(err)
 	}

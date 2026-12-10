@@ -20,3 +20,6 @@ func renameOnto(from, to string) error { return syscall.Rename(from, to) }
 func targetNotEmpty(err error) bool {
 	return errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST) || errors.Is(err, syscall.ENOTDIR)
 }
+
+// validName: the Windows name rules apply on Windows only.
+func validName(string) bool { return true }

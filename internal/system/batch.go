@@ -32,6 +32,17 @@ func (e *UnsafeLauncherError) Error() string {
 	return "unsafe_launcher: " + e.Path + " " + e.Reason
 }
 
+// InertArgs reports whether every argument is inert to cmd.exe, as
+// BatchCatalogArgs requires of a batch program's arguments.
+func InertArgs(args []string) bool {
+	for _, arg := range args {
+		if !inertArg(arg) {
+			return false
+		}
+	}
+	return true
+}
+
 // inertArg reports whether cmd.exe gives no character of arg a meaning:
 // letters, digits and . _ : / \ = @ + - , only.
 func inertArg(arg string) bool {

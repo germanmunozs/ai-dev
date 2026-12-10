@@ -23,10 +23,11 @@
 //	marker                      create $AI_DEV_MARKER_DIR/<its name>.ran
 //	calls                       append CALL, each argument and END, each followed by a NUL byte, to
 //	                            $FAKE_AGENT_LOG; as sh, create $AI_DEV_SH_MARKER and exit 99 instead
-//	script                      run <itself without .exe>.sh with $AI_DEV_FAKE_SH and its arguments, as
-//	                            one process tree that ends with it; for the plugin's Lua tests on Windows
 //
-// Installed as calc, it only creates $AI_DEV_FAKE_SENTINEL.
+// Installed as calc, it only creates $AI_DEV_FAKE_SENTINEL. With
+// $AI_DEV_FAKE_SH set and a script <itself without .exe>.sh beside it
+// (fakeagent.InstallScript), it runs that script with $AI_DEV_FAKE_SH and
+// its arguments, whatever the mode, as one process tree that ends with it.
 package main
 
 import (
@@ -49,6 +50,9 @@ import (
 func main() {
 	if marker := os.Getenv("AI_DEV_FAKE_MARKER"); marker != "" {
 		_ = os.WriteFile(marker, nil, 0o600) // proves the program ran
+	}
+	if script := besideScript(); script != "" {
+		runScript(script, os.Args[1:])
 	}
 	mode, args := os.Getenv("AI_DEV_FAKE_MODE"), os.Args[1:]
 	switch strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe") {
@@ -129,8 +133,6 @@ func main() {
 		if err != nil {
 			fail(err)
 		}
-	case "script":
-		runScript(args)
 	case "marker":
 		_ = os.WriteFile(filepath.Join(os.Getenv("AI_DEV_MARKER_DIR"), name()+".ran"), nil, 0o600)
 	case "print":
@@ -243,25 +245,38 @@ func detach(args []string) {
 	}
 }
 
-// runScript runs the shell script beside the executable with Git for
-// Windows' sh. The arguments reach sh as they are, never through cmd.exe;
-// MSYS=noglob keeps sh from expanding them. ProcessGroup puts sh and its
-// children in a Job Object that is killed when this process ends, so a
-// stopped fake leaves no script running.
-func runScript(args []string) {
+// besideScript returns the script fakeagent.InstallScript put beside this
+// executable, when $AI_DEV_FAKE_SH says how to run it; otherwise "".
+func besideScript() string {
+	if os.Getenv("AI_DEV_FAKE_SH") == "" {
+		return ""
+	}
 	self, err := os.Executable()
 	if err != nil {
-		fail(err)
+		return ""
 	}
-	sh := os.Getenv("AI_DEV_FAKE_SH")
 	script := strings.TrimSuffix(self, filepath.Ext(self)) + ".sh"
+	if _, err := os.Stat(script); err != nil {
+		return ""
+	}
+	return script
+}
+
+// runScript runs script with Git for Windows' sh and exits with its code.
+// The arguments reach sh as they are, never through cmd.exe; MSYS=noglob
+// keeps sh from expanding them, and winsymlinks makes ln -s create a real
+// link. ProcessGroup puts sh and its children in a Job Object that is
+// killed when this process ends, so a stopped fake leaves no script
+// running.
+func runScript(script string, args []string) {
+	sh := os.Getenv("AI_DEV_FAKE_SH")
 	handle, err := system.OSLauncher{}.Launch(context.Background(), system.Spec{
 		Name:         sh,
 		Args:         append([]string{script}, args...),
 		Stdin:        os.Stdin,
 		Stdout:       os.Stdout,
 		Stderr:       os.Stderr,
-		Env:          []string{"MSYS=noglob", "PATH=" + filepath.Dir(sh) + string(os.PathListSeparator) + os.Getenv("PATH")},
+		Env:          []string{"MSYS=noglob winsymlinks:nativestrict", "PATH=" + filepath.Dir(sh) + string(os.PathListSeparator) + os.Getenv("PATH")},
 		ProcessGroup: true,
 	})
 	if err != nil {

@@ -304,9 +304,10 @@ func combine(from, into string) (outcome, subject string) {
 	return outcome, subject
 }
 
-// validProjectDir accepts one plain path segment.
+// validProjectDir accepts one plain path segment that the platform stores
+// as given (T097).
 func validProjectDir(dir string) bool {
-	return dir != "" && !strings.HasPrefix(dir, ".") && !strings.ContainsAny(dir, `/\`)
+	return dir != "" && !strings.HasPrefix(dir, ".") && !strings.ContainsAny(dir, `/\`) && validName(dir)
 }
 
 // runStep runs one step with its time limit. It returns the step's result
