@@ -15,9 +15,25 @@ import (
 
 // windowsSkipReason is the plan's "Windows skip list" (Feature 020,
 // research R-19): a test may skip on Windows only for one of these reasons.
-// not-yet names the task that brings the test to Windows; none may remain
-// when the feature is complete.
-var windowsSkipReason = regexp.MustCompile(`^(ntfs-name|posix-shell|posix-mechanism|terminal-bytes|no-race|not-yet: T\d{3}):`)
+// not-yet names the task that brings the test to Windows, which must still
+// be open in tasks.md; none may remain when the feature is complete.
+// tool-missing is an optional tool absent outside CI, where the test fails
+// instead.
+var windowsSkipReason = regexp.MustCompile(`^(ntfs-name|posix-shell|posix-mechanism|terminal-bytes|no-race|tool-missing|not-yet: (T\d{3})):`)
+
+// doneTasks are the tasks marked [X] in specs/020-windows-native/tasks.md.
+func doneTasks(t *testing.T, root string) map[string]bool {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, "specs", "020-windows-native", "tasks.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^- \[X\] (T\d{3}) `).FindAllStringSubmatch(string(data), -1) {
+		done[m[1]] = true
+	}
+	return done
+}
 
 // TestWindowsSkipsHaveAListedReason walks every test file and checks each
 // skip that only Windows reaches: in a *_windows_test.go file, or under an
@@ -30,6 +46,7 @@ func TestWindowsSkipsHaveAListedReason(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
 		t.Fatalf("module root not found: %v", err)
 	}
+	done := doneTasks(t, root)
 	checked := 0
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -53,8 +70,11 @@ func TestWindowsSkipsHaveAListedReason(t *testing.T) {
 		checked++
 		rel, _ := filepath.Rel(root, path)
 		for _, skip := range windowsSkips(file, src, strings.HasSuffix(path, "_windows_test.go")) {
-			if !windowsSkipReason.MatchString(skip.reason) {
+			m := windowsSkipReason.FindStringSubmatch(skip.reason)
+			if m == nil {
 				t.Errorf("%s:%d: Windows skip without a listed reason: %q", filepath.ToSlash(rel), fset.Position(skip.pos).Line, skip.reason)
+			} else if task := m[2]; task != "" && done[task] {
+				t.Errorf("%s:%d: Windows skip waits for %s, which tasks.md marks done: %q", filepath.ToSlash(rel), fset.Position(skip.pos).Line, task, skip.reason)
 			}
 		}
 		return nil

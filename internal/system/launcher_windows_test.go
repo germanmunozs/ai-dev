@@ -135,7 +135,7 @@ func TestRealNpmShim(t *testing.T) {
 		if os.Getenv("CI") != "" {
 			t.Fatalf("npm is required on the Windows runners: %v", err)
 		}
-		t.Skip("not-yet: T059: npm not installed on this machine")
+		t.Skip("tool-missing: npm is not installed on this machine")
 	}
 	pkg, prefix := t.TempDir(), t.TempDir()
 	record := filepath.Join(t.TempDir(), "argv.json")

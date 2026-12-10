@@ -17,6 +17,9 @@
 //	log                         append [its name, its arguments…] as one JSON line to $AI_DEV_FAKE_LOG
 //	env                         print its environment, one entry per line
 //	nvim                        print "NVIM $AI_DEV_FAKE_NVIM_VERSION" as nvim --version does
+//	tool                        a fake tool: as git, create $AI_DEV_TEST_MARKER and print "true"; otherwise nothing
+//	echo                        print "FAKE:<its name>" and one "ARG:<argument>" line each; exit $FAKE_EXIT
+//	print <text> [fail]         print text without a newline; exit 7 with "fail"
 //
 // Installed as calc, it only creates $AI_DEV_FAKE_SENTINEL.
 package main
@@ -89,6 +92,27 @@ func main() {
 		}
 	case "nvim":
 		fmt.Printf("NVIM %s\nBuild type: Release\n", os.Getenv("AI_DEV_FAKE_NVIM_VERSION"))
+	case "tool":
+		if name() == "git" {
+			if marker := os.Getenv("AI_DEV_TEST_MARKER"); marker != "" {
+				_ = os.WriteFile(marker, []byte("marker"), 0o600)
+			}
+			fmt.Println("true")
+		}
+	case "echo":
+		fmt.Println("FAKE:" + name())
+		for _, a := range args {
+			fmt.Println("ARG:" + a)
+		}
+		code, _ := strconv.Atoi(os.Getenv("FAKE_EXIT"))
+		os.Exit(code)
+	case "print":
+		if len(args) > 0 {
+			fmt.Print(args[0])
+		}
+		if len(args) > 1 && args[1] == "fail" {
+			os.Exit(7)
+		}
 	default:
 		fail(fmt.Errorf("unknown mode %q", mode))
 	}
@@ -190,6 +214,11 @@ func detach(args []string) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// name is the executable's name without ".exe".
+func name() string {
+	return strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe")
 }
 
 func publish(path, content string) {

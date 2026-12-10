@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -24,9 +23,6 @@ import (
 
 func buildAIDev(t *testing.T) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T067: fake executables are POSIX shell scripts")
-	}
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +68,7 @@ func watchFixture(t *testing.T) string {
 func watchEnv(t *testing.T) []string {
 	t.Helper()
 	marker := filepath.Join(t.TempDir(), "marker")
-	return append(os.Environ(), "PATH="+makeFakePATH(t, marker)+":/usr/bin:/bin", "AI_DEV_TEST_MARKER="+marker)
+	return append(os.Environ(), "PATH="+makeFakePATH(t, marker)+string(os.PathListSeparator)+systemPath(), "AI_DEV_TEST_MARKER="+marker)
 }
 
 func runIn(t *testing.T, bin, dir string, env []string, args ...string) (string, string, int) {

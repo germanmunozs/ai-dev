@@ -65,6 +65,6 @@ func TestPowerShellCompletion(t *testing.T) {
 		}
 	}
 	if !ran {
-		t.Skip("not-yet: T059: no PowerShell installed on this machine")
+		t.Skip("tool-missing: no PowerShell is installed on this machine")
 	}
 }

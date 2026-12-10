@@ -6,7 +6,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -285,9 +284,6 @@ func TestSymlinkedFeatureDirectoryIsNotFollowed(t *testing.T) {
 }
 
 func TestRealFilesystemSymlinksAreNotFollowed(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T096: symbolic links and reparse points on Windows")
-	}
 	dir := t.TempDir()
 	mustMkdir := func(p string) {
 		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {

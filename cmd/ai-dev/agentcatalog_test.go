@@ -5,10 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 // catalogRuns is contracts/catalog.md: each agent's executable and the
@@ -27,8 +28,9 @@ var catalogRuns = []struct {
 	{"qwen-code", "qwen", []string{"--prompt=-x a b"}},
 }
 
-// fakeAgents writes one script per catalog executable. Each prints its name
-// and one ARG line per argument, then exits with $FAKE_EXIT (default 0). No
+// fakeAgents installs fakeagent as each catalog executable. In echo mode
+// each prints its name and one ARG line per argument, then exits with
+// $FAKE_EXIT (default 0). No
 // real coding agent is ever started (SC-005).
 func fakeAgents(t *testing.T, skip ...string) string {
 	t.Helper()
@@ -37,10 +39,7 @@ func fakeAgents(t *testing.T, skip ...string) string {
 		if slices.Contains(skip, run.executable) {
 			continue
 		}
-		body := "#!/bin/sh\necho \"FAKE:" + run.executable + "\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\nexit \"${FAKE_EXIT:-0}\"\n"
-		if err := os.WriteFile(filepath.Join(dir, run.executable), []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		fakeagent.Install(t, dir, run.executable)
 	}
 	return dir
 }
@@ -52,7 +51,7 @@ func runCatalogAgent(t *testing.T, bin, pathDir string, env []string, args ...st
 	// Only the fakes are on PATH: a real agent installed in a system
 	// directory can never be found, not even when its fake is removed (SC-005).
 	// The fakes need nothing else: /bin/sh by absolute path, builtins only.
-	cmd.Env = append([]string{"PATH=" + pathDir, "HOME=" + t.TempDir()}, env...)
+	cmd.Env = append([]string{"PATH=" + pathDir, "HOME=" + t.TempDir(), "AI_DEV_FAKE_MODE=echo"}, env...)
 	return runCommand(cmd)
 }
 
@@ -69,9 +68,6 @@ func wantFakeOutput(executable string, args []string) string {
 // instruction as one argument it cannot read as an option (F013 US2,
 // SC-002, SC-003, 002 FR-010 to FR-019).
 func TestAgentRunStartsEachCatalogAgentsExactInvocation(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T058: fake executables are POSIX shell scripts")
-	}
 	bin := buildWorkflowNextBinary(t)
 	fakes := fakeAgents(t)
 
@@ -127,9 +123,6 @@ func TestAgentRunStartsEachCatalogAgentsExactInvocation(t *testing.T) {
 // configuration the built-in assignment is unchanged; a configuration
 // written before Feature 013 stays valid (F013-FR-010, FR-011, US3).
 func TestNewCatalogAgentsCanBeConfiguredForRoles(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T058: fake executables are POSIX shell scripts")
-	}
 	bin := buildWorkflowNextBinary(t)
 	fakes := fakeAgents(t)
 	run := func(project string, args ...string) (string, int) {

@@ -40,7 +40,7 @@ func powershells(t *testing.T) map[string]string {
 		shells[name] = path
 	}
 	if len(shells) == 0 {
-		t.Skip("not-yet: T059: no PowerShell installed on this machine")
+		t.Skip("tool-missing: no PowerShell is installed on this machine")
 	}
 	return shells
 }
