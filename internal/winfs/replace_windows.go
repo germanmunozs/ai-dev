@@ -10,9 +10,14 @@ import (
 
 // OpenShared opens path for reading with every sharing mode, delete
 // included, so a concurrent replacement of the file by rename succeeds
-// (research R-04). A reparse point is refused.
+// (research R-04). An open that meets the replacement itself is retried as
+// RenameRetry retries. A reparse point is refused.
 func OpenShared(path string) (*os.File, error) {
-	h, err := openNoFollow(path, windows.GENERIC_READ)
+	var h windows.Handle
+	err := RenameRetry(func() (err error) {
+		h, err = openNoFollow(path, windows.GENERIC_READ)
+		return err
+	})
 	if err != nil {
 		return nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}

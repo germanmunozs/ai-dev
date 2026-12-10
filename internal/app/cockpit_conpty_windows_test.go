@@ -67,7 +67,11 @@ func TestCockpitInConPTY(t *testing.T) {
 			c := startConPTY(t, size[0], size[1], conptyProject(t), bin, "tui")
 			c.waitFor(">[2] Features")
 			c.waitFor("001-alpha")
-			c.waitFor("[1] Status")
+			if size[0] >= 100 && size[1] >= 30 {
+				c.waitFor("[1] Status") // every panel at once from 100x30 (F018)
+			} else {
+				c.waitFor(">2") // one panel and its tab bar
+			}
 			c.send(quit)
 			if code := c.wait(); code != 0 {
 				t.Errorf("%dx%d %s: exit %d", size[0], size[1], name, code)
