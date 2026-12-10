@@ -45,10 +45,23 @@ func adviseClone(t *testing.T, remote string) (string, []string) {
 		t.Fatal(err)
 	}
 	clone := filepath.Join(t.TempDir(), "copy")
+	setupEnv := env
+	if runtime.GOOS == "windows" {
+		// Git for Windows exited with an access violation, and no output,
+		// cloning with the private environment on the runners; the
+		// fixture is made with the test's own, and ai-dev still runs
+		// with the private one. The version line shows whether git
+		// starts there at all.
+		cmd := exec.Command("git", "version")
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		t.Logf("git version in the private environment: %q %v", out, err)
+		setupEnv = os.Environ()
+	}
 	git := func(dir string, args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", args...)
-		cmd.Dir, cmd.Env = dir, env
+		cmd.Dir, cmd.Env = dir, setupEnv
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, output)
 		}

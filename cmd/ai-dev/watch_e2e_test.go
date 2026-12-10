@@ -404,13 +404,9 @@ func TestWatchBlockedClient(t *testing.T) {
 		}
 	}
 	time.Sleep(3 * time.Second)
-	out, err := exec.Command("ps", "-o", "rss=", "-p", fmt.Sprint(cmd.Process.Pid)).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rss int
-	if _, err := fmt.Sscan(strings.TrimSpace(string(out)), &rss); err != nil || rss > 64*1024 {
-		t.Fatalf("RSS %q KB, want under 64 MB", out)
+	rss, err := residentKiB(cmd.Process.Pid)
+	if err != nil || rss > 64*1024 {
+		t.Fatalf("RSS %d KB (%v), want under 64 MB", rss, err)
 	}
 	t.Logf("RSS while blocked: %d KB", rss)
 
@@ -562,6 +558,11 @@ func snapshotTree(t *testing.T, dir string) map[string]treeEntry {
 			return err
 		}
 		e := treeEntry{mode: info.Mode(), size: info.Size(), modTime: info.ModTime()}
+		// On Windows a listing returns the parent's lazily updated copy
+		// of the time; the file's own is read through a handle.
+		if modTime, err := ntfs.ModTime(path); err == nil {
+			e.modTime = modTime
+		}
 		if info.Mode().IsRegular() {
 			data, err := os.ReadFile(path)
 			if err != nil {
