@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // F020-FR-014, research R-15: entries created, written, renamed and deleted
@@ -120,5 +122,35 @@ func TestCloseLeavesNoReader(t *testing.T) {
 	}
 	if n := runtime.NumGoroutine(); n > before {
 		t.Errorf("%d goroutines after Close, %d before", n, before)
+	}
+}
+
+// The read primitives on this machine, step by step, with each error
+// logged: a failure names the call and Windows' error.
+func TestReadDirectoryChangesPrimitives(t *testing.T) {
+	dir := t.TempDir()
+	h, err := openDirectory(dir)
+	if err != nil {
+		t.Fatalf("openDirectory: %v", err)
+	}
+	d := &watchedHandle{handle: h, buf: make([]byte, rdcwBuffer)}
+	defer windows.CloseHandle(h)
+	if d.ov.HEvent, err = windows.CreateEvent(nil, 1, 0, nil); err != nil {
+		t.Fatalf("CreateEvent: %v", err)
+	}
+	defer windows.CloseHandle(d.ov.HEvent)
+	if err := d.issue(); err != nil {
+		t.Fatalf("ReadDirectoryChanges: %v (%d)", err, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "x"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var n uint32
+	if err := windows.GetOverlappedResult(h, &d.ov, &n, true); err != nil {
+		t.Fatalf("GetOverlappedResult: %v (%d)", err, err)
+	}
+	changes := parseNotifications(d.buf[:n], dir)
+	if len(changes) == 0 || changes[0].Path != filepath.Join(dir, "x") {
+		t.Fatalf("%d bytes: %+v", n, changes)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -28,13 +29,17 @@ func adviseClone(t *testing.T, remote string) (string, []string) {
 		t.Skip("git is not installed")
 	}
 	tools := t.TempDir()
-	if err := os.Symlink(gitPath, filepath.Join(tools, "git")); err != nil {
+	if runtime.GOOS == "windows" {
+		// Git for Windows' git.exe finds its installation from its own
+		// path, so it runs from there, not through a link.
+		tools = filepath.Dir(gitPath)
+	} else if err := os.Symlink(gitPath, filepath.Join(tools, "git")); err != nil {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
 	env := append(slices.DeleteFunc(os.Environ(), func(v string) bool {
 		return strings.HasPrefix(v, "PATH=") || strings.HasPrefix(v, "HOME=") || strings.HasPrefix(v, "GIT_")
-	}), "PATH="+tools+":/usr/bin:/bin", "HOME="+home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+filepath.Join(home, "gitconfig"))
+	}), "PATH="+tools+string(os.PathListSeparator)+systemPath(), "HOME="+home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+filepath.Join(home, "gitconfig"))
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)

@@ -17,9 +17,11 @@ import (
 // on Linux, only directories are observed (Feature 020, research R-15). Each
 // directory has its own handle, opened for listing only, sharing every
 // mode so it never stops the directory from being renamed or deleted, and
-// never following a reparse point. A goroutine per directory reads its
-// changes synchronously; CancelIoEx ends a read on Close or when the
-// directory is no longer observed.
+// never following a reparse point. Reads are overlapped: Sync issues the
+// first before it returns, so no change after Sync is missed, and a
+// goroutine per directory waits for each read and issues the next;
+// CancelIoEx ends a read on Close or when the directory is no longer
+// observed.
 const rdcwFilter = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CHANGE_DIR_NAME | windows.FILE_NOTIFY_CHANGE_ATTRIBUTES |
 	windows.FILE_NOTIFY_CHANGE_SIZE | windows.FILE_NOTIFY_CHANGE_LAST_WRITE | windows.FILE_NOTIFY_CHANGE_CREATION
 
@@ -30,6 +32,8 @@ const rdcwBuffer = 64 << 10
 type watchedHandle struct {
 	handle windows.Handle
 	info   os.FileInfo
+	ov     windows.Overlapped
+	buf    []byte
 	ended  chan struct{}
 	mu     sync.Mutex
 	stop   bool // the read was cancelled on purpose: no Gone
@@ -111,7 +115,17 @@ func (w *rdcwWatcher) Sync(dirs, _ []string) ([]string, error) {
 		if err != nil {
 			continue // gone, unreadable or a reparse point: not observed (review F1)
 		}
-		d := &watchedHandle{handle: h, info: info, ended: make(chan struct{})}
+		d := &watchedHandle{handle: h, info: info, ended: make(chan struct{}), buf: make([]byte, rdcwBuffer)}
+		if d.ov.HEvent, err = windows.CreateEvent(nil, 1, 0, nil); err == nil {
+			err = d.issue()
+		}
+		if err != nil {
+			if d.ov.HEvent != 0 {
+				windows.CloseHandle(d.ov.HEvent)
+			}
+			windows.CloseHandle(h)
+			continue // not observed, as an unreadable directory
+		}
 		w.dirs[p] = d
 		w.readers.Add(1)
 		go w.read(p, d)
@@ -128,7 +142,7 @@ func openDirectory(p string) (windows.Handle, error) {
 	}
 	h, err := windows.CreateFile(name, windows.FILE_LIST_DIRECTORY,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING,
-		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_OVERLAPPED, 0)
 	if err != nil {
 		return windows.InvalidHandle, err
 	}
@@ -154,8 +168,14 @@ func (w *rdcwWatcher) forget(p string, d *watchedHandle) {
 	go d.cancel()
 }
 
+// issue starts one overlapped read of d's changes.
+func (d *watchedHandle) issue() error {
+	return windows.ReadDirectoryChanges(d.handle, &d.buf[0], uint32(len(d.buf)), false, rdcwFilter, nil, &d.ov, 0)
+}
+
 // read delivers p's notifications until its read is cancelled or fails; a
-// failure that was not a cancellation means p is gone.
+// failure that was not a cancellation means p is gone. Sync issued the
+// first read.
 func (w *rdcwWatcher) read(p string, d *watchedHandle) {
 	defer w.readers.Done()
 	defer close(d.ended)
@@ -163,20 +183,14 @@ func (w *rdcwWatcher) read(p string, d *watchedHandle) {
 		d.mu.Lock()
 		d.closed = true
 		windows.CloseHandle(d.handle)
+		windows.CloseHandle(d.ov.HEvent)
 		d.mu.Unlock()
 	}()
-	buf := make([]byte, rdcwBuffer)
 	for {
+		var n uint32
+		err := windows.GetOverlappedResult(d.handle, &d.ov, &n, true)
 		d.mu.Lock()
 		stopped := d.stop
-		d.mu.Unlock()
-		if stopped {
-			return
-		}
-		var n uint32
-		err := windows.ReadDirectoryChanges(d.handle, &buf[0], uint32(len(buf)), false, rdcwFilter, &n, nil, 0)
-		d.mu.Lock()
-		stopped = d.stop
 		d.mu.Unlock()
 		if stopped {
 			return
@@ -187,21 +201,30 @@ func (w *rdcwWatcher) read(p string, d *watchedHandle) {
 				return
 			}
 		case err != nil:
-			w.mu.Lock()
-			if w.dirs[p] == d {
-				delete(w.dirs, p)
-			}
-			w.mu.Unlock()
-			w.send(Change{Path: p, Kind: Gone})
+			w.gone(p, d)
 			return
 		default:
-			for _, c := range parseNotifications(buf[:n], p) {
+			for _, c := range parseNotifications(d.buf[:n], p) {
 				if !w.send(c) {
 					return
 				}
 			}
 		}
+		if err := d.issue(); err != nil {
+			w.gone(p, d)
+			return
+		}
 	}
+}
+
+// gone reports p gone, after its read failed.
+func (w *rdcwWatcher) gone(p string, d *watchedHandle) {
+	w.mu.Lock()
+	if w.dirs[p] == d {
+		delete(w.dirs, p)
+	}
+	w.mu.Unlock()
+	w.send(Change{Path: p, Kind: Gone})
 }
 
 func (w *rdcwWatcher) send(c Change) bool {

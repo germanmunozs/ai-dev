@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
+	"github.com/germanmunozs/ai-dev/internal/testutil/ntfs"
 )
 
 // The end-to-end tests of ai-dev watch run the built binary as a subprocess
@@ -143,6 +145,7 @@ func startWatch(t *testing.T, bin, dir string, env []string, args ...string) *wa
 	t.Helper()
 	cmd := exec.Command(bin, append([]string{"watch", "--format", "json"}, args...)...)
 	cmd.Dir, cmd.Env = dir, env
+	ownProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +229,7 @@ func (p *watchProcess) quiet(t *testing.T, d time.Duration, types ...string) {
 // stop sends sig and returns the exit code and the last line.
 func (p *watchProcess) stop(t *testing.T, sig syscall.Signal) (int, watchLine) {
 	t.Helper()
-	if err := p.cmd.Process.Signal(sig); err != nil {
+	if err := stopSignal(p.cmd.Process, sig); err != nil {
 		t.Fatal(err)
 	}
 	var last watchLine
@@ -335,6 +338,13 @@ func TestWatchProjectGone(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if runtime.GOOS == "windows" {
+				// Windows refuses to rename or delete a directory while a
+				// handle is open below it, and watch holds one on each
+				// observed directory: the project cannot go away while
+				// watched there (quickstart, Windows limitations).
+				t.Skip("posix-mechanism: a watched directory's parent cannot be renamed or deleted on Windows")
+			}
 			dir := watchFixture(t)
 			p := startWatch(t, bin, dir, watchEnv(t))
 			p.next(t, 10*time.Second, "snapshot")
@@ -651,11 +661,15 @@ func TestWatchHostileNames(t *testing.T) {
 				if strings.ContainsAny(id, "/\x00") || strings.TrimSpace(s) == "" {
 					continue
 				}
+				if !ntfs.CanStore(id) {
+					continue // ntfs-name: a name NTFS refuses cannot be a feature on Windows
+				}
 				ids = append(ids, id)
 				writeFiles(t, dir, implementedFeature(id))
 			}
 			cmd := exec.Command(bin, "watch", "--format", format, "--environment-interval", "0")
 			cmd.Dir, cmd.Env = dir, env
+			ownProcessGroup(cmd)
 			stdout, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatal(err)
@@ -681,7 +695,7 @@ func TestWatchHostileNames(t *testing.T) {
 				}
 			}
 			time.Sleep(2 * time.Second)
-			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			if err := stopSignal(cmd.Process, syscall.SIGTERM); err != nil {
 				t.Fatal(err)
 			}
 			out := <-collected
