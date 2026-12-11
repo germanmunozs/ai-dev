@@ -105,8 +105,10 @@ func newPSProfile(t *testing.T) psProfile {
 	t.Helper()
 	root := t.TempDir()
 	p := psProfile{root: root, local: filepath.Join(root, "AppData", "Local"), temp: filepath.Join(root, "AppData", "Local", "Temp")}
-	if err := os.MkdirAll(p.temp, 0o755); err != nil {
-		t.Fatal(err)
+	for _, dir := range []string{p.temp, filepath.Join(root, "AppData", "Roaming")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return p
 }
@@ -237,7 +239,8 @@ func TestInstallPS1(t *testing.T) {
 				// Directories PowerShell creates for its caches appear;
 				// nothing else may.
 				for _, e := range after {
-					if !slices.Contains(before, e) && !strings.HasPrefix(e, filepath.Join(p.local, "Microsoft")) {
+					if !slices.Contains(before, e) && !strings.HasPrefix(e, filepath.Join(p.local, "Microsoft")) &&
+						!strings.HasPrefix(e, filepath.Join(p.root, "AppData", "Roaming", "Microsoft")) {
 						t.Errorf("appeared outside the prefix: %s", e)
 					}
 				}
