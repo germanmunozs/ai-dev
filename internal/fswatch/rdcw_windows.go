@@ -25,9 +25,12 @@ import (
 const rdcwFilter = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CHANGE_DIR_NAME | windows.FILE_NOTIFY_CHANGE_ATTRIBUTES |
 	windows.FILE_NOTIFY_CHANGE_SIZE | windows.FILE_NOTIFY_CHANGE_LAST_WRITE | windows.FILE_NOTIFY_CHANGE_CREATION
 
-// rdcwBuffer holds one read's notifications; a burst that does not fit is
-// an Overflow.
-const rdcwBuffer = 64 << 10
+// rdcwBuffer holds one read's notifications, about 400 short names; a
+// burst that does not fit is an Overflow, which watch answers with a
+// resync. Each observed directory has one, and the kernel one of the same
+// size, so it is kept small: a project with a thousand features observes
+// a thousand directories (SC-005's memory bound).
+const rdcwBuffer = 16 << 10
 
 type watchedHandle struct {
 	handle windows.Handle

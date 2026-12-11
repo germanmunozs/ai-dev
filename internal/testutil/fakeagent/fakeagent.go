@@ -95,10 +95,14 @@ func ScriptEnv(t testing.TB) []string {
 	if err != nil {
 		t.Fatalf("git: %v", err)
 	}
-	// Git for Windows: <root>\cmd\git.exe and <root>\usr\bin\sh.exe.
-	sh := filepath.Join(filepath.Dir(filepath.Dir(git)), "usr", "bin", "sh.exe")
-	if _, err := os.Stat(sh); err != nil {
-		t.Fatalf("Git for Windows' sh: %v", err)
+	// Git for Windows keeps sh in <root>\usr\bin; git is found as
+	// <root>\cmd\git.exe or, on the runners, <root>\<toolchain>\bin\git.exe.
+	for dir := filepath.Dir(git); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		sh := filepath.Join(dir, "usr", "bin", "sh.exe")
+		if _, err := os.Stat(sh); err == nil {
+			return []string{"AI_DEV_FAKE_SH=" + sh}
+		}
 	}
-	return []string{"AI_DEV_FAKE_SH=" + sh}
+	t.Fatalf("Git for Windows' sh not found above %s", git)
+	return nil
 }
