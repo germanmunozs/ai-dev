@@ -32,8 +32,8 @@ package main
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -43,8 +43,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"github.com/germanmunozs/ai-dev/internal/system"
 )
 
 func main() {
@@ -263,30 +261,26 @@ func besideScript() string {
 }
 
 // runScript runs script with Git for Windows' sh and exits with its code.
-// The arguments reach sh as they are, never through cmd.exe; MSYS=noglob
-// keeps sh from expanding them, and winsymlinks makes ln -s create a real
-// link. ProcessGroup puts sh and its children in a Job Object that is
-// killed when this process ends, so a stopped fake leaves no script
-// running.
+// The arguments reach sh as they are, never through cmd.exe (see
+// prepareScript); MSYS=noglob keeps sh from expanding them, and
+// winsymlinks makes ln -s create a real link. sh and its children end
+// with this process (prepareScript).
 func runScript(script string, args []string) {
 	sh := os.Getenv("AI_DEV_FAKE_SH")
-	handle, err := system.OSLauncher{}.Launch(context.Background(), system.Spec{
-		Name:         sh,
-		Args:         append([]string{script}, args...),
-		Stdin:        os.Stdin,
-		Stdout:       os.Stdout,
-		Stderr:       os.Stderr,
-		Env:          []string{"MSYS=noglob winsymlinks:nativestrict", "PATH=" + filepath.Dir(sh) + string(os.PathListSeparator) + os.Getenv("PATH")},
-		ProcessGroup: true,
-	})
+	cmd := exec.Command(sh)
+	cmd.Args = append([]string{sh, script}, args...)
+	cmd.Env = append(os.Environ(), "MSYS=noglob winsymlinks:nativestrict", "PATH="+filepath.Dir(sh)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	prepareScript(cmd)
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		os.Exit(exit.ExitCode())
+	}
 	if err != nil {
 		fail(err)
 	}
-	status, err := handle.Wait()
-	if err != nil && !status.Exited {
-		fail(err)
-	}
-	os.Exit(status.ExitCode)
+	os.Exit(0)
 }
 
 // name is the executable's name without ".exe".

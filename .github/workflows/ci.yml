@@ -229,7 +229,8 @@ jobs:
             curl -fsSL -o "$archive" "https://github.com/neovim/neovim/releases/download/$version/$asset.zip"
             echo "${entry#*=}  $archive" | sha256sum -c -
             mkdir -p "$RUNNER_TEMP/nvim-$version"
-            unzip -q "$archive" -d "$RUNNER_TEMP/nvim-$version"
+            # The arm64 image has no unzip.
+            pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$archive' -DestinationPath '$RUNNER_TEMP/nvim-$version'"
             mv "$RUNNER_TEMP/nvim-$version/$asset"/* "$RUNNER_TEMP/nvim-$version/"
           done
 

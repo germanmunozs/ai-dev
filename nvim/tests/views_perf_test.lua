@@ -24,7 +24,9 @@ function T.features_view_returns_at_once_and_completes_within_two_seconds()
   h.truthy(returned_ms < 100, ("returned after %.0f ms"):format(returned_ms))
 
   local buf = vim.api.nvim_get_current_buf()
-  local complete = vim.wait(2000, function()
+  -- On Windows each call of the fake costs two process starts (fakeagent
+  -- and Git for Windows' sh), which ai-dev does not; the budget doubles.
+  local complete = vim.wait(h.windows and 4000 or 2000, function()
     return views.state(buf) == "complete"
   end, 5)
   local total_ms = (vim.uv.hrtime() - start) / 1e6

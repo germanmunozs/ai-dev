@@ -52,6 +52,13 @@ end
 
 M.windows = vim.fn.has("win32") == 1
 
+-- can_store reports whether a slash-separated relative path can exist
+-- here: on Windows NTFS refuses control characters, < > : " | ? * and a
+-- backslash in a name (as internal/testutil/ntfs.CanStore).
+function M.can_store(path)
+  return not M.windows or not path:find('[%c<>:"|?*\\]')
+end
+
 -- fake_ai_dev writes an executable /bin/sh script named ai-dev in dir. It
 -- records each call in $AI_DEV_FAKE_LOG as CALL, then each argument, then
 -- END, each followed by a NUL byte, and then runs script_body. It returns
@@ -189,7 +196,9 @@ function M.fixture_project(name)
   local projects = vim.json.decode(M.read(M.fixtures_dir() .. "/projects.json"))
   local root = M.tmpdir()
   for path, content in pairs(projects[name]) do
-    M.write(root .. "/" .. path, content)
+    if M.can_store(path) then
+      M.write(root .. "/" .. path, content)
+    end
   end
   vim.fn.mkdir(root, "p")
   vim.cmd.cd(vim.fn.fnameescape(root))
