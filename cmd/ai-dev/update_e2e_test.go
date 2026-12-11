@@ -1,9 +1,10 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"compress/gzip"
@@ -68,21 +69,35 @@ func buildVersion(t *testing.T, version string) string {
 	return bin
 }
 
-// standIn serves tag's archive for this platform, holding binary, and its
-// SHA256SUMS. With stall, the archive request blocks and is announced on
-// the channel.
+// standIn serves tag's archive for this platform, holding binary (a zip
+// with ai-dev.exe on Windows), and its SHA256SUMS. With stall, the archive
+// request blocks and is announced on the channel.
 func standIn(binary []byte, tag string, stall chan<- struct{}) (*httptest.Server, *update.Source, error) {
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	if err := tw.WriteHeader(&tar.Header{Name: "ai-dev", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(binary))}); err != nil {
-		return nil, nil, err
+	if runtime.GOOS == "windows" {
+		zw := zip.NewWriter(&buf)
+		w, err := zw.Create("ai-dev.exe")
+		if err != nil {
+			return nil, nil, err
+		}
+		w.Write(binary)
+		zw.Close()
+	} else {
+		gz := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gz)
+		if err := tw.WriteHeader(&tar.Header{Name: "ai-dev", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(binary))}); err != nil {
+			return nil, nil, err
+		}
+		tw.Write(binary)
+		tw.Close()
+		gz.Close()
 	}
-	tw.Write(binary)
-	tw.Close()
-	gz.Close()
 	archive := buf.Bytes()
-	asset := fmt.Sprintf("ai-dev_%s_%s_%s.tar.gz", tag, runtime.GOOS, runtime.GOARCH)
+	v, ok := update.Parse(tag)
+	if !ok {
+		return nil, nil, fmt.Errorf("tag %q", tag)
+	}
+	asset := update.AssetName(v, runtime.GOOS, runtime.GOARCH)
 	sum := sha256.Sum256(archive)
 	mux := http.NewServeMux()
 	server := httptest.NewTLSServer(mux)
@@ -107,8 +122,11 @@ func standIn(binary []byte, tag string, stall chan<- struct{}) (*httptest.Server
 
 func updateDeps(src *update.Source, target, home string) app.UpdateDependencies {
 	return app.UpdateDependencies{
-		Source:     src,
-		LookupEnv:  func(k string) (string, bool) { return map[string]string{"HOME": home}[k], k == "HOME" },
+		Source: src,
+		LookupEnv: func(k string) (string, bool) {
+			v, ok := map[string]string{"HOME": home, "LOCALAPPDATA": home}[k]
+			return v, ok
+		},
 		Now:        time.Now,
 		Executable: func() (string, error) { return target, nil },
 		Version:    func() string { return "v0.6.0" },
@@ -131,7 +149,7 @@ func TestUpdateEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer server.Close()
-	target := filepath.Join(t.TempDir(), "ai-dev")
+	target := filepath.Join(t.TempDir(), exe.Name("ai-dev"))
 	data, _ := os.ReadFile(oldBin)
 	if err := os.WriteFile(target, data, 0o755); err != nil {
 		t.Fatal(err)
@@ -154,17 +172,18 @@ func TestUpdateEndToEnd(t *testing.T) {
 }
 
 // TestUpdateInterruptedBySIGTERM proves SC-002 and User Story 1 scenario 5
-// with a real signal: the old build stays, and no staged file or
-// temporary directory remains.
+// with a real signal, CTRL_BREAK on Windows: the old build stays, and no
+// staged file or temporary directory remains.
 func TestUpdateInterruptedBySIGTERM(t *testing.T) {
 	dir := t.TempDir()
-	target := filepath.Join(dir, "ai-dev")
+	target := filepath.Join(dir, exe.Name("ai-dev"))
 	if err := os.WriteFile(target, []byte("old build\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	tmp := t.TempDir()
 	helper := exec.Command(os.Args[0], "-test.run=^$")
-	helper.Env = append(os.Environ(), updateHelperEnv+"="+target, "TMPDIR="+tmp)
+	helper.Env = append(os.Environ(), updateHelperEnv+"="+target, "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp)
+	ownProcessGroup(helper)
 	stdout, err := helper.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -194,7 +213,7 @@ func TestUpdateInterruptedBySIGTERM(t *testing.T) {
 		helper.Process.Kill()
 		t.Fatal("helper never reached the download")
 	}
-	if err := helper.Process.Signal(syscall.SIGTERM); err != nil {
+	if err := stopSignal(helper.Process, syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
 	err = helper.Wait()

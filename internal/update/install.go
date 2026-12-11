@@ -2,6 +2,7 @@ package update
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"compress/gzip"
@@ -15,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,7 +47,8 @@ type Result struct {
 // release tag for goos/goarch, in scripts/install.sh's order: download,
 // checksum, attestation when gh is installed, extraction of the regular
 // ai-dev file, a version check of the staged binary, then an atomic rename
-// (research R-05). On any error or cancellation, target is unchanged and
+// (research R-05), or on Windows the swap of replaceExecutable (Feature 020,
+// research R-17). On any error or cancellation, target is unchanged and
 // nothing is left behind. progress receives the text lines of each step.
 func Install(ctx context.Context, src *Source, exec system.Executor, target string, tag Version, goos, goarch string, progress func(string)) (Result, error) {
 	info, err := os.Stat(target)
@@ -57,9 +60,15 @@ func Install(ctx context.Context, src *Source, exec system.Executor, target stri
 
 	// Creating the staged file is the writability test, before any
 	// download (research R-06).
-	staged, err := os.CreateTemp(dir, stagedPrefix+"*")
+	// On Windows the staged binary is run for its version, so it needs
+	// the .exe extension.
+	staged, err := os.CreateTemp(dir, stagedPrefix+"*"+exeSuffix(goos))
 	if err != nil {
-		return Result{}, &Error{NotWritable, "cannot write " + dir + "; reinstall with scripts/install.sh --prefix <a directory you can write>"}
+		reinstall := "scripts/install.sh --prefix <a directory you can write>"
+		if goos == "windows" {
+			reinstall = "scripts/install.ps1 -Prefix <a directory you can write>"
+		}
+		return Result{}, &Error{NotWritable, "cannot write " + dir + "; reinstall with " + reinstall}
 	}
 	stagedPath := staged.Name()
 	renamed := false
@@ -76,7 +85,7 @@ func Install(ctx context.Context, src *Source, exec system.Executor, target stri
 	}
 	defer os.RemoveAll(work)
 
-	asset := fmt.Sprintf("ai-dev_%s_%s_%s.tar.gz", tag, goos, goarch)
+	asset := AssetName(tag, goos, goarch)
 	base := src.RepoURL + "/releases/download/" + tag.String() + "/"
 	progress(fmt.Sprintf("Downloading ai-dev %s for %s/%s...", tag, goos, goarch))
 	archive := filepath.Join(work, asset)
@@ -107,7 +116,11 @@ func Install(ctx context.Context, src *Source, exec system.Executor, target stri
 		progress("Note: the GitHub CLI (gh) is not installed, so only the checksum was verified, not the signed provenance.")
 	}
 
-	if err := extractBinary(archive, staged); err != nil {
+	extract := extractBinary
+	if goos == "windows" {
+		extract = extractZipBinary
+	}
+	if err := extract(archive, staged); err != nil {
 		return Result{}, err
 	}
 	// The installed file's permissions, owner-executable at least: an
@@ -127,11 +140,27 @@ func Install(ctx context.Context, src *Source, exec system.Executor, target stri
 	if ctx.Err() != nil {
 		return Result{}, interrupted()
 	}
-	if err := os.Rename(stagedPath, target); err != nil {
+	if err := replaceExecutable(stagedPath, target); err != nil {
 		return Result{}, &Error{ReplaceFailed, "cannot replace " + target + ": " + Clean(err.Error())}
 	}
 	renamed = true
 	return res, nil
+}
+
+// AssetName is the release archive for goos/goarch: a .zip on Windows, a
+// .tar.gz elsewhere (Feature 020, research R-14).
+func AssetName(tag Version, goos, goarch string) string {
+	if goos == "windows" {
+		return fmt.Sprintf("ai-dev_%s_windows_%s.zip", tag, goarch)
+	}
+	return fmt.Sprintf("ai-dev_%s_%s_%s.tar.gz", tag, goos, goarch)
+}
+
+func exeSuffix(goos string) string {
+	if goos == "windows" {
+		return ".exe"
+	}
+	return ""
 }
 
 // staleAge is how old a leftover file must be to belong to a process that
@@ -249,6 +278,51 @@ func extractBinary(archive string, dst *os.File) error {
 		}
 		return nil
 	}
+}
+
+// extractZipBinary copies the Windows archive's ai-dev.exe into dst. The
+// archive must name ai-dev.exe once, as a file within the size limit, and
+// hold no entry that climbs out of it (an absolute name, or a ".."
+// component with either separator); otherwise it is refused.
+func extractZipBinary(archive string, dst *os.File) error {
+	invalid := func(detail string) error {
+		return &Error{ArchiveInvalid, detail + "; nothing was changed"}
+	}
+	r, err := zip.OpenReader(archive)
+	if err != nil {
+		return invalid("the archive is not a valid zip")
+	}
+	defer r.Close()
+	var binary *zip.File
+	for _, f := range r.File {
+		name := strings.ReplaceAll(f.Name, `\`, "/")
+		if strings.HasPrefix(name, "/") || (len(name) > 1 && name[1] == ':') || slices.Contains(strings.Split(name, "/"), "..") {
+			return invalid("the archive has an entry outside it")
+		}
+		if name != "ai-dev.exe" {
+			continue
+		}
+		if binary != nil {
+			return invalid("the archive names ai-dev.exe twice")
+		}
+		binary = f
+	}
+	if binary == nil {
+		return invalid("the archive has no ai-dev.exe")
+	}
+	if !binary.Mode().IsRegular() || binary.UncompressedSize64 > archiveLimit {
+		return invalid("the archive's ai-dev.exe is not a regular file")
+	}
+	rc, err := binary.Open()
+	if err != nil {
+		return invalid("the archive's ai-dev.exe cannot be read")
+	}
+	defer rc.Close()
+	n, err := io.Copy(dst, io.LimitReader(rc, archiveLimit+1))
+	if err != nil || n > archiveLimit || uint64(n) != binary.UncompressedSize64 {
+		return invalid("the archive's ai-dev.exe is truncated or oversized")
+	}
+	return nil
 }
 
 // checkVersion runs the staged binary and requires it to report tag, as
