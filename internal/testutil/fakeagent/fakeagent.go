@@ -125,7 +125,7 @@ func findSh() (string, error) {
 				return candidate, nil
 			}
 		}
-		return "", fmt.Errorf("Git for Windows' sh not found above %s", git)
+		return "", fmt.Errorf("no Git for Windows sh above %s", git)
 	}
 	return "", errors.New("git.exe is not on PATH")
 }
