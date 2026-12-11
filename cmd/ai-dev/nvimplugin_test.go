@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,7 +29,13 @@ func luaRun(t *testing.T, extraEnv []string, files ...string) (string, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	// Each fake call starts two processes on Windows (fakeagent and sh),
+	// which the arm64 runner does slowly.
+	limit := 60 * time.Second
+	if runtime.GOOS == "windows" {
+		limit = 180 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "--headless", "--clean", "-l", "nvim/tests/run.lua")
 	cmd.Dir = repoRoot
@@ -45,7 +52,7 @@ func luaRun(t *testing.T, extraEnv []string, files ...string) (string, error) {
 	}...), extraEnv...)
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
-		err = errors.New("Lua tests timed out after 60 s")
+		err = fmt.Errorf("Lua tests timed out after %v", limit)
 	}
 	return string(output), err
 }

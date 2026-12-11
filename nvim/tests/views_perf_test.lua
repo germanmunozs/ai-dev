@@ -25,8 +25,9 @@ function T.features_view_returns_at_once_and_completes_within_two_seconds()
 
   local buf = vim.api.nvim_get_current_buf()
   -- On Windows each call of the fake costs two process starts (fakeagent
-  -- and Git for Windows' sh), which ai-dev does not; the budget doubles.
-  local complete = vim.wait(h.windows and 4000 or 2000, function()
+  -- and Git for Windows' sh), which ai-dev does not, and the arm64 runner
+  -- is slower still; the budget is 6 s there.
+  local complete = vim.wait(h.windows and 6000 or 2000, function()
     return views.state(buf) == "complete"
   end, 5)
   local total_ms = (vim.uv.hrtime() - start) / 1e6
