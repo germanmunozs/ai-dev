@@ -114,7 +114,11 @@ func interrupt(h *osHandle) error {
 }
 
 // release ends whatever is left in the job of a ProcessGroup or cancelled
-// launch, and closes the job.
+// launch, and closes the job. TerminateJobObject does not wait for the
+// processes to end, and one that has not still holds its working
+// directory and open files: release waits, up to releaseWait, until the
+// job has none, so a caller removing the directory the tree ran in after
+// Wait finds it free (new apply's staging, Feature 020).
 func release(h *osHandle) {
 	if h.job == 0 {
 		return
@@ -123,6 +127,35 @@ func release(h *osHandle) {
 	h.job = 0
 	if h.group || h.canceled.Load() {
 		_ = windows.TerminateJobObject(job, 1)
+		for deadline := time.Now().Add(releaseWait); activeProcesses(job) > 0 && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+		}
 	}
 	windows.CloseHandle(job)
+}
+
+const releaseWait = 5 * time.Second
+
+// jobAccounting is JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, which x/sys
+// does not define.
+type jobAccounting struct {
+	TotalUserTime             int64
+	TotalKernelTime           int64
+	ThisPeriodTotalUserTime   int64
+	ThisPeriodTotalKernelTime int64
+	TotalPageFaultCount       uint32
+	TotalProcesses            uint32
+	ActiveProcesses           uint32
+	TotalTerminatedProcesses  uint32
+}
+
+// activeProcesses is the number of processes still in the job; 0 when it
+// cannot be read.
+func activeProcesses(job windows.Handle) uint32 {
+	var info jobAccounting
+	if err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation,
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil {
+		return 0
+	}
+	return info.ActiveProcesses
 }

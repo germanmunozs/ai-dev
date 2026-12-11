@@ -221,9 +221,6 @@ func TestMissingArtifactsExactNameAndRegularFileOnly(t *testing.T) {
 }
 
 func TestMissingArtifactsRealFilesystemSymlinks(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T096: symbolic links and reparse points on Windows")
-	}
 	for _, targetKind := range []string{"file", "dangling", "directory"} {
 		t.Run(targetKind, func(t *testing.T) {
 			rootDir := t.TempDir()

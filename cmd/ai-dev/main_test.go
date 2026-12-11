@@ -10,12 +10,10 @@ import (
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 func TestCommandContractSubprocess(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T058: fake executables are POSIX shell scripts")
-	}
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -149,19 +147,16 @@ func makeReadyFixture(t *testing.T) string {
 	return root
 }
 
+// makeFakePATH puts fake git, specify, claude and codex in a directory: git
+// creates $AI_DEV_TEST_MARKER and prints "true"; the others do nothing.
+// Subprocesses inherit AI_DEV_FAKE_MODE from the test's environment.
 func makeFakePATH(t *testing.T, marker string) string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, tool := range []string{"git", "specify", "claude", "codex"} {
-		body := "#!/bin/sh\n"
-		if tool == "git" {
-			body += "printf marker > \"$AI_DEV_TEST_MARKER\"\nprintf 'true\\n'\n"
-		}
-		path := filepath.Join(dir, tool)
-		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		fakeagent.Install(t, dir, tool)
 	}
+	t.Setenv("AI_DEV_FAKE_MODE", "tool")
 	_ = marker
 	return dir
 }
@@ -181,4 +176,13 @@ func sameAgentIDs(agents []struct {
 		}
 	}
 	return true
+}
+
+// systemPath is where the platform's own programs are, for tests that put
+// fakes first on PATH.
+func systemPath() string {
+	if runtime.GOOS == "windows" {
+		return os.Getenv("SystemRoot") + `\System32`
+	}
+	return "/usr/bin:/bin"
 }

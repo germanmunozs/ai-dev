@@ -3,11 +3,10 @@ package system
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 func TestOSExecutorLookPath(t *testing.T) {
@@ -22,15 +21,8 @@ func TestOSExecutorLookPath(t *testing.T) {
 }
 
 func TestOSExecutorRunPropagatesStdoutAndErrors(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T058: test helper is a POSIX shell script")
-	}
-	dir := t.TempDir()
-	script := filepath.Join(dir, "helper")
-	contents := []byte("#!/bin/sh\nprintf '%s' \"$1\"\nif [ \"$2\" = fail ]; then exit 7; fi\n")
-	if err := os.WriteFile(script, contents, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	script := fakeagent.Build(t)
+	t.Setenv("AI_DEV_FAKE_MODE", "print")
 
 	executor := OSExecutor{}
 	out, err := executor.Run(context.Background(), script, "fixed output", "ok")

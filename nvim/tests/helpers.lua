@@ -50,13 +50,30 @@ function M.read(path)
   return content
 end
 
+M.windows = vim.fn.has("win32") == 1
+
+-- can_store reports whether a slash-separated relative path can exist
+-- here: on Windows NTFS refuses control characters, < > : " | ? * and a
+-- backslash in a name (as internal/testutil/ntfs.CanStore).
+function M.can_store(path)
+  return not M.windows or not path:find('[%c<>:"|?*\\]')
+end
+
 -- fake_ai_dev writes an executable /bin/sh script named ai-dev in dir. It
 -- records each call in $AI_DEV_FAKE_LOG as CALL, then each argument, then
 -- END, each followed by a NUL byte, and then runs script_body. It returns
 -- the script's path and the log path, and sets $AI_DEV_FAKE_LOG.
+-- On Windows, the script is ai-dev.sh beside a copy of fakeagent
+-- ($AI_DEV_FAKEAGENT) named ai-dev.exe, which runs it with Git for Windows'
+-- sh ($AI_DEV_FAKE_SH), as fakeagent.InstallScript does;
+-- cmd/ai-dev/nvimplugin_test.go sets both.
 function M.fake_ai_dev(dir, script_body)
   local path = dir .. "/ai-dev"
   local log = dir .. "/ai-dev.log"
+  if M.windows then
+    vim.uv.fs_copyfile(assert(os.getenv("AI_DEV_FAKEAGENT"), "AI_DEV_FAKEAGENT is not set"), path .. ".exe")
+    path = path .. ".sh"
+  end
   M.write(path, table.concat({
     "#!/bin/sh",
     -- One printf, so concurrent calls append whole records.
@@ -66,6 +83,10 @@ function M.fake_ai_dev(dir, script_body)
   }, "\n"), 493) -- 0755
   M.write(log, "")
   vim.env.AI_DEV_FAKE_LOG = log
+  if M.windows then
+    -- As the plugin resolves it (exepath), with backslashes.
+    path = vim.fn.exepath(dir .. "/ai-dev.exe")
+  end
   return path, log
 end
 
@@ -176,7 +197,9 @@ function M.fixture_project(name)
   local projects = vim.json.decode(M.read(M.fixtures_dir() .. "/projects.json"))
   local root = M.tmpdir()
   for path, content in pairs(projects[name]) do
-    M.write(root .. "/" .. path, content)
+    if M.can_store(path) then
+      M.write(root .. "/" .. path, content)
+    end
   end
   vim.fn.mkdir(root, "p")
   vim.cmd.cd(vim.fn.fnameescape(root))

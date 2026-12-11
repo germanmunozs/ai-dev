@@ -35,7 +35,9 @@ end
 function T.run_passes_an_argument_vector_and_the_working_directory()
   local dir = h.tmpdir()
   local project = h.tmpdir()
-  local cmd, log = h.fake_ai_dev(dir, 'pwd; echo "err" >&2; exit 3')
+  -- Under Git for Windows' sh, cygpath gives the directory as Windows names it.
+  local pwd = h.windows and 'cygpath -w "$PWD"' or "pwd"
+  local cmd, log = h.fake_ai_dev(dir, pwd .. '; echo "err" >&2; exit 3')
   vim.cmd.cd(vim.fn.fnameescape(project))
   local args = { "workflow", "guide", "--format", "json", "--", "a b; $(x) `y` 'z'\n-w" }
   local r = run(cfg(cmd), args)

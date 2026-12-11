@@ -17,13 +17,23 @@
 //	log                         append [its name, its arguments…] as one JSON line to $AI_DEV_FAKE_LOG
 //	env                         print its environment, one entry per line
 //	nvim                        print "NVIM $AI_DEV_FAKE_NVIM_VERSION" as nvim --version does
+//	tool                        a fake tool: as git, create $AI_DEV_TEST_MARKER and print "true"; otherwise nothing
+//	echo                        print "FAKE:<its name>" and one "ARG:<argument>" line each; exit $FAKE_EXIT
+//	print <text> [fail]         print text without a newline; exit 7 with "fail"
+//	marker                      create $AI_DEV_MARKER_DIR/<its name>.ran
+//	calls                       append CALL, each argument and END, each followed by a NUL byte, to
+//	                            $FAKE_AGENT_LOG; as sh, create $AI_DEV_SH_MARKER and exit 99 instead
 //
-// Installed as calc, it only creates $AI_DEV_FAKE_SENTINEL.
+// Installed as calc, it only creates $AI_DEV_FAKE_SENTINEL. With
+// $AI_DEV_FAKE_SH set and a script <itself without .exe>.sh beside it
+// (fakeagent.InstallScript), it runs that script with $AI_DEV_FAKE_SH and
+// its arguments, whatever the mode, as one process tree that ends with it.
 package main
 
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -38,6 +48,9 @@ import (
 func main() {
 	if marker := os.Getenv("AI_DEV_FAKE_MARKER"); marker != "" {
 		_ = os.WriteFile(marker, nil, 0o600) // proves the program ran
+	}
+	if script := besideScript(); script != "" {
+		runScript(script, os.Args[1:])
 	}
 	mode, args := os.Getenv("AI_DEV_FAKE_MODE"), os.Args[1:]
 	switch strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe") {
@@ -89,6 +102,44 @@ func main() {
 		}
 	case "nvim":
 		fmt.Printf("NVIM %s\nBuild type: Release\n", os.Getenv("AI_DEV_FAKE_NVIM_VERSION"))
+	case "tool":
+		if name() == "git" {
+			if marker := os.Getenv("AI_DEV_TEST_MARKER"); marker != "" {
+				_ = os.WriteFile(marker, []byte("marker"), 0o600)
+			}
+			fmt.Println("true")
+		}
+	case "echo":
+		fmt.Println("FAKE:" + name())
+		for _, a := range args {
+			fmt.Println("ARG:" + a)
+		}
+		code, _ := strconv.Atoi(os.Getenv("FAKE_EXIT"))
+		os.Exit(code)
+	case "calls":
+		if name() == "sh" {
+			_ = os.WriteFile(os.Getenv("AI_DEV_SH_MARKER"), nil, 0o600)
+			os.Exit(99)
+		}
+		record := "CALL\x00" + strings.Join(append(args, "END"), "\x00") + "\x00"
+		file, err := os.OpenFile(os.Getenv("FAKE_AGENT_LOG"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+		if err != nil {
+			fail(err)
+		}
+		_, err = file.WriteString(record) // one write, so concurrent calls append whole records
+		file.Close()
+		if err != nil {
+			fail(err)
+		}
+	case "marker":
+		_ = os.WriteFile(filepath.Join(os.Getenv("AI_DEV_MARKER_DIR"), name()+".ran"), nil, 0o600)
+	case "print":
+		if len(args) > 0 {
+			fmt.Print(args[0])
+		}
+		if len(args) > 1 && args[1] == "fail" {
+			os.Exit(7)
+		}
 	default:
 		fail(fmt.Errorf("unknown mode %q", mode))
 	}
@@ -190,6 +241,52 @@ func detach(args []string) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// besideScript returns the script fakeagent.InstallScript put beside this
+// executable, when $AI_DEV_FAKE_SH says how to run it; otherwise "".
+func besideScript() string {
+	if os.Getenv("AI_DEV_FAKE_SH") == "" {
+		return ""
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	script := strings.TrimSuffix(self, filepath.Ext(self)) + ".sh"
+	if _, err := os.Stat(script); err != nil {
+		return ""
+	}
+	return script
+}
+
+// runScript runs script with Git for Windows' sh and exits with its code.
+// The arguments reach the script as they are, never through cmd.exe nor a
+// command line (see prepareScript); MSYS=noglob keeps sh from expanding them, and
+// winsymlinks makes ln -s create a real link. sh and its children end
+// with this process (prepareScript).
+func runScript(script string, args []string) {
+	sh := os.Getenv("AI_DEV_FAKE_SH")
+	cmd := exec.Command(sh)
+	cmd.Args = append([]string{sh, script}, args...)
+	cmd.Env = append(os.Environ(), "MSYS=noglob winsymlinks:nativestrict", "PATH="+filepath.Dir(sh)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cleanup := prepareScript(cmd)
+	err := cmd.Run()
+	cleanup()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		os.Exit(exit.ExitCode())
+	}
+	if err != nil {
+		fail(err)
+	}
+	os.Exit(0)
+}
+
+// name is the executable's name without ".exe".
+func name() string {
+	return strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe")
 }
 
 func publish(path, content string) {

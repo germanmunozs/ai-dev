@@ -21,6 +21,11 @@ import (
 // it is absent or an empty directory whose parent exists (R-08 step 1). A
 // directory holding only .git is not empty (spec Edge Cases).
 func CheckTarget(target string) (string, *stack.Refusal) {
+	// The name as typed: on Windows, Abs drops a trailing dot or space,
+	// which would then name another directory (T097).
+	if !validName(filepath.Base(target)) {
+		return "", refuse(stack.OutcomeUsage, "invalid_target", target)
+	}
 	abs, err := filepath.Abs(target)
 	if err != nil {
 		return "", refuse("target_parent_missing", "unresolvable", target)
@@ -28,6 +33,9 @@ func CheckTarget(target string) (string, *stack.Refusal) {
 	parent := filepath.Dir(abs)
 	if parent == abs {
 		return "", refuse("target_parent_missing", "root", abs)
+	}
+	if !validName(filepath.Base(abs)) {
+		return "", refuse(stack.OutcomeUsage, "invalid_target", target)
 	}
 	physical, err := filepath.EvalSymlinks(parent)
 	if err != nil {

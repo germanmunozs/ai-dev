@@ -291,7 +291,7 @@ func TestAdviseApplyRefusals(t *testing.T) {
 	}
 
 	defer func(old string) { adviseApplyGOOS = old }(adviseApplyGOOS)
-	adviseApplyGOOS = "windows"
+	adviseApplyGOOS = "freebsd"
 	code, stdout, _ = runAdviseIn(t, dir, repository(dir), "apply", "--plan", output, "--confirm-plan", digest, "--format", "json")
 	if r := decodeApply(t, stdout); code != 1 || r.Outcome != "platform_unsupported" {
 		t.Fatalf("platform: %d %s", code, stdout)

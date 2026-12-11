@@ -291,7 +291,8 @@ func runAdvisePlan(ctx context.Context, args []string, deps Dependencies) int {
 		WorkingDir:  workingDir,
 		Prohibited:  append([]string{physicalPath(workingDir)}, areas...),
 		CheckPath:   gitmanager.CheckPathBytes,
-		CheckParent: gitmanager.ProductionParentCheck(deps.Git.ObserveFilesystem),
+		CheckParent: planOutputParentCheck(deps.Git.ObserveFilesystem),
+		CheckName:   planOutputNameCheck,
 	}, advise.EncodePlanFile(plan))
 	if rejection != nil {
 		return writeAdviseResult(deps, format.value, withGit(advise.Refused(advise.Refusal{Outcome: rejection.Reason, Reason: rejection.Code}), repository), nil)
@@ -338,7 +339,7 @@ func runAdviseApply(ctx context.Context, args []string, deps Dependencies) int {
 		fmt.Fprintln(deps.Stderr, adviseApplyUsage)
 		return 2
 	}
-	if adviseApplyGOOS != "darwin" && adviseApplyGOOS != "linux" {
+	if adviseApplyGOOS != "darwin" && adviseApplyGOOS != "linux" && adviseApplyGOOS != "windows" {
 		return writeAdviseResult(deps, format.value, advise.Refused(advise.Refusal{Outcome: "platform_unsupported"}), nil)
 	}
 	workingDir, err := adviseWorkingDir(deps)

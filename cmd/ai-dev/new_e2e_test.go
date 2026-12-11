@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/germanmunozs/ai-dev/internal/gitstore"
 	"github.com/germanmunozs/ai-dev/internal/stack"
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 // The end-to-end tests of ai-dev new run the built binary with the fake
@@ -29,9 +29,6 @@ type newEnv struct {
 
 func newEnvironment(t *testing.T) newEnv {
 	t.Helper()
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("not-yet: T072: ai-dev new apply runs on macOS and Linux only")
-	}
 	bin := buildAIDev(t)
 	fakes := t.TempDir()
 	source := filepath.Join("..", "..", "internal", "stackapply", "testdata", "fakes")
@@ -44,12 +41,20 @@ func newEnvironment(t *testing.T) newEnv {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(fakes, e.Name()), data, 0o755); err != nil {
+		if e.Name() == "fake.sh" {
+			err = os.WriteFile(filepath.Join(fakes, e.Name()), data, 0o644)
+		} else {
+			fakeagent.InstallScript(t, fakes, e.Name(), data)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	log := filepath.Join(t.TempDir(), "calls.log")
-	env := []string{"PATH=" + fakes + ":/usr/bin:/bin", "HOME=" + t.TempDir(), "AI_DEV_FAKE_LOG=" + log}
+	env := append([]string{"PATH=" + fakes + string(os.PathListSeparator) + systemPath(), "HOME=" + t.TempDir(), "AI_DEV_FAKE_LOG=" + log}, fakeagent.ScriptEnv(t)...)
+	if runtime.GOOS == "windows" {
+		env = append(env, "USERPROFILE="+t.TempDir(), "SystemRoot="+os.Getenv("SystemRoot"))
+	}
 	return newEnv{bin, log, env}
 }
 
@@ -77,8 +82,7 @@ func newParent(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if obs, err := gitstore.ObserveFilesystem(dir); err != nil || !obs.Local ||
-		obs.FilesystemType != map[string]string{"darwin": "apfs", "linux": "ext4"}[runtime.GOOS] {
+	if !onProductionFilesystem(dir) {
 		t.Skip("the temporary directory is not on a production filesystem")
 	}
 	return dir
@@ -280,6 +284,7 @@ func TestNewEndToEndTerminationSignals(t *testing.T) {
 			digest := *decodeNew(t, stdout).PlanDigest
 			cmd := exec.Command(e.bin, "new", "apply", "--plan", planFile, "--confirm-plan", digest, "--format", "json")
 			cmd.Dir, cmd.Env = plans, append(slices.Clone(e.env), "AI_DEV_FAKE_MODE=sleep")
+			ownProcessGroup(cmd)
 			var out bytes.Buffer
 			cmd.Stdout = &out
 			if err := cmd.Start(); err != nil {
@@ -296,7 +301,7 @@ func TestNewEndToEndTerminationSignals(t *testing.T) {
 				time.Sleep(20 * time.Millisecond)
 			}
 			time.Sleep(300 * time.Millisecond)
-			cmd.Process.Signal(sig)
+			stopSignal(cmd.Process, sig)
 			err := cmd.Wait()
 			exit, _ := err.(*exec.ExitError)
 			if exit == nil || exit.ExitCode() != 2 || decodeNew(t, out.String()).Outcome != "cancelled" {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
+	"github.com/germanmunozs/ai-dev/internal/testutil/ntfs"
 )
 
 // The end-to-end tests of ai-dev watch run the built binary as a subprocess
@@ -24,9 +25,6 @@ import (
 
 func buildAIDev(t *testing.T) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T067: fake executables are POSIX shell scripts")
-	}
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +70,7 @@ func watchFixture(t *testing.T) string {
 func watchEnv(t *testing.T) []string {
 	t.Helper()
 	marker := filepath.Join(t.TempDir(), "marker")
-	return append(os.Environ(), "PATH="+makeFakePATH(t, marker)+":/usr/bin:/bin", "AI_DEV_TEST_MARKER="+marker)
+	return append(os.Environ(), "PATH="+makeFakePATH(t, marker)+string(os.PathListSeparator)+systemPath(), "AI_DEV_TEST_MARKER="+marker)
 }
 
 func runIn(t *testing.T, bin, dir string, env []string, args ...string) (string, string, int) {
@@ -147,6 +145,7 @@ func startWatch(t *testing.T, bin, dir string, env []string, args ...string) *wa
 	t.Helper()
 	cmd := exec.Command(bin, append([]string{"watch", "--format", "json"}, args...)...)
 	cmd.Dir, cmd.Env = dir, env
+	ownProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +229,7 @@ func (p *watchProcess) quiet(t *testing.T, d time.Duration, types ...string) {
 // stop sends sig and returns the exit code and the last line.
 func (p *watchProcess) stop(t *testing.T, sig syscall.Signal) (int, watchLine) {
 	t.Helper()
-	if err := p.cmd.Process.Signal(sig); err != nil {
+	if err := stopSignal(p.cmd.Process, sig); err != nil {
 		t.Fatal(err)
 	}
 	var last watchLine
@@ -339,6 +338,13 @@ func TestWatchProjectGone(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if runtime.GOOS == "windows" {
+				// Windows refuses to rename or delete a directory while a
+				// handle is open below it, and watch holds one on each
+				// observed directory: the project cannot go away while
+				// watched there (quickstart, Windows limitations).
+				t.Skip("posix-mechanism: a watched directory's parent cannot be renamed or deleted on Windows")
+			}
 			dir := watchFixture(t)
 			p := startWatch(t, bin, dir, watchEnv(t))
 			p.next(t, 10*time.Second, "snapshot")
@@ -398,13 +404,9 @@ func TestWatchBlockedClient(t *testing.T) {
 		}
 	}
 	time.Sleep(3 * time.Second)
-	out, err := exec.Command("ps", "-o", "rss=", "-p", fmt.Sprint(cmd.Process.Pid)).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rss int
-	if _, err := fmt.Sscan(strings.TrimSpace(string(out)), &rss); err != nil || rss > 64*1024 {
-		t.Fatalf("RSS %q KB, want under 64 MB", out)
+	rss, err := residentKiB(cmd.Process.Pid)
+	if err != nil || rss > 64*1024 {
+		t.Fatalf("RSS %d KB (%v), want under 64 MB", rss, err)
 	}
 	t.Logf("RSS while blocked: %d KB", rss)
 
@@ -556,6 +558,11 @@ func snapshotTree(t *testing.T, dir string) map[string]treeEntry {
 			return err
 		}
 		e := treeEntry{mode: info.Mode(), size: info.Size(), modTime: info.ModTime()}
+		// On Windows a listing returns the parent's lazily updated copy
+		// of the time; the file's own is read through a handle.
+		if modTime, err := ntfs.ModTime(path); err == nil {
+			e.modTime = modTime
+		}
 		if info.Mode().IsRegular() {
 			data, err := os.ReadFile(path)
 			if err != nil {
@@ -655,11 +662,15 @@ func TestWatchHostileNames(t *testing.T) {
 				if strings.ContainsAny(id, "/\x00") || strings.TrimSpace(s) == "" {
 					continue
 				}
+				if !ntfs.CanStore(id) {
+					continue // ntfs-name: a name NTFS refuses cannot be a feature on Windows
+				}
 				ids = append(ids, id)
 				writeFiles(t, dir, implementedFeature(id))
 			}
 			cmd := exec.Command(bin, "watch", "--format", format, "--environment-interval", "0")
 			cmd.Dir, cmd.Env = dir, env
+			ownProcessGroup(cmd)
 			stdout, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatal(err)
@@ -685,7 +696,7 @@ func TestWatchHostileNames(t *testing.T) {
 				}
 			}
 			time.Sleep(2 * time.Second)
-			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			if err := stopSignal(cmd.Process, syscall.SIGTERM); err != nil {
 				t.Fatal(err)
 			}
 			out := <-collected

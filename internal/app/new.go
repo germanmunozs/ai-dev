@@ -272,6 +272,7 @@ func writeNewPlanFile(ctx context.Context, nd newDeps, plan stack.Plan, output s
 	areas := append([]string{plan.Choices.Target}, gitAreasOf(ctx, nd, filepath.Dir(plan.Choices.Target))...)
 	written, rejection := planoutput.Write(planoutput.Request{
 		Path: output, WorkingDir: wd, Prohibited: areas, CheckPath: gitmanager.CheckPathBytes, CheckParent: nd.CheckParent,
+		CheckName: planOutputNameCheck,
 	}, stack.EncodePlanFile(plan))
 	return written, 2, rejection
 }

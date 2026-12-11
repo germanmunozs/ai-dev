@@ -49,7 +49,7 @@ Each feature has its specification, plan, contracts, data model and tasks in [`s
 
 ## Installation and requirements
 
-- **Go 1.27.4**, only to build from source (see [`go.mod`](go.mod)); installing from a release does not need it. The only third-party dependencies are the cockpit's (012), pinned under the [dependency policy](docs/development.md#third-party-dependencies).
+- **Go 1.27.5**, only to build from source (see [`go.mod`](go.mod)); installing from a release does not need it. The only third-party dependencies are the cockpit's (012), pinned under the [dependency policy](docs/development.md#third-party-dependencies).
 - **Platforms:** macOS and Linux. Operations with durable state fail closed (`platform_unsupported`) on native Windows (including PowerShell), iOS and Android.
 - **Windows:** use ai-dev inside **WSL2**, with a Linux distribution and that distribution's Git. The project and `HOME` must be on the Linux filesystem (for example `~/projects/…`, which is ext4). A project under `/mnt/c/…` is mounted as `9p` (drvfs) and Git Management refuses it (`filesystem_unsupported`), because it is not a local production filesystem.
 - **Git ≥ 2.45** for Git Management (it uses `init --ref-format` and `config --end-of-options`).

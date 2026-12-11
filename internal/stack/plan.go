@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -110,7 +111,7 @@ func (c Catalog) BuildPlan(r Request) (Plan, *Refusal) {
 	}
 	lang, _ := c.Language(r.Choice.Language)
 	fw, _ := lang.Framework(r.Choice.Framework)
-	metadata, refusal := ResolveMetadata(r.Choice, path.Base(r.Target), r.Metadata)
+	metadata, refusal := ResolveMetadata(r.Choice, filepath.Base(r.Target), r.Metadata)
 	if refusal != nil {
 		return Plan{}, refusal
 	}
@@ -263,7 +264,11 @@ func resolveAgents(components, given []string) ([]string, *Refusal) {
 }
 
 func validTarget(target string) bool {
-	return path.IsAbs(target) && path.Clean(target) == target && target != "/" && printable(target)
+	slash := path.IsAbs(target) && path.Clean(target) == target && target != "/"
+	// On Windows the target is a physical path such as D:\work\shop
+	// (Feature 020); elsewhere filepath is path.
+	native := filepath.IsAbs(target) && filepath.Clean(target) == target && filepath.Dir(target) != target
+	return (slash || native) && printable(target)
 }
 
 // printable reports a string a terminal shows as it is.

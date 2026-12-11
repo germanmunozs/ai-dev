@@ -197,9 +197,6 @@ func TestSnapshotDirDetectsFileModeChange(t *testing.T) {
 // test only passes for an implementation that genuinely inspects the
 // symlink, not what it resolves to.
 func TestSnapshotDirDetectsSymlinkTargetChange(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T096: symbolic links and reparse points on Windows")
-	}
 	dir := t.TempDir()
 	targetA := filepath.Join(dir, "a.txt")
 	targetB := filepath.Join(dir, "b.txt")

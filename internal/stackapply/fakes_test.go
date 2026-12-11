@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/stack"
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 // choice builds a stack choice from its five values in order.
@@ -21,23 +22,38 @@ func choice(language, version, framework, frameworkVersion, build string) stack.
 var fakePrograms = []string{"spring", "gradle", "mvn", "go", "uv", "uvx", "npm", "specify", "java", "node"}
 
 // fakePATH copies the fake generators into a private directory and returns
-// it, for use as the whole PATH, with the log file they append to.
+// it, for use as the whole PATH, with the log file they append to. On
+// Windows each runs with Git for Windows' sh (fakeagent.InstallScript).
 func fakePATH(t *testing.T) (dir, log string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T072: the fake generators are POSIX shell scripts")
-	}
 	dir = t.TempDir()
-	for _, name := range append([]string{"fake.sh"}, fakePrograms...) {
+	shared, err := os.ReadFile(filepath.Join("testdata", "fakes", "fake.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "fake.sh"), shared, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range fakePrograms {
 		data, err := os.ReadFile(filepath.Join("testdata", "fakes", name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o755); err != nil {
-			t.Fatal(err)
-		}
+		fakeagent.InstallScript(t, dir, name, data)
+	}
+	for _, v := range fakeagent.ScriptEnv(t) {
+		name, value, _ := strings.Cut(v, "=")
+		t.Setenv(name, value)
 	}
 	return dir, filepath.Join(t.TempDir(), "calls.log")
+}
+
+// pathWith is a PATH of dir and the system's own programs.
+func pathWith(dir string) string {
+	if runtime.GOOS == "windows" {
+		return dir + string(os.PathListSeparator) + os.Getenv("SystemRoot") + `\System32`
+	}
+	return dir + ":/usr/bin:/bin"
 }
 
 // runFake runs one fake by its absolute path in workdir, with only the
@@ -46,7 +62,7 @@ func runFake(t *testing.T, dir, log, workdir string, env []string, program strin
 	t.Helper()
 	cmd := exec.Command(filepath.Join(dir, program), args...)
 	cmd.Dir = workdir
-	cmd.Env = append([]string{"PATH=" + dir + ":/usr/bin:/bin", "AI_DEV_FAKE_LOG=" + log}, env...)
+	cmd.Env = append(append([]string{"PATH=" + pathWith(dir), "AI_DEV_FAKE_LOG=" + log}, fakeagent.ScriptEnv(t)...), env...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
@@ -107,6 +123,9 @@ func TestFakeModes(t *testing.T) {
 		t.Fatalf("exit3: %v", err)
 	}
 	for mode, path := range map[string]string{"symlink": "link", "dotgit": "sub/inner/.git", "fifo": "fifo", "big": "big.bin", "prettierrc": ".prettierrc.json"} {
+		if mode == "fifo" && runtime.GOOS == "windows" {
+			continue // posix-mechanism: Windows has no FIFO in the file system
+		}
 		work := t.TempDir()
 		if out, err := runFake(t, dir, log, work, []string{"AI_DEV_FAKE_MODE=" + mode}, "go", "mod", "init", "m"); err != nil {
 			t.Fatalf("%s: %v\n%s", mode, err, out)

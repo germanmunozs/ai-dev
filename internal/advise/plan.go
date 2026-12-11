@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -483,7 +484,11 @@ func ParsePlan(data []byte) (Plan, *Refusal) {
 	if plan.RulesVersion != RulesVersion {
 		return invalid("rules_version")
 	}
-	if !path.IsAbs(plan.Project) || path.Clean(plan.Project) != plan.Project || !printable(plan.Project) {
+	// The project is a physical path: /work/x, or D:\work\x on Windows
+	// (Feature 020); elsewhere filepath is path.
+	slash := path.IsAbs(plan.Project) && path.Clean(plan.Project) == plan.Project
+	native := filepath.IsAbs(plan.Project) && filepath.Clean(plan.Project) == plan.Project
+	if !(slash || native) || !printable(plan.Project) {
 		return invalid("project")
 	}
 	if len(plan.Selected) == 0 || !slices.IsSorted(plan.Selected) || len(slices.Compact(slices.Clone(plan.Selected))) != len(plan.Selected) || len(plan.Targets) == 0 {

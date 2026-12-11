@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -28,22 +29,47 @@ func adviseClone(t *testing.T, remote string) (string, []string) {
 		t.Skip("git is not installed")
 	}
 	tools := t.TempDir()
-	if err := os.Symlink(gitPath, filepath.Join(tools, "git")); err != nil {
+	if runtime.GOOS == "windows" {
+		// Git for Windows' git.exe finds its installation from its own
+		// path, so it runs from there, not through a link: from its
+		// launcher in <root>\cmd, which sets up the environment the
+		// toolchain's git.exe (found first on the runners) expects.
+		tools = filepath.Dir(gitPath)
+		for dir := tools; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+			if _, err := os.Stat(filepath.Join(dir, "cmd", "git.exe")); err == nil {
+				tools = filepath.Join(dir, "cmd")
+				break
+			}
+		}
+	} else if err := os.Symlink(gitPath, filepath.Join(tools, "git")); err != nil {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
 	env := append(slices.DeleteFunc(os.Environ(), func(v string) bool {
 		return strings.HasPrefix(v, "PATH=") || strings.HasPrefix(v, "HOME=") || strings.HasPrefix(v, "GIT_")
-	}), "PATH="+tools+":/usr/bin:/bin", "HOME="+home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+filepath.Join(home, "gitconfig"))
+	}), "PATH="+tools+string(os.PathListSeparator)+systemPath(), "HOME="+home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+filepath.Join(home, "gitconfig"))
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
 	clone := filepath.Join(t.TempDir(), "copy")
+	setupEnv := env
+	if runtime.GOOS == "windows" {
+		// Git for Windows' toolchain git.exe, run directly with the
+		// private environment, exited with an access violation and no
+		// output while cloning on the runners; the fixture is made with
+		// the test's own environment, and ai-dev runs with the private
+		// one. The version line shows git starts there.
+		cmd := exec.Command("git", "version")
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		t.Logf("git version in the private environment: %q %v", out, err)
+		setupEnv = os.Environ()
+	}
 	git := func(dir string, args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", args...)
-		cmd.Dir, cmd.Env = dir, env
+		cmd.Dir, cmd.Env = dir, setupEnv
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, output)
 		}

@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package planoutput
 
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -22,6 +23,7 @@ func physicalTempDir(t *testing.T) string {
 
 func okParent(string) error { return nil }
 func okPath([]byte) error   { return nil }
+func okName(string) error   { return nil }
 func expect(t *testing.T, rejection *Rejection, reason string) {
 	t.Helper()
 	if rejection == nil || rejection.Reason != reason {
@@ -46,7 +48,7 @@ func entries(t *testing.T, dir string) []string {
 func TestWrite(t *testing.T) {
 	project := physicalTempDir(t)
 	outside := physicalTempDir(t)
-	req := Request{WorkingDir: outside, Prohibited: []string{project}, CheckPath: okPath, CheckParent: okParent}
+	req := Request{WorkingDir: outside, Prohibited: []string{project}, CheckPath: okPath, CheckParent: okParent, CheckName: okName}
 	data := []byte("{\"plan\":1}\n")
 
 	req.Path = "plan.json" // relative to the working directory
@@ -56,7 +58,8 @@ func TestWrite(t *testing.T) {
 	}
 	info, err := os.Lstat(written)
 	got, _ := os.ReadFile(written)
-	if err != nil || info.Mode().Perm() != 0o600 || !bytes.Equal(got, data) {
+	// On Windows the file inherits its directory's access control list.
+	if err != nil || (info.Mode().Perm() != 0o600 && runtime.GOOS != "windows") || !bytes.Equal(got, data) {
 		t.Fatalf("output %v %v", info, err)
 	}
 	// Never overwritten.
@@ -98,7 +101,7 @@ func TestWriteRefusesUnsafeDestinations(t *testing.T) {
 		t.Fatal(err)
 	}
 	outside := physicalTempDir(t)
-	base := Request{WorkingDir: "/", Prohibited: []string{project, gitDir}, CheckPath: okPath, CheckParent: okParent}
+	base := Request{WorkingDir: "/", Prohibited: []string{project, gitDir}, CheckPath: okPath, CheckParent: okParent, CheckName: okName}
 	data := []byte("plan\n")
 	for name, path := range map[string]string{
 		"project root":           filepath.Join(project, "plan.json"),
@@ -122,7 +125,7 @@ func TestWriteRefusesUnsafeDestinations(t *testing.T) {
 		}
 	}
 	for name, req := range map[string]Request{
-		"relative with relative working directory": {Path: "plan.json", WorkingDir: "rel", CheckPath: okPath, CheckParent: okParent},
+		"relative with relative working directory": {Path: "plan.json", WorkingDir: "rel", CheckPath: okPath, CheckParent: okParent, CheckName: okName},
 		"parent check fails":                       {Path: filepath.Join(outside, "plan.json"), CheckPath: okPath, CheckParent: func(string) error { return errors.New("tmpfs") }},
 		"no parent check":                          {Path: filepath.Join(outside, "plan.json"), CheckPath: okPath},
 		"path bounds":                              {Path: filepath.Join(outside, "plan.json"), CheckPath: func([]byte) error { return errors.New("long") }, CheckParent: okParent},
@@ -141,7 +144,7 @@ func TestWriteRefusesUnsafeDestinations(t *testing.T) {
 // A failure after creation removes only the file this call created.
 func TestWritePartialFailure(t *testing.T) {
 	outside := physicalTempDir(t)
-	req := Request{Path: filepath.Join(outside, "plan.json"), CheckPath: okPath, CheckParent: okParent,
+	req := Request{Path: filepath.Join(outside, "plan.json"), CheckPath: okPath, CheckParent: okParent, CheckName: okName,
 		WriteData: func(file *os.File, data []byte) error {
 			_, _ = file.Write(data[:len(data)/2])
 			return errors.New("disk full")
@@ -168,7 +171,7 @@ func TestWriteRefusesAnAreaInAnotherLetterCase(t *testing.T) {
 		t.Skip("the filesystem is case-sensitive")
 	}
 	for _, path := range []string{filepath.Join(base, "proj", "plan.json"), filepath.Join(base, "PROJ", ".GIT", "plan.json")} {
-		_, rejection := Write(Request{Path: path, WorkingDir: project, Prohibited: []string{project, filepath.Join(project, ".git")}, CheckPath: okPath, CheckParent: okParent}, []byte("plan\n"))
+		_, rejection := Write(Request{Path: path, WorkingDir: project, Prohibited: []string{project, filepath.Join(project, ".git")}, CheckPath: okPath, CheckParent: okParent, CheckName: okName}, []byte("plan\n"))
 		expect(t, rejection, ReasonUnsafeOutputPath)
 		if rejection.Code != "prohibited_area" {
 			t.Errorf("%s: code %q", path, rejection.Code)
