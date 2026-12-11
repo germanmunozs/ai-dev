@@ -26,7 +26,7 @@
 #                a second later, then finish normally
 #   lingersleep  the same, then sleep for a minute
 
-program=$(basename "${AI_DEV_FAKE_SCRIPT:-$0}" .sh) # on Windows, the script is <program>.sh, run by fakeagent
+program=$(basename "$0" .sh) # on Windows, the script is <program>.sh
 log=${AI_DEV_FAKE_LOG:-/dev/null}
 {
 	printf '%s' "$program"

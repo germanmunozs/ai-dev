@@ -49,15 +49,14 @@ func prepareScript(cmd *exec.Cmd) func() {
 	return func() { os.Remove(prelude.Name()) }
 }
 
-// preludeScript rebuilds the arguments and runs the script with them in
-// the same shell, as "sh <script> <arguments>" would: one sh start per
-// call, not two. $0 is the prelude, so the script's name is in
-// $AI_DEV_FAKE_SCRIPT.
+// preludeScript rebuilds the arguments and runs the script with them, as
+// "sh <script> <arguments>" would, with the script as $0 (the generator
+// fakes find fake.sh beside it). It costs a second sh start per call.
 const preludeScript = `set --
 i=0
 while [ "$i" -lt "$AI_DEV_FAKE_ARGC" ]; do
 	eval "set -- \"\$@\" \"\$AI_DEV_FAKE_ARG_$i\""
 	i=$((i + 1))
 done
-. "$AI_DEV_FAKE_SCRIPT"
+exec sh "$AI_DEV_FAKE_SCRIPT" "$@"
 `
