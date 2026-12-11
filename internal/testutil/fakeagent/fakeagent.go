@@ -4,6 +4,8 @@
 package fakeagent
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -85,24 +87,45 @@ func InstallScript(t testing.TB, dir, name string, script []byte) string {
 }
 
 // ScriptEnv is the environment InstallScript's programs need: on Windows,
-// $AI_DEV_FAKE_SH naming Git for Windows' sh; elsewhere nothing.
+// $AI_DEV_FAKE_SH naming Git for Windows' sh; elsewhere nothing. The sh is
+// found once per test binary, from the PATH it started with: tests
+// replace PATH with their fakes.
 func ScriptEnv(t testing.TB) []string {
 	t.Helper()
 	if runtime.GOOS != "windows" {
 		return nil
 	}
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatalf("git: %v", err)
+	shOnce.Do(func() { sh, shErr = findSh() })
+	if shErr != nil {
+		t.Fatal(shErr)
 	}
-	// Git for Windows keeps sh in <root>\usr\bin; git is found as
-	// <root>\cmd\git.exe or, on the runners, <root>\<toolchain>\bin\git.exe.
-	for dir := filepath.Dir(git); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
-		sh := filepath.Join(dir, "usr", "bin", "sh.exe")
-		if _, err := os.Stat(sh); err == nil {
-			return []string{"AI_DEV_FAKE_SH=" + sh}
+	return []string{"AI_DEV_FAKE_SH=" + sh}
+}
+
+var (
+	shOnce sync.Once
+	sh     string
+	shErr  error
+	// startPath is PATH as the test binary started, before any test
+	// replaces it.
+	startPath = os.Getenv("PATH")
+)
+
+// findSh finds Git for Windows' sh, in <root>\usr\bin, above git, found
+// as <root>\cmd\git.exe or, on the runners, <root>\<toolchain>\bin\git.exe.
+func findSh() (string, error) {
+	for _, dir := range filepath.SplitList(startPath) {
+		git := filepath.Join(dir, "git.exe")
+		if _, err := os.Stat(git); err != nil {
+			continue
 		}
+		for d := dir; d != filepath.Dir(d); d = filepath.Dir(d) {
+			candidate := filepath.Join(d, "usr", "bin", "sh.exe")
+			if _, err := os.Stat(candidate); err == nil {
+				return candidate, nil
+			}
+		}
+		return "", fmt.Errorf("Git for Windows' sh not found above %s", git)
 	}
-	t.Fatalf("Git for Windows' sh not found above %s", git)
-	return nil
+	return "", errors.New("git.exe is not on PATH")
 }

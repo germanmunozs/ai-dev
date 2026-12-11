@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 	"unicode/utf16"
 
 	"golang.org/x/sys/windows"
@@ -17,11 +16,13 @@ import (
 // on Linux, only directories are observed (Feature 020, research R-15). Each
 // directory has its own handle, opened for listing only, sharing every
 // mode so it never stops the directory from being renamed or deleted, and
-// never following a reparse point. Reads are overlapped: Sync issues the
-// first before it returns, so no change after Sync is missed, and a
-// goroutine per directory waits for each read and issues the next;
-// CancelIoEx ends a read on Close or when the directory is no longer
-// observed.
+// never following a reparse point. Reads are overlapped and complete on
+// one I/O completion port, which one goroutine drains: a goroutine, or a
+// thread, per directory would cost a thousand for a thousand features.
+// Sync issues each directory's first read before it returns, so no change
+// after Sync is missed; CancelIoEx ends a read on Close or when the
+// directory is no longer observed, and its handle is closed once the
+// cancelled read has completed.
 const rdcwFilter = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CHANGE_DIR_NAME | windows.FILE_NOTIFY_CHANGE_ATTRIBUTES |
 	windows.FILE_NOTIFY_CHANGE_SIZE | windows.FILE_NOTIFY_CHANGE_LAST_WRITE | windows.FILE_NOTIFY_CHANGE_CREATION
 
@@ -33,47 +34,38 @@ const rdcwFilter = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CH
 const rdcwBuffer = 16 << 10
 
 type watchedHandle struct {
+	path   string
 	handle windows.Handle
 	info   os.FileInfo
 	ov     windows.Overlapped
 	buf    []byte
-	ended  chan struct{}
-	mu     sync.Mutex
-	stop   bool // the read was cancelled on purpose: no Gone
-	closed bool // the reader closed handle; it must not be cancelled again
-}
-
-// cancel ends the reader's read, retrying until the reader has ended: a
-// cancellation that falls between two reads finds nothing to cancel.
-func (d *watchedHandle) cancel() {
-	for {
-		d.mu.Lock()
-		if !d.closed {
-			_ = windows.CancelIoEx(d.handle, nil)
-		}
-		d.mu.Unlock()
-		select {
-		case <-d.ended:
-			return
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
+	stop   bool // no longer observed: its next completion closes it
 }
 
 type rdcwWatcher struct {
 	events    chan Change
 	done      chan struct{}
+	ended     chan struct{}
 	endEvents sync.Once
-	readers   sync.WaitGroup
+	port      windows.Handle
 
 	mu     sync.Mutex
 	dirs   map[string]*watchedHandle
+	byKey  map[uintptr]*watchedHandle // every open handle, observed or stopping
+	next   uintptr
 	closed bool
 }
 
 // New starts a ReadDirectoryChangesW watcher.
 func New() (Watcher, error) {
-	return &rdcwWatcher{events: make(chan Change, 256), done: make(chan struct{}), dirs: map[string]*watchedHandle{}}, nil
+	port, err := windows.CreateIoCompletionPort(windows.InvalidHandle, 0, 0, 1)
+	if err != nil {
+		return nil, Unavailable{Reason: "watch_failed", Detail: fmt.Sprintf("no I/O completion port: %v", err)}
+	}
+	w := &rdcwWatcher{events: make(chan Change, 256), done: make(chan struct{}), ended: make(chan struct{}), port: port,
+		dirs: map[string]*watchedHandle{}, byKey: map[uintptr]*watchedHandle{}}
+	go w.read()
+	return w, nil
 }
 
 func (w *rdcwWatcher) Events() <-chan Change { return w.events }
@@ -118,20 +110,18 @@ func (w *rdcwWatcher) Sync(dirs, _ []string) ([]string, error) {
 		if err != nil {
 			continue // gone, unreadable or a reparse point: not observed (review F1)
 		}
-		d := &watchedHandle{handle: h, info: info, ended: make(chan struct{}), buf: make([]byte, rdcwBuffer)}
-		if d.ov.HEvent, err = windows.CreateEvent(nil, 1, 0, nil); err == nil {
+		w.next++
+		key := w.next
+		d := &watchedHandle{path: p, handle: h, info: info, buf: make([]byte, rdcwBuffer)}
+		if _, err = windows.CreateIoCompletionPort(h, w.port, key, 0); err == nil {
 			err = d.issue()
 		}
 		if err != nil {
-			if d.ov.HEvent != 0 {
-				windows.CloseHandle(d.ov.HEvent)
-			}
 			windows.CloseHandle(h)
 			continue // not observed, as an unreadable directory
 		}
 		w.dirs[p] = d
-		w.readers.Add(1)
-		go w.read(p, d)
+		w.byKey[key] = d
 		added = append(added, p)
 	}
 	return added, nil
@@ -161,14 +151,13 @@ func openDirectory(p string) (windows.Handle, error) {
 	return h, nil
 }
 
-// forget stops observing p: the reader's read is cancelled and the reader
-// closes the handle.
+// forget stops observing p, under w.mu: a pending read is cancelled, and
+// the reader closes the handle when that read completes or, if none is
+// pending, instead of issuing the next one.
 func (w *rdcwWatcher) forget(p string, d *watchedHandle) {
-	d.mu.Lock()
 	d.stop = true
-	d.mu.Unlock()
 	delete(w.dirs, p)
-	go d.cancel()
+	_ = windows.CancelIoEx(d.handle, &d.ov)
 }
 
 // issue starts one overlapped read of d's changes.
@@ -176,66 +165,92 @@ func (d *watchedHandle) issue() error {
 	return windows.ReadDirectoryChanges(d.handle, &d.buf[0], uint32(len(d.buf)), false, rdcwFilter, nil, &d.ov, 0)
 }
 
-// read delivers p's notifications until its read is cancelled or fails; a
-// failure that was not a cancellation means p is gone. Sync issued the
-// first read.
-func (w *rdcwWatcher) read(p string, d *watchedHandle) {
-	defer w.readers.Done()
-	defer close(d.ended)
-	defer func() {
-		d.mu.Lock()
-		d.closed = true
-		windows.CloseHandle(d.handle)
-		windows.CloseHandle(d.ov.HEvent)
-		d.mu.Unlock()
-	}()
+// read drains the completion port until the watcher is closed and every
+// handle is: it delivers each directory's notifications and issues its
+// next read, reports a directory gone when its read fails, and closes the
+// handle of one no longer observed.
+func (w *rdcwWatcher) read() {
+	defer close(w.ended)
 	for {
 		var n uint32
-		err := windows.GetOverlappedResult(d.handle, &d.ov, &n, true)
-		d.mu.Lock()
-		stopped := d.stop
-		d.mu.Unlock()
-		if stopped {
-			return
-		}
-		switch {
-		case errors.Is(err, windows.ERROR_NOTIFY_ENUM_DIR) || (err == nil && n == 0):
-			if !w.send(Change{Kind: Overflow}) {
+		var key uintptr
+		var ov *windows.Overlapped
+		err := windows.GetQueuedCompletionStatus(w.port, &n, &key, &ov, windows.INFINITE)
+		w.mu.Lock()
+		if ov == nil { // a wake-up from Close, or the port failed
+			finished := w.closed && len(w.byKey) == 0
+			w.mu.Unlock()
+			if finished || err != nil {
 				return
 			}
-		case err != nil:
-			w.gone(p, d)
-			return
-		default:
-			for _, c := range parseNotifications(d.buf[:n], p) {
-				if !w.send(c) {
-					return
-				}
+			continue
+		}
+		d := w.byKey[key]
+		if d == nil {
+			w.mu.Unlock()
+			continue
+		}
+		if d.stop {
+			w.release(key, d)
+			finished := w.closed && len(w.byKey) == 0
+			w.mu.Unlock()
+			if finished {
+				return
 			}
+			continue
 		}
-		if err := d.issue(); err != nil {
-			w.gone(p, d)
+		w.mu.Unlock()
+
+		var changes []Change
+		switch {
+		case errors.Is(err, windows.ERROR_NOTIFY_ENUM_DIR) || (err == nil && n == 0):
+			changes = []Change{{Kind: Overflow}}
+		case err != nil:
+			w.mu.Lock()
+			if w.dirs[d.path] == d {
+				delete(w.dirs, d.path)
+			}
+			w.release(key, d)
+			w.mu.Unlock()
+			w.send(Change{Path: d.path, Kind: Gone})
+			continue
+		default:
+			changes = parseNotifications(d.buf[:n], d.path)
+		}
+		for _, c := range changes {
+			w.send(c)
+		}
+		w.mu.Lock()
+		if d.stop {
+			w.release(key, d)
+		} else if err := d.issue(); err != nil {
+			if w.dirs[d.path] == d {
+				delete(w.dirs, d.path)
+			}
+			w.release(key, d)
+			w.mu.Unlock()
+			w.send(Change{Path: d.path, Kind: Gone})
+			continue
+		}
+		finished := w.closed && len(w.byKey) == 0
+		w.mu.Unlock()
+		if finished {
 			return
 		}
 	}
 }
 
-// gone reports p gone, after its read failed.
-func (w *rdcwWatcher) gone(p string, d *watchedHandle) {
-	w.mu.Lock()
-	if w.dirs[p] == d {
-		delete(w.dirs, p)
-	}
-	w.mu.Unlock()
-	w.send(Change{Path: p, Kind: Gone})
+// release closes d's handle, under w.mu, once no read of it is pending.
+func (w *rdcwWatcher) release(key uintptr, d *watchedHandle) {
+	windows.CloseHandle(d.handle)
+	delete(w.byKey, key)
 }
 
-func (w *rdcwWatcher) send(c Change) bool {
+// send delivers c unless the watcher is closed.
+func (w *rdcwWatcher) send(c Change) {
 	select {
 	case w.events <- c:
-		return true
 	case <-w.done:
-		return false
 	}
 }
 
@@ -274,7 +289,9 @@ func (w *rdcwWatcher) Close() error {
 	}
 	w.mu.Unlock()
 	close(w.done)
-	w.readers.Wait()
+	_ = windows.PostQueuedCompletionStatus(w.port, 0, 0, nil)
+	<-w.ended
+	windows.CloseHandle(w.port)
 	w.endEvents.Do(func() { close(w.events) })
 	return nil
 }

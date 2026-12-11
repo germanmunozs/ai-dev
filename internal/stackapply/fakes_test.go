@@ -123,6 +123,9 @@ func TestFakeModes(t *testing.T) {
 		t.Fatalf("exit3: %v", err)
 	}
 	for mode, path := range map[string]string{"symlink": "link", "dotgit": "sub/inner/.git", "fifo": "fifo", "big": "big.bin", "prettierrc": ".prettierrc.json"} {
+		if mode == "fifo" && runtime.GOOS == "windows" {
+			continue // posix-mechanism: Windows has no FIFO in the file system
+		}
 		work := t.TempDir()
 		if out, err := runFake(t, dir, log, work, []string{"AI_DEV_FAKE_MODE=" + mode}, "go", "mod", "init", "m"); err != nil {
 			t.Fatalf("%s: %v\n%s", mode, err, out)
