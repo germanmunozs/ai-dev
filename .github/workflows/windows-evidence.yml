@@ -1,0 +1,127 @@
+# Feature 020 (T078): the end-to-end scenarios of
+# specs/020-windows-native/quickstart.md on GitHub's Windows runners, run on
+# demand. The release archives are built for the commit (as v0.0.0) on
+# Linux, as release.yml builds them; each Windows runner installs its own
+# archive and runs scenarios 1–10 through internal/testutil/evidence, and
+# Linux runs scenario 5 for the "as on Linux" comparison. Each runner
+# uploads its report (report.json, report.md); the workflow fails if any
+# scenario fails.
+#
+#   gh workflow run windows-evidence.yml --ref <branch>
+#   gh run download <run-id>
+name: windows-evidence
+
+on:
+  workflow_dispatch:
+  # A dispatch needs the workflow on the default branch; a pull request
+  # that changes the evidence machinery runs it too.
+  pull_request:
+    paths:
+      - .github/workflows/windows-evidence.yml
+      - internal/testutil/evidence/**
+      - scripts/release-archives.sh
+
+permissions:
+  contents: read
+
+jobs:
+  archives:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Release archives for this commit
+        run: scripts/release-archives.sh v0.0.0 "$(git log -1 --format=%ct)" dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+
+  windows:
+    needs: archives
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: ${{ runner.temp }}/dist
+
+      - name: Production filesystem for temporary directories
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:RUNNER_TEMP 'go-tmp'
+          New-Item -ItemType Directory -Force -Path $temp | Out-Null
+          $volume = Get-Volume -DriveLetter (Get-Item $temp).PSDrive.Name
+          "temporary filesystem: $($volume.FileSystemType) on a $($volume.DriveType) drive"
+          if ($volume.FileSystemType -ne 'NTFS' -or $volume.DriveType -ne 'Fixed') { exit 1 }
+          "TMP=$temp" >> $env:GITHUB_ENV
+          "TEMP=$temp" >> $env:GITHUB_ENV
+
+      # Scenario 7 opens a file in a real Neovim; the version and digests
+      # are those of ci.yml.
+      - name: Install Neovim
+        run: |
+          set -euo pipefail
+          case "$RUNNER_ARCH" in
+            X64) asset=nvim-win64 digest=4e12b7103b601ffc8f25954b4da100f339faa73dccb69a5b135e897fa3d893ed ;;
+            ARM64) asset=nvim-win-arm64 digest=2e58d259ffcc6145e5112ea02330126c6b57da09087bb9265fb2fa9aa10b485c ;;
+          esac
+          archive="$RUNNER_TEMP/$asset.zip"
+          curl -fsSL -o "$archive" "https://github.com/neovim/neovim/releases/download/v0.12.6/$asset.zip"
+          echo "$digest  $archive" | sha256sum -c -
+          pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$archive' -DestinationPath '$RUNNER_TEMP/nvim'"
+          echo "$RUNNER_TEMP/nvim/$asset/bin" >> "$GITHUB_PATH"
+
+      - name: Scenarios 1–10
+        env:
+          AI_DEV_EVIDENCE_DIST: ${{ runner.temp }}/dist
+        run: go run ./internal/testutil/evidence -out "$RUNNER_TEMP/evidence"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: evidence-${{ matrix.os }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Scenario 5, for the comparison
+        run: go run ./internal/testutil/evidence -out "$RUNNER_TEMP/evidence" -scenarios 5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: evidence-ubuntu-latest
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error

@@ -68,7 +68,10 @@ function Test-ReleaseVersion([string]$Value) { return $Value -cmatch '^v[0-9]+\.
 # Quote one value as a PowerShell single-quoted literal, for the PATH line
 # shown to the person.
 function Format-Literal([string]$Value) {
-    return "'" + ($Value -replace "['‘’‚‛]", '$0$0') + "'"
+    # The regex escapes name the curly quotes PowerShell also ends a
+    # literal at, so this file stays ASCII (Windows PowerShell 5.1 reads a
+    # file without a BOM in the ANSI code page).
+    return "'" + ($Value -replace '[''\u2018\u2019\u201A\u201B]', '$0$0') + "'"
 }
 
 function Get-Platform {

@@ -346,3 +346,41 @@ func TestInstallPS1(t *testing.T) {
 		})
 	}
 }
+
+// TestInstallPS1ReleaseArchive installs the archive scripts/release-archives.sh
+// built for this commit (as v0.0.0), served with its SHA256SUMS, in both
+// PowerShells: the release's own Windows binary installs and reports its
+// version (T073, T078). The windows-evidence workflow sets
+// AI_DEV_EVIDENCE_DIST to the archives' directory.
+func TestInstallPS1ReleaseArchive(t *testing.T) {
+	dist := os.Getenv("AI_DEV_EVIDENCE_DIST")
+	if dist == "" {
+		t.Skip("tool-missing: AI_DEV_EVIDENCE_DIST, the release archives the windows-evidence workflow builds")
+	}
+	r := newPSRelease(t, "v0.0.0", nil)
+	for _, name := range []string{r.asset(), "SHA256SUMS"} {
+		data, err := os.ReadFile(filepath.Join(dist, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.files[name] = data
+	}
+	for _, shell := range powerShells(t) {
+		t.Run(filepath.Base(shell), func(t *testing.T) {
+			p := newPSProfile(t)
+			out, code := runPS(t, shell, r, p, "", "-Version", "v0.0.0")
+			t.Logf("install.ps1 output:\n%s", out)
+			if code != 0 || !strings.Contains(out, "checksum verified") {
+				t.Fatalf("exit %d", code)
+			}
+			report, err := exec.Command(filepath.Join(p.defaultPrefix(), "ai-dev.exe"), "version", "--format", "json").Output()
+			t.Logf("ai-dev.exe version --format json: %s", report)
+			if err != nil || !strings.Contains(string(report), `"version":"v0.0.0"`) {
+				t.Fatalf("installed binary: %v", err)
+			}
+			if out, code := runPS(t, shell, r, p, "", "-Uninstall"); code != 0 || !strings.Contains(out, "Removed") {
+				t.Fatalf("uninstall: exit %d\n%s", code, out)
+			}
+		})
+	}
+}
