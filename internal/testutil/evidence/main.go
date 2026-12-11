@@ -4,7 +4,7 @@
 // report.md (Feature 020, T078). The windows-evidence workflow runs it on
 // each runner:
 //
-//	go run ./internal/testutil/evidence -out <dir> [-scenarios 1,2,…]
+//	go run ./internal/testutil/evidence -out <dir> [-scenarios 1,2,...]
 //
 // Each scenario runs, verbosely, the tests that assert it, so the report
 // shows what was run and what it printed. A scenario passes only when
@@ -180,7 +180,7 @@ func run(s scenario) Result {
 	}
 	text := output.String()
 	if len(text) > outputLimit {
-		text = "…(earlier output cut)…\n" + text[len(text)-outputLimit:]
+		text = "...(earlier output cut)...\n" + text[len(text)-outputLimit:]
 	}
 	r.Output = text
 	return r
@@ -268,12 +268,12 @@ func inert(s string) string {
 			fmt.Fprintf(&b, `\x%02x`, s[i])
 		case r == '\t' || r == '\n':
 			b.WriteRune(r)
-		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) || r == '‮' || r == '‭' || (r >= '⁦' && r <= '⁩'):
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) || r == '\u202e' || r == '\u202d' || (r >= '\u2066' && r <= '\u2069'):
 			fmt.Fprintf(&b, `\u%04x`, r)
 		default:
 			b.WriteRune(r)
 		}
 		i += size
 	}
-	return strings.ReplaceAll(b.String(), "````", "`​```")
+	return strings.ReplaceAll(b.String(), "````", "`\u200b```")
 }

@@ -150,17 +150,21 @@ func runPSEnv(t *testing.T, shell string, r *psRelease, p psProfile, extraPath s
 	return string(out), 0
 }
 
-// profileDigest lists every entry under root but those under skip, with its
-// size and, for files, a digest of the content.
-func profileDigest(t *testing.T, root, skip string) []string {
+// profileDigest lists every entry under root but those under skip, with
+// its size and, for files, a digest of the content. What PowerShell itself
+// writes on start, its caches and its scratch files in TEMP, is left out:
+// the script's own temporary directory is checked apart.
+func profileDigest(t *testing.T, root string, skip ...string) []string {
 	t.Helper()
 	var entries []string
 	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
-		if skip != "" && (p == skip || strings.HasPrefix(p, skip+`\`)) {
-			return fs.SkipDir
+		for _, s := range skip {
+			if p == s || strings.HasPrefix(p, s+`\`) {
+				return fs.SkipDir
+			}
 		}
 		line := p
 		if d.Type().IsRegular() {
@@ -202,7 +206,11 @@ func TestInstallPS1(t *testing.T) {
 			t.Run("default install", func(t *testing.T) {
 				p := newPSProfile(t)
 				pathBefore := userPath(t)
-				before := profileDigest(t, p.root, p.defaultPrefix())
+				// The prefix's parent is created with it; PowerShell's own
+				// files are not the script's.
+				ignored := []string{filepath.Dir(p.defaultPrefix()), p.temp,
+					filepath.Join(p.local, "Microsoft", "Windows", "PowerShell"), filepath.Join(p.local, "Microsoft", "PowerShell")}
+				before := profileDigest(t, p.root, ignored...)
 				out, code := runPS(t, shell, r, p, "")
 				target := filepath.Join(p.defaultPrefix(), "ai-dev.exe")
 				want := []string{
@@ -225,8 +233,21 @@ func TestInstallPS1(t *testing.T) {
 				if err != nil || !strings.HasPrefix(string(version), "ai-dev v9.9.9 ") {
 					t.Fatalf("installed: %q %v", version, err)
 				}
-				if after := profileDigest(t, p.root, p.defaultPrefix()); !slices.Equal(before, after) {
-					t.Errorf("changed outside the prefix:\n%v\n%v", before, after)
+				after := profileDigest(t, p.root, ignored...)
+				// Directories PowerShell creates for its caches appear;
+				// nothing else may.
+				for _, e := range after {
+					if !slices.Contains(before, e) && !strings.HasPrefix(e, filepath.Join(p.local, "Microsoft")) {
+						t.Errorf("appeared outside the prefix: %s", e)
+					}
+				}
+				for _, e := range before {
+					if !slices.Contains(after, e) {
+						t.Errorf("changed or removed outside the prefix: %s", e)
+					}
+				}
+				if left, _ := filepath.Glob(filepath.Join(p.temp, "ai-dev-install-*")); len(left) != 0 {
+					t.Errorf("left in TEMP: %v", left)
 				}
 				if got := userPath(t); got != pathBefore {
 					t.Errorf("the user PATH changed: %q -> %q", pathBefore, got)
@@ -318,6 +339,9 @@ func TestInstallPS1(t *testing.T) {
 
 			t.Run("over a running ai-dev.exe", func(t *testing.T) {
 				p := newPSProfile(t)
+				if err := os.MkdirAll(p.defaultPrefix(), 0o755); err != nil {
+					t.Fatal(err)
+				}
 				running := fakeagent.Install(t, p.defaultPrefix(), "ai-dev")
 				release, pid := filepath.Join(t.TempDir(), "release"), filepath.Join(t.TempDir(), "pid")
 				cmd := exec.Command(running, "stream", release, pid)
