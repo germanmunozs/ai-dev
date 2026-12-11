@@ -332,6 +332,12 @@ func runStep(ctx context.Context, launcher system.Launcher, step stack.Step, dir
 		if errors.Is(err, exec.ErrNotFound) {
 			return result, "generator_missing"
 		}
+		// A batch file ai-dev may not run with these arguments, refused
+		// before it started (F020-FR-008, contracts/windows-cli.md).
+		var unsafe *system.UnsafeLauncherError
+		if errors.As(err, &unsafe) {
+			return result, "unsafe_launcher"
+		}
 		return result, "generator_failed"
 	}
 	status, _ := handle.Wait()
