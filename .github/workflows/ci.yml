@@ -204,6 +204,24 @@ jobs:
           node --version
           npm --version
 
+      # Feature 020 (T077): scripts/install.ps1 passes PSScriptAnalyzer with
+      # no error or warning. The module is the gallery's package, pinned by
+      # its SHA-256 (the gallery's own SHA-512 was checked when pinning).
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'PSScriptAnalyzer.1.25.0.zip'
+          Invoke-WebRequest -Uri 'https://www.powershellgallery.com/api/v2/package/PSScriptAnalyzer/1.25.0' -OutFile $package -UseBasicParsing
+          $digest = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
+          if ($digest -ne '14E634C828EB98EFB9F40B2918BA90F139ED5ECCDF663A2A747736D996995D60') { throw "PSScriptAnalyzer digest $digest" }
+          $module = Join-Path $env:RUNNER_TEMP 'PSScriptAnalyzer'
+          Expand-Archive -LiteralPath $package -DestinationPath $module
+          Import-Module (Join-Path $module 'PSScriptAnalyzer.psd1')
+          $findings = @(Invoke-ScriptAnalyzer -Path scripts/install.ps1 -Severity Error, Warning)
+          $findings | Format-Table -AutoSize -Wrap | Out-String | Write-Host
+          if ($findings.Count -gt 0) { exit 1 }
+
       - name: Tests
         env:
           AI_DEV_REQUIRE_PWSH: '1'

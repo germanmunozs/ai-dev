@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/germanmunozs/ai-dev/internal/testutil/access"
 	"github.com/germanmunozs/ai-dev/internal/update"
 )
 
@@ -105,7 +106,14 @@ func (e *updateEnv) run(t *testing.T, args ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
-func (e *updateEnv) stateDir() string { return filepath.Join(e.home, ".local", "state", "ai-dev") }
+// stateDir is where the update-check cache lives: under XDG's state home,
+// or %LOCALAPPDATA%\ai-dev\state on Windows.
+func (e *updateEnv) stateDir() string {
+	if testGOOS == "windows" {
+		return filepath.Join(e.home, "ai-dev", "state")
+	}
+	return filepath.Join(e.home, ".local", "state", "ai-dev")
+}
 
 // TestUpdateCatalog proves F019-FR-001 and amendment A1: the command, its
 // help and its alias.
@@ -321,7 +329,7 @@ func TestUpdateInstalls(t *testing.T) {
 	e.deps.Executor = &fakeExecutor{stdout: report}
 	code, stdout, stderr := e.run(t)
 	want := "Installed: v0.6.0. Latest release: v0.7.0.\n" +
-		"Downloading ai-dev v0.7.0 for linux/amd64...\n" +
+		"Downloading ai-dev v0.7.0 for " + testGOOS + "/amd64...\n" +
 		"Checksum verified.\n" +
 		"Note: the GitHub CLI (gh) is not installed, so only the checksum was verified, not the signed provenance.\n" +
 		"Updated " + resolved(t, e.installed) + " to v0.7.0.\n"
@@ -372,11 +380,10 @@ func TestUpdateInstallFailures(t *testing.T) {
 
 	if os.Geteuid() != 0 {
 		e = newUpdateEnv(t, s, "v0.6.0")
-		dir := filepath.Dir(e.installed)
-		os.Chmod(dir, 0o555)
-		defer os.Chmod(dir, 0o755)
+		defer access.DenyWrite(t, filepath.Dir(e.installed))()
 		code, _, stderr = e.run(t)
-		if code != 1 || !strings.HasPrefix(stderr, "ai-dev: update: refused: not_writable: ") || !strings.Contains(stderr, "scripts/install.sh --prefix") {
+		reinstall := map[bool]string{true: "scripts/install.ps1 -Prefix", false: "scripts/install.sh --prefix"}[testGOOS == "windows"]
+		if code != 1 || !strings.HasPrefix(stderr, "ai-dev: update: refused: not_writable: ") || !strings.Contains(stderr, reinstall) {
 			t.Fatalf("not writable: exit %d, stderr %q", code, stderr)
 		}
 	}

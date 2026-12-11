@@ -216,7 +216,8 @@ func TestInstall(t *testing.T) {
 		}
 		data, _ := os.ReadFile(target)
 		info, _ := os.Stat(target)
-		if string(data) != newBinary || info.Mode().Perm() != 0o755 || res.Path != target {
+		// Windows files have no execute bit to keep.
+		if string(data) != newBinary || (info.Mode().Perm() != 0o755 && runtime.GOOS != "windows") || res.Path != target {
 			t.Fatalf("gh=%v: installed %q mode %v, result %+v", gh, data, info.Mode().Perm(), res)
 		}
 		if l, err := os.Lstat(link); err != nil || l.Mode()&os.ModeSymlink == 0 {
