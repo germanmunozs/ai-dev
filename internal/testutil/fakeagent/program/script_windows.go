@@ -1,8 +1,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
-	"strings"
+	"strconv"
 	"syscall"
 	"unsafe"
 
@@ -10,12 +11,15 @@ import (
 )
 
 // prepareScript makes sh's process tree end with this one and passes the
-// arguments with every one quoted: Go quotes only an argument with a
-// space, tab or quote, and the MSYS runtime splits an unquoted one at a
-// line break. The fake puts itself in a Job Object that kills its
-// processes when its last handle closes, at this process's end; sh and
-// everything it starts inherit the job, so no child escapes it.
-func prepareScript(cmd *exec.Cmd) {
+// arguments without a command line: the MSYS runtime reads sh's command
+// line by its own rules, under which no quoting keeps a double quote and
+// a line break both intact. Each argument goes in $AI_DEV_FAKE_ARG_<i>,
+// and sh runs a prelude that rebuilds "$@" from them and executes the
+// script; between MSYS processes the arguments pass exactly. The fake
+// puts itself in a Job Object that kills its processes when its last
+// handle closes, at this process's end; sh and everything it starts
+// inherit the job. It returns a function removing the prelude.
+func prepareScript(cmd *exec.Cmd) func() {
 	if job, err := windows.CreateJobObject(nil, nil); err == nil {
 		info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 		info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
@@ -24,16 +28,34 @@ func prepareScript(cmd *exec.Cmd) {
 			_ = windows.AssignProcessToJobObject(job, windows.CurrentProcess())
 		}
 	}
-	quoted := make([]string, len(cmd.Args))
-	for i, a := range cmd.Args {
-		quoted[i] = quote(a)
+	sh, script, args := cmd.Args[0], cmd.Args[1], cmd.Args[2:]
+	prelude, err := os.CreateTemp("", "fakeagent-*.sh")
+	if err != nil {
+		fail(err)
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: strings.Join(quoted, " ")}
+	_, err = prelude.WriteString(preludeScript)
+	if cerr := prelude.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		fail(err)
+	}
+	cmd.Env = append(cmd.Env, "AI_DEV_FAKE_SCRIPT="+script, "AI_DEV_FAKE_ARGC="+strconv.Itoa(len(args)))
+	for i, a := range args {
+		cmd.Env = append(cmd.Env, "AI_DEV_FAKE_ARG_"+strconv.Itoa(i)+"="+a)
+	}
+	cmd.Args = []string{sh, prelude.Name()}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `"` + sh + `" "` + prelude.Name() + `"`}
+	return func() { os.Remove(prelude.Name()) }
 }
 
-// quote quotes one argument for the MSYS runtime, which reads its command
-// line itself: inside double quotes a backslash is literal and a double
-// quote is written twice (not the Microsoft C runtime's \").
-func quote(arg string) string {
-	return `"` + strings.ReplaceAll(arg, `"`, `""`) + `"`
-}
+// preludeScript rebuilds the arguments and runs the script with them, as
+// "sh <script> <arguments>" would.
+const preludeScript = `set --
+i=0
+while [ "$i" -lt "$AI_DEV_FAKE_ARGC" ]; do
+	eval "set -- \"\$@\" \"\$AI_DEV_FAKE_ARG_$i\""
+	i=$((i + 1))
+done
+exec sh "$AI_DEV_FAKE_SCRIPT" "$@"
+`

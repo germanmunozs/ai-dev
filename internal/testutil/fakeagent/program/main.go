@@ -261,8 +261,8 @@ func besideScript() string {
 }
 
 // runScript runs script with Git for Windows' sh and exits with its code.
-// The arguments reach sh as they are, never through cmd.exe (see
-// prepareScript); MSYS=noglob keeps sh from expanding them, and
+// The arguments reach the script as they are, never through cmd.exe nor a
+// command line (see prepareScript); MSYS=noglob keeps sh from expanding them, and
 // winsymlinks makes ln -s create a real link. sh and its children end
 // with this process (prepareScript).
 func runScript(script string, args []string) {
@@ -271,8 +271,9 @@ func runScript(script string, args []string) {
 	cmd.Args = append([]string{sh, script}, args...)
 	cmd.Env = append(os.Environ(), "MSYS=noglob winsymlinks:nativestrict", "PATH="+filepath.Dir(sh)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	prepareScript(cmd)
+	cleanup := prepareScript(cmd)
 	err := cmd.Run()
+	cleanup()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		os.Exit(exit.ExitCode())
