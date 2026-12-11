@@ -257,9 +257,11 @@ function M.buf_lines(buf)
   return vim.api.nvim_buf_get_lines(buf or 0, 0, -1, false)
 end
 
--- wait_for waits up to ms (default 5000) for predicate, failing otherwise.
+-- wait_for waits up to ms for predicate, failing otherwise. The default is
+-- 5 s, and 20 s on Windows, where each call of the fake ai-dev costs two
+-- process starts and a features view makes one per feature.
 function M.wait_for(predicate, what, ms)
-  if not vim.wait(ms or 5000, predicate, 10) then
+  if not vim.wait(ms or (M.windows and 20000 or 5000), predicate, 10) then
     fail("timed out waiting for " .. (what or "condition"))
   end
 end
