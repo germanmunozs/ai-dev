@@ -2,6 +2,7 @@ package app
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -22,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/germanmunozs/ai-dev/internal/testutil/access"
 	"github.com/germanmunozs/ai-dev/internal/update"
 )
 
@@ -57,8 +59,14 @@ func (s *releaseStandIn) source(t *testing.T) *update.Source {
 	return update.NewSource(s.server.URL+"/owner/repo", []string{u.Host}, s.server.Client())
 }
 
-// updateEnv is an UpdateDependencies on Linux/amd64 whose state lives in a
-// temporary HOME and whose installed file is a temporary file.
+// testGOOS is the platform the update tests act as: Linux, or Windows on a
+// Windows host, where the state directory is under %LOCALAPPDATA% and the
+// installed file is ai-dev.exe (Feature 020).
+var testGOOS = map[bool]string{true: "windows", false: "linux"}[runtime.GOOS == "windows"]
+
+// updateEnv is an UpdateDependencies on testGOOS/amd64 whose state lives
+// in a temporary HOME (and LOCALAPPDATA) and whose installed file is a
+// temporary file.
 type updateEnv struct {
 	deps      UpdateDependencies
 	home      string
@@ -69,17 +77,17 @@ func newUpdateEnv(t *testing.T, s *releaseStandIn, installedVersion string) *upd
 	t.Helper()
 	e := &updateEnv{home: t.TempDir()}
 	bin := t.TempDir()
-	e.installed = filepath.Join(bin, "ai-dev")
+	e.installed = filepath.Join(bin, map[bool]string{true: "ai-dev.exe", false: "ai-dev"}[testGOOS == "windows"])
 	if err := os.WriteFile(e.installed, []byte("old build\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"HOME": e.home}
+	env := map[string]string{"HOME": e.home, "LOCALAPPDATA": e.home}
 	e.deps = UpdateDependencies{
 		LookupEnv:  func(k string) (string, bool) { v, ok := env[k]; return v, ok },
 		Now:        func() time.Time { return time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC) },
 		Executable: func() (string, error) { return e.installed, nil },
 		Version:    func() string { return installedVersion },
-		GOOS:       "linux",
+		GOOS:       testGOOS,
 		GOARCH:     "amd64",
 		Executor:   &fakeExecutor{},
 	}
@@ -98,7 +106,14 @@ func (e *updateEnv) run(t *testing.T, args ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
-func (e *updateEnv) stateDir() string { return filepath.Join(e.home, ".local", "state", "ai-dev") }
+// stateDir is where the update-check cache lives: under XDG's state home,
+// or %LOCALAPPDATA%\ai-dev\state on Windows.
+func (e *updateEnv) stateDir() string {
+	if testGOOS == "windows" {
+		return filepath.Join(e.home, "ai-dev", "state")
+	}
+	return filepath.Join(e.home, ".local", "state", "ai-dev")
+}
 
 // TestUpdateCatalog proves F019-FR-001 and amendment A1: the command, its
 // help and its alias.
@@ -146,9 +161,6 @@ func TestUpdateCatalog(t *testing.T) {
 
 // TestUpdateCheck proves F019-FR-003, FR-009–FR-011 and User Story 2.
 func TestUpdateCheck(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
-	}
 	s := newReleaseStandIn(t, "v0.7.0")
 
 	e := newUpdateEnv(t, s, "v0.6.0")
@@ -197,8 +209,10 @@ func TestUpdateRefusals(t *testing.T) {
 		{"dev build", "v0.6.1-dev+abc", "linux", "amd64", "not_a_release", "scripts/install.sh"},
 		{"unknown", "unknown", "linux", "amd64", "not_a_release", "scripts/install.sh"},
 		{"hostile version", "v0.6.0\x1b]52;c;aGk=\x07", "linux", "amd64", "not_a_release", "scripts/install.sh"},
-		{"windows", "v0.6.0", "windows", "amd64", "platform_unsupported", "WSL2"},
-		{"386", "v0.6.0", "linux", "386", "platform_unsupported", "WSL2"},
+		{"dev build on windows", "v0.6.1-dev+abc", "windows", "amd64", "not_a_release", "scripts/install.ps1"},
+		{"windows 386", "v0.6.0", "windows", "386", "platform_unsupported", "amd64 and arm64"},
+		{"386", "v0.6.0", "linux", "386", "platform_unsupported", "amd64 and arm64"},
+		{"freebsd", "v0.6.0", "freebsd", "amd64", "platform_unsupported", "macOS, Linux and Windows"},
 	}
 	for _, c := range cases {
 		for _, args := range [][]string{{"--check"}, nil} {
@@ -224,9 +238,6 @@ func TestUpdateRefusals(t *testing.T) {
 
 // TestUpdateCheckFailures proves User Story 2 scenario 4 and the usage rules.
 func TestUpdateCheckFailures(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
-	}
 	s := newReleaseStandIn(t, "v0.7.0")
 	e := newUpdateEnv(t, s, "v0.6.0")
 	s.server.Close()
@@ -274,19 +285,31 @@ func checkJSON(t *testing.T, e *updateEnv, wantCode int, args ...string) map[str
 	return wire
 }
 
-// serveRelease adds release tag's linux/amd64 archive and SHA256SUMS to the
-// stand-in; the archive holds an ai-dev file with content body.
+// serveRelease adds release tag's archive for the test's platform
+// (testGOOS/amd64) and SHA256SUMS to the stand-in; the archive holds an
+// ai-dev file (ai-dev.exe in a zip on Windows) with content body.
 func (s *releaseStandIn) serveRelease(t *testing.T, tag, body string) {
 	t.Helper()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	tw.WriteHeader(&tar.Header{Name: "ai-dev", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(body))})
-	tw.Write([]byte(body))
-	tw.Close()
-	gz.Close()
+	if testGOOS == "windows" {
+		zw := zip.NewWriter(&buf)
+		w, _ := zw.Create("ai-dev.exe")
+		w.Write([]byte(body))
+		zw.Close()
+	} else {
+		gz := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gz)
+		tw.WriteHeader(&tar.Header{Name: "ai-dev", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(body))})
+		tw.Write([]byte(body))
+		tw.Close()
+		gz.Close()
+	}
 	archive := buf.Bytes()
-	asset := "ai-dev_" + tag + "_linux_amd64.tar.gz"
+	v, ok := update.Parse(tag)
+	if !ok {
+		t.Fatalf("tag %q", tag)
+	}
+	asset := update.AssetName(v, testGOOS, "amd64")
 	sum := sha256.Sum256(archive)
 	base := "/owner/repo/releases/download/" + tag + "/"
 	s.mux.HandleFunc(base+asset, func(w http.ResponseWriter, _ *http.Request) { w.Write(archive) })
@@ -306,7 +329,7 @@ func TestUpdateInstalls(t *testing.T) {
 	e.deps.Executor = &fakeExecutor{stdout: report}
 	code, stdout, stderr := e.run(t)
 	want := "Installed: v0.6.0. Latest release: v0.7.0.\n" +
-		"Downloading ai-dev v0.7.0 for linux/amd64...\n" +
+		"Downloading ai-dev v0.7.0 for " + testGOOS + "/amd64...\n" +
 		"Checksum verified.\n" +
 		"Note: the GitHub CLI (gh) is not installed, so only the checksum was verified, not the signed provenance.\n" +
 		"Updated " + resolved(t, e.installed) + " to v0.7.0.\n"
@@ -341,9 +364,6 @@ func TestUpdateInstalls(t *testing.T) {
 
 // TestUpdateInstallFailures proves User Story 1 scenario 4 and F019-FR-009.
 func TestUpdateInstallFailures(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
-	}
 	s := newReleaseStandIn(t, "v0.7.0")
 	s.serveRelease(t, "v0.7.0", "new build\n")
 
@@ -360,11 +380,10 @@ func TestUpdateInstallFailures(t *testing.T) {
 
 	if os.Geteuid() != 0 {
 		e = newUpdateEnv(t, s, "v0.6.0")
-		dir := filepath.Dir(e.installed)
-		os.Chmod(dir, 0o555)
-		defer os.Chmod(dir, 0o755)
+		defer access.DenyWrite(t, filepath.Dir(e.installed))()
 		code, _, stderr = e.run(t)
-		if code != 1 || !strings.HasPrefix(stderr, "ai-dev: update: refused: not_writable: ") || !strings.Contains(stderr, "scripts/install.sh --prefix") {
+		reinstall := map[bool]string{true: "scripts/install.ps1 -Prefix", false: "scripts/install.sh --prefix"}[testGOOS == "windows"]
+		if code != 1 || !strings.HasPrefix(stderr, "ai-dev: update: refused: not_writable: ") || !strings.Contains(stderr, reinstall) {
 			t.Fatalf("not writable: exit %d, stderr %q", code, stderr)
 		}
 	}

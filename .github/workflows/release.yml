@@ -1,9 +1,10 @@
 # Publishes a GitHub release when a version tag (vMAJOR.MINOR.PATCH) is
 # pushed. The tag must point to a commit on main, which reached main through
 # a pull request with the required CI checks. The release carries one archive
-# per supported platform (macOS and Linux; native Windows is unsupported), a
-# SHA256SUMS file and a signed SLSA build-provenance attestation for every
-# archive. The release notes are the version's section of CHANGELOG.md.
+# per supported platform (macOS and Linux as .tar.gz, native Windows as .zip,
+# Feature 020), a SHA256SUMS file and a signed SLSA build-provenance
+# attestation for every archive. The release notes are the version's section
+# of CHANGELOG.md.
 name: release
 
 on:
@@ -72,26 +73,12 @@ jobs:
           go vet ./...
           go test -count=1 ./...
 
-      # Reproducible archives: no cgo, trimmed paths, entries sorted and dated
-      # at the commit time, numeric owner 0, and gzip without a timestamp.
+      # Reproducible archives (scripts/release-archives.sh, also run by the
+      # release dry run of ci.yml): no cgo, trimmed paths, entries sorted
+      # and dated at the commit time. Nothing Windows runs here; the
+      # Windows binaries are checked by the windows-evidence workflow.
       - name: Build archives
-        run: |
-          version="$GITHUB_REF_NAME"
-          epoch="$(git log -1 --format=%ct)"
-          mkdir -p dist
-          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
-            os="${target%/*}" arch="${target#*/}"
-            stage="$RUNNER_TEMP/stage/$os-$arch"
-            mkdir -p "$stage"
-            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
-              -ldflags "-s -w -X github.com/germanmunozs/ai-dev/internal/version.Version=$version" \
-              -o "$stage/ai-dev" ./cmd/ai-dev
-            cp LICENSE README.md CHANGELOG.md "$stage/"
-            tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
-              -C "$stage" -cf - ai-dev LICENSE README.md CHANGELOG.md \
-              | gzip -n -9 > "dist/ai-dev_${version}_${os}_${arch}.tar.gz"
-          done
-          (cd dist && sha256sum ai-dev_*.tar.gz > SHA256SUMS && cat SHA256SUMS)
+        run: scripts/release-archives.sh "$GITHUB_REF_NAME" "$(git log -1 --format=%ct)" dist
 
       - name: Check the Linux binary reports the tag
         run: |
@@ -101,12 +88,14 @@ jobs:
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/ai-dev_*.tar.gz
+          subject-path: |
+            dist/ai-dev_*.tar.gz
+            dist/ai-dev_*.zip
 
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/ai-dev_*.tar.gz dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/ai-dev_*.tar.gz dist/ai-dev_*.zip dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "ai-dev $GITHUB_REF_NAME" \
             --notes-file "$RUNNER_TEMP/notes.md"

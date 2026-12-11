@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -34,9 +33,6 @@ func receive(t *testing.T, ch <-chan string) []string {
 // TestCockpitUpdateChannel proves F019-FR-017 and research R-10: the
 // cockpit receives the newer release, or nothing, from internal/app.
 func TestCockpitUpdateChannel(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not-yet: T080: ai-dev update refuses on Windows until phase 7")
-	}
 	s := newReleaseStandIn(t, "v0.7.0")
 	ctx := context.Background()
 
@@ -66,7 +62,7 @@ func TestCockpitUpdateChannel(t *testing.T) {
 		"opt-out":   func(d *UpdateDependencies) { d.LookupEnv = envWith(d.LookupEnv, "AI_DEV_NO_UPDATE_CHECK", "1") },
 		"CI":        func(d *UpdateDependencies) { d.LookupEnv = envWith(d.LookupEnv, "CI", "true") },
 		"dev build": func(d *UpdateDependencies) { d.Version = func() string { return "v0.6.1-dev+abc" } },
-		"windows":   func(d *UpdateDependencies) { d.GOOS = "windows" },
+		"freebsd":   func(d *UpdateDependencies) { d.GOOS = "freebsd" },
 		"no source": func(d *UpdateDependencies) { d.Source = nil },
 	} {
 		e := newUpdateEnv(t, s, "v0.6.0")

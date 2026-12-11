@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package app
 
@@ -14,6 +14,7 @@ import (
 
 	"github.com/germanmunozs/ai-dev/internal/stack"
 	"github.com/germanmunozs/ai-dev/internal/stackapply"
+	"github.com/germanmunozs/ai-dev/internal/testutil/access"
 )
 
 // listTree lists every path under root with its type (SC-004).
@@ -137,9 +138,7 @@ func TestNewApplyRefusals(t *testing.T) {
 			if os.Getuid() == 0 {
 				t.Skip("root ignores directory permissions")
 			}
-			parent := filepath.Dir(target)
-			os.Chmod(parent, 0o555)
-			t.Cleanup(func() { os.Chmod(parent, 0o755) })
+			t.Cleanup(access.DenyWrite(t, filepath.Dir(target)))
 			return "", stackapply.Options{}
 		}, "internal_failure", 2},
 	}

@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package editor
 
@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 )
 
@@ -44,8 +43,10 @@ func project(t *testing.T) (root, outside string) {
 			t.Fatal(err)
 		}
 	}
-	if err := syscall.Mkfifo(filepath.Join(root, "fifo"), 0o644); err != nil {
-		t.Fatal(err)
+	if mkfifo != nil {
+		if err := mkfifo(filepath.Join(root, "fifo")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return root, outside
 }
@@ -95,7 +96,7 @@ func TestResolveRefuses(t *testing.T) {
 	cases := map[string]string{
 		filepath.Join(root, "a.txt"):         "absolute_path",
 		filepath.Join(outside, "secret.txt"): "absolute_path",
-		"/etc/hosts":                         "absolute_path",
+		absoluteSystemFile():                 "absolute_path",
 		"missing.txt":                        "not_found",
 		"dangling":                           "not_found",
 		"../outside/secret.txt":              "outside_project",
@@ -106,6 +107,9 @@ func TestResolveRefuses(t *testing.T) {
 		"dir-link":                           "not_regular_file",
 		".":                                  "not_regular_file",
 		"":                                   "not_found",
+	}
+	if mkfifo == nil {
+		delete(cases, "fifo") // no FIFO on Windows
 	}
 	for path, want := range cases {
 		_, err := Resolve(root, path, 1, 1)
