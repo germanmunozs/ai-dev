@@ -92,7 +92,7 @@ function T.features_rows_show_the_guide_fields()
   h.eq("06-approved  approved  -  -  -", lines[7])
   h.eq("08-invalid  state_invalid  -  -  -", lines[9])
   h.eq("09-inconsistent  artifacts_inconsistent  -  -  -", lines[10])
-  h.eq(11, #lines)
+  h.eq(#feature_ids + 1, #lines)
 end
 
 function T.features_row_for_an_unknown_feature_shows_its_outcome()
@@ -290,7 +290,8 @@ function T.enter_lists_the_feature_files_and_opens_the_chosen_one_literally()
   h.eq({ hostile, "plan.md", "spec.md", "workflow-state.json" }, asked[1].items, "regular files, sorted")
   h.eq(1, #vim.api.nvim_list_wins(), "the current window")
   local name = vim.api.nvim_buf_get_name(0)
-  h.eq(dir .. "/" .. hostile, vim.uv.fs_realpath(name) or name, "opened literally")
+  -- normalize: on Windows the buffer name has backslashes.
+  h.eq(vim.fs.normalize(dir .. "/" .. hostile), vim.fs.normalize(vim.uv.fs_realpath(name) or name), "opened literally")
   h.eq({ "hostile" }, h.buf_lines(0))
   h.eq(nil, vim.uv.fs_stat(root .. "/x"), "backquotes not run")
   h.eq(false, vim.api.nvim_buf_is_valid(view), "the view is replaced")

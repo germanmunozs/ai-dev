@@ -84,7 +84,8 @@ function M.fake_ai_dev(dir, script_body)
   M.write(log, "")
   vim.env.AI_DEV_FAKE_LOG = log
   if M.windows then
-    path = dir .. "/ai-dev.exe"
+    -- As the plugin resolves it (exepath), with backslashes.
+    path = vim.fn.exepath(dir .. "/ai-dev.exe")
   end
   return path, log
 end

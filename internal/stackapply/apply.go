@@ -189,6 +189,8 @@ func Apply(ctx context.Context, plan stack.Plan, launcher system.Launcher, opts 
 // removeStaging removes the staging directory. A generator may leave a
 // directory it cannot be removed from, so on failure every directory in
 // staging is made writable and the removal tried again (review L2).
+// On Windows a file of a just-ended process, or one a scanner opened, can
+// hold a name for a moment, so the removal is retried for up to 2 s.
 func removeStaging(staging string) error {
 	if err := os.RemoveAll(staging); err == nil {
 		return nil
@@ -199,7 +201,12 @@ func removeStaging(staging string) error {
 		}
 		return nil
 	})
-	return os.RemoveAll(staging)
+	err := os.RemoveAll(staging)
+	for deadline := time.Now().Add(2 * time.Second); err != nil && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+		err = os.RemoveAll(staging)
+	}
+	return err
 }
 
 // specKitDir is Spec Kit's own folder in staging. A project directory is

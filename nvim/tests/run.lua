@@ -15,7 +15,7 @@ local files = {}
 local only = os.getenv("AI_DEV_LUA_TESTS") or ""
 if only ~= "" then
   for name in vim.gsplit(only, ",", { plain = true, trimempty = true }) do
-    files[#files + 1] = name:find("/", 1, true) and name or (tests_dir .. "/" .. name)
+    files[#files + 1] = name:find("[/\\]") and name or (tests_dir .. "/" .. name)
   end
 else
   files = vim.fn.glob(tests_dir .. "/*_test.lua", false, true)

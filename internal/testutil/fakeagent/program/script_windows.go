@@ -31,27 +31,9 @@ func prepareScript(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: strings.Join(quoted, " ")}
 }
 
-// quote quotes one argument by the Microsoft C runtime's rules, which the
-// MSYS runtime follows: backslashes are literal except before a quote.
+// quote quotes one argument for the MSYS runtime, which reads its command
+// line itself: inside double quotes a backslash is literal and a double
+// quote is written twice (not the Microsoft C runtime's \").
 func quote(arg string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	backslashes := 0
-	for i := 0; i < len(arg); i++ {
-		switch c := arg[i]; c {
-		case '\\':
-			backslashes++
-		case '"':
-			b.WriteString(strings.Repeat(`\`, 2*backslashes+1))
-			b.WriteByte('"')
-			backslashes = 0
-		default:
-			b.WriteString(strings.Repeat(`\`, backslashes))
-			b.WriteByte(c)
-			backslashes = 0
-		}
-	}
-	b.WriteString(strings.Repeat(`\`, 2*backslashes))
-	b.WriteByte('"')
-	return b.String()
+	return `"` + strings.ReplaceAll(arg, `"`, `""`) + `"`
 }
