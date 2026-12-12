@@ -44,14 +44,15 @@ An agent finishing successfully, an artifact existing or a transition being vali
 | 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implemented; the real-toolchain verification (SC-002) is pending |
 | 018 TUI Multipanel Layout | `ai-dev tui` (numbered panels, panel keys, mouse, command log) | Implemented |
 | 019 Self-Update | `ai-dev update` (verified self-update), new-version notice | Implemented |
+| 020 Native Windows | every command on Windows, `install.ps1`, `workflow guide --shell`, `completion powershell` | Implemented; Git Management on native Windows arrives in v0.9.0 |
 
 Each feature has its specification, plan, contracts, data model and tasks in [`specs/`](specs/).
 
 ## Installation and requirements
 
 - **Go 1.27.5**, only to build from source (see [`go.mod`](go.mod)); installing from a release does not need it. The only third-party dependencies are the cockpit's (012), pinned under the [dependency policy](docs/development.md#third-party-dependencies).
-- **Platforms:** macOS and Linux. Operations with durable state fail closed (`platform_unsupported`) on native Windows (including PowerShell), iOS and Android.
-- **Windows:** use ai-dev inside **WSL2**, with a Linux distribution and that distribution's Git. The project and `HOME` must be on the Linux filesystem (for example `~/projects/…`, which is ext4). A project under `/mnt/c/…` is mounted as `9p` (drvfs) and Git Management refuses it (`filesystem_unsupported`), because it is not a local production filesystem.
+- **Platforms:** macOS, Linux and Windows (10 22H2 or later, 11, Server 2022 or later), amd64 and arm64. Operations with durable state fail closed (`platform_unsupported`) on other platforms, such as iOS and Android.
+- **Windows:** natively, from Windows PowerShell 5.1 or PowerShell 7, on local NTFS volumes ([020](docs/features/020-windows-native.md)). Git Management (008) arrives on native Windows in v0.9.0; until then, `ai-dev init` refuses there and you use it inside **WSL2**, with a Linux distribution and that distribution's Git. Under WSL2 the project and `HOME` must be on the Linux filesystem (for example `~/projects/…`, which is ext4). A project under `/mnt/c/…` is mounted as `9p` (drvfs) and Git Management refuses it (`filesystem_unsupported`), because it is not a local production filesystem.
 - **Git ≥ 2.45** for Git Management (it uses `init --ref-format` and `config --end-of-options`).
   - Verified Git installations: Apple (Xcode or Command Line Tools), `/usr` and Debian/Ubuntu (`/usr/lib/git-core`), `/usr/local` and Homebrew. With any other layout, inspection is refused (`attributes_incompatible`), because ai-dev cannot exactly evaluate the configuration compiled into that Git.
 - Optional, depending on what you use: `specify` (Spec Kit) and at least one supported coding agent (see [002](docs/features/002-coding-agent-execution.md#002--coding-agent-execution)).
@@ -74,6 +75,21 @@ sh install.sh --uninstall                # removes the binary, only if it is ai-
 - It checks that the downloaded binary reports the requested version, and installs it with an atomic replacement.
 - It accepts only `vX.Y.Z` releases; pre-releases are refused.
 - It does not edit shell startup files, configuration or credentials: if the destination is not on your `PATH`, it tells you what to add.
+
+### Install on Windows
+
+[`scripts/install.ps1`](scripts/install.ps1) does the same from Windows PowerShell 5.1 or PowerShell 7, with no administrator rights and without changing the execution policy:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 https://raw.githubusercontent.com/germanmunozs/ai-dev/main/scripts/install.ps1
+notepad install.ps1                                                # read it before running it
+powershell -ExecutionPolicy Bypass -File install.ps1               # latest release, into %LOCALAPPDATA%\Programs\ai-dev
+powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.8.0
+powershell -ExecutionPolicy Bypass -File install.ps1 -Prefix D:\tools\ai-dev
+powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall    # removes ai-dev.exe, only if it is ai-dev
+```
+
+It verifies the checksum, and the attestation when `gh` is installed, as `install.sh` does, and changes nothing outside the prefix (not the `PATH`, a profile or the registry). The binary is not Authenticode-signed, so SmartScreen may warn the first time it runs ([known limitations](docs/known-limitations.md)).
 
 ### Update
 
@@ -215,6 +231,7 @@ See [012](docs/features/012-terminal-cockpit.md) and [018](docs/features/018-tui
   - [017 · Project Initializer](docs/features/017-project-initializer.md)
   - [018 · TUI Multipanel Layout](docs/features/018-tui-multipanel-layout.md)
   - [019 · Self-Update and New-Version Notice](docs/features/019-self-update.md)
+  - [020 · Native Windows](docs/features/020-windows-native.md)
 - [Security model](docs/security-model.md) and [known limitations](docs/known-limitations.md).
 - [Development and quality](docs/development.md): checks, third-party dependencies, development builds and the engineering process.
 - [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md) and [changelog](CHANGELOG.md).

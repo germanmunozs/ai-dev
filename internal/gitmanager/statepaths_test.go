@@ -80,6 +80,10 @@ func TestResolveStateRoot(t *testing.T) {
 			if !errors.As(err, &rootErr) || rootErr.Reason != refusal.reason {
 				t.Fatalf("got %v, want %s", err, refusal.reason)
 			}
+			// F020-FR-020: Windows names the release and WSL2.
+			if refusal.goos == "windows" && rootErr.Detail != WindowsDeferral {
+				t.Fatalf("detail %q, want %q", rootErr.Detail, WindowsDeferral)
+			}
 		})
 	}
 }

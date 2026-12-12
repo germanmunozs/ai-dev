@@ -2,8 +2,17 @@
 
 [English](known-limitations.md) · **Español**
 
-- **Plataformas:** solo macOS (APFS) y Linux (ext4 local) son filesystems de producción para Git Management. Windows nativo no está soportado; en Windows se usa WSL2, con el proyecto en el filesystem de Linux. El uso en WSL2 no tiene evidencia propia: se apoya en la de Linux/ext4.
-- **Plantillas de guía (007):** solo se garantizan para shells POSIX (sh, dash, bash y zsh, con las opciones probadas). fish y PowerShell no están cubiertos.
+- **Plataformas:** solo macOS (APFS) y Linux (ext4 local) son filesystems de producción para Git Management. En Windows, Git Management llega de forma nativa en v0.9.0; hasta entonces `ai-dev init` se rechaza allí (`platform_unsupported`) y se usa WSL2, con el proyecto en el filesystem de Linux. El uso en WSL2 no tiene evidencia propia: se apoya en la de Linux/ext4.
+- **Plantillas de guía (007, 020):** solo se garantizan para shells POSIX (sh, dash, bash y zsh, con las opciones probadas) y PowerShell (Windows PowerShell 5.1 y PowerShell 7). fish y `cmd.exe` no están cubiertos.
+- **Windows nativo (020):**
+  - *Evidencia:* de los runners `windows-latest` (Windows Server 2025) y `windows-11-arm` de GitHub, donde la consola se maneja a través de una pseudoconsola. Windows 10 22H2 de escritorio, la consola clásica y Windows Terminal usados a mano, y el ratón en el cockpit, no tienen evidencia propia.
+  - *Binario sin firmar:* `ai-dev.exe` no está firmado con Authenticode; SmartScreen o un antivirus pueden avisar o bloquearlo la primera vez. La verificación son el checksum y la attestation de procedencia firmada.
+  - *Ventana de durabilidad (R-03):* un reemplazo se escribe, se vuelca a disco y se renombra de forma atómica, pero Windows no ofrece una forma sin privilegios de volcar el propio rename, así que tras una pérdida de energía justo después de una escritura puede volver el contenido completo anterior. Nunca aparece un archivo parcial.
+  - *Volúmenes:* solo NTFS local en discos fijos; ReFS y Dev Drive se rechazan (`filesystem_unsupported`) hasta que haya evidencia para ellos.
+  - *Vigilar:* mientras `ai-dev watch` se ejecuta, Windows no deja renombrar ni borrar el proyecto vigilado.
+  - *Locks entre usuarios y entornos:* el lock de las Human Gates vive en `%LOCALAPPDATA%`, así que dos usuarios de Windows, o ai-dev nativo y ai-dev en WSL2 sobre el mismo proyecto de `/mnt/c`, no se excluyen entre sí.
+  - *Lanzadores de agentes:* solo se reconocen los lanzadores de npm 7 y posteriores; uno anterior, un lanzador local del proyecto en `node_modules\.bin` y cualquier otro archivo batch se rechazan (`unsafe_launcher`). Instala los agentes de forma global, o usa su ejecutable nativo.
+  - *Tras `ai-dev update`:* la build reemplazada queda como `.ai-dev.old-<aleatorio>.exe` junto a `ai-dev.exe` hasta el siguiente arranque de ai-dev.
 - **Evidencia de Linux:** se obtuvo en ext4 montado por loop dentro de una VM, no en un host Linux nativo.
 - **Versión mínima de Git (2.45), resuelto:** el job de CI `git-minimum` compila Git 2.45.0 en el runner, desde el tarball oficial con su SHA-256 fijado, y ejecuta con él las suites que usan Git de verdad (VER-01, T132). Ya pasó en verde por primera vez (job 136054532762), así que la versión mínima queda verificada con Git real.
 - **Ventana residual de recuperación (REC-06):** si el proceso muere después de crear el commit y antes de instalar el índice, la recuperación usa los comandos de Git (`git read-tree HEAD` o borrar `.git/index.lock`).
@@ -22,4 +31,5 @@
   - orquestación en segundo plano;
   - operaciones Git remotas (push, fetch);
   - commits más allá del inicial;
+  - en Windows (020): plantillas de `cmd.exe`, firma Authenticode, paquetes de winget y Scoop, y Windows de 32 bits;
   - en el cockpit (012, 018): un historial de ejecuciones que se conserve entre sesiones (el command log dura una sesión), sesiones autónomas, estado, diff, push o merge de Git, temas y teclas configurables, y la integración con Neovim.

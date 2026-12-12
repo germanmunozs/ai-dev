@@ -15,7 +15,7 @@ ai-dev update --format json
 - **Steps, in the install script's order:** find the latest `vX.Y.Z` release, download this platform's archive and `SHA256SUMS`, verify the checksum, verify the signed provenance attestation when the GitHub CLI (`gh`) is installed (without `gh`, it says that only the checksum was verified), extract only the `ai-dev` file, check that it reports the release's version, and rename it over the installed file.
 - **Which file:** the one the running ai-dev was started from. If that is a symbolic link, the file it points to is replaced and the link is kept.
 - **Nothing half done:** any failure, or Ctrl-C, `kill` or closing the terminal, leaves the installed ai-dev exactly as it was, with no staged or downloaded file left behind.
-- **Refusals, before any download:** a development build (`v0.6.1-dev+…`) or a plain `go build` (`unknown`) is not a release; a platform without release archives (on Windows, use WSL2); a directory you cannot write. ai-dev never asks for or uses `sudo`: reinstall with `sh install.sh --prefix <a directory you can write>`.
+- **Refusals, before any download:** a development build (`v0.6.1-dev+…`) or a plain `go build` (`unknown`) is not a release; a platform without release archives; a directory you cannot write. ai-dev never asks for or uses `sudo`: reinstall with `sh install.sh --prefix <a directory you can write>`, or on Windows `install.ps1 -Prefix` ([020](020-windows-native.md)).
 - **Never older:** if the installed build is the latest release, or newer, nothing is downloaded.
 - **Exit codes:** 0 updated, up to date or update available (`--check`); 1 refused or failed, with a reason code; 2 usage.
 
@@ -31,7 +31,7 @@ ai-dev: v0.7.0 is available (this is v0.6.0); run: ai-dev update
 - **Never in:** JSON output, a pipe or a redirection, `version`, `help`, `completion` or `update`, a CI run (`CI` set), or a development build.
 - **In the cockpit,** the bottom line says `update v0.7.0 available: ai-dev update`. Commands launched from the cockpit show no notice.
 - **Turn it off** with `AI_DEV_NO_UPDATE_CHECK=1` (any non-empty value), for example in your shell's startup file.
-- **Cache:** the time of the last lookup and the latest release seen, in `~/Library/Application Support/ai-dev/state/update-check.json` on macOS, or `$XDG_STATE_HOME/ai-dev/update-check.json` (`~/.local/state/ai-dev/update-check.json`) on Linux. You can delete it at any time.
+- **Cache:** the time of the last lookup and the latest release seen, in `~/Library/Application Support/ai-dev/state/update-check.json` on macOS, or `$XDG_STATE_HOME/ai-dev/update-check.json` (`~/.local/state/ai-dev/update-check.json`) on Linux, or `%LOCALAPPDATA%\ai-dev\state\update-check.json` on Windows. You can delete it at any time.
 
 ## What goes over the network
 

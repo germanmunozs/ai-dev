@@ -8,7 +8,7 @@
 - las plantillas de las siguientes acciones humanas (`agent select`, `agent run`, `workflow transition`, `workflow approve`), o `workflow state` si la feature es terminal;
 - una declaración fija: las acciones son opciones para el humano, no autorización. Ejecutar un agente o una revisión no es aprobar.
 
-No ejecuta ninguna plantilla, no lanza procesos, no escribe nada y no lee stdin. Sus códigos de salida son los de `workflow next`. El JSON lleva `schema_version: "ai-dev.workflow-guide/v1"`.
+No ejecuta ninguna plantilla, no lanza procesos, no escribe nada y no lee stdin. Sus códigos de salida son los de `workflow next`. El JSON lleva `schema_version: "ai-dev.workflow-guide/v1"`. Con `--shell powershell`, el valor por defecto en Windows, las plantillas son de PowerShell y el JSON es `ai-dev.workflow-guide/v2`, que añade `"shell": "powershell"` ([020](020-windows-native.es.md)); las plantillas POSIX de abajo son las de `--shell posix`, el valor por defecto en las demás plataformas.
 
 ```text
 $ ai-dev workflow guide 009-search

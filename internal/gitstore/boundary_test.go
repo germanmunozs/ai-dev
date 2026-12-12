@@ -74,6 +74,15 @@ func TestUnsupportedPlatformFailsClosed(t *testing.T) {
 	if _, err := unsupportedOpen(gitmanager.NewObservedPath([]byte("/tmp/state"))); !errors.As(err, &platformErr) || platformErr.Reason != gitmanager.ReasonPlatformUnsupported {
 		t.Errorf("open: %v", err)
 	}
+	// F020-FR-020: only the detail differs on Windows.
+	for goos, want := range map[string]string{
+		"windows": gitmanager.WindowsDeferral,
+		"freebsd": "durable Git state is supported only on macOS and Linux",
+	} {
+		if err := unsupportedErrorOn(goos); !errors.As(err, &platformErr) || platformErr.Reason != gitmanager.ReasonPlatformUnsupported || platformErr.Detail != want {
+			t.Errorf("%s: %v, want %q", goos, err, want)
+		}
+	}
 }
 
 func contains(values []string, want string) bool {
