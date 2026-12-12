@@ -15,7 +15,7 @@ ai-dev update --format json
 - **Pasos, en el orden del script de instalación:** busca el último release `vX.Y.Z`, descarga el archivo de esta plataforma y `SHA256SUMS`, verifica el checksum, verifica la attestation de procedencia firmada si la CLI de GitHub (`gh`) está instalada (sin `gh`, avisa de que solo verificó el checksum), extrae solo el archivo `ai-dev`, comprueba que informa de la versión del release y lo renombra sobre el archivo instalado.
 - **Qué archivo:** aquel desde el que se arrancó el ai-dev en ejecución. Si es un enlace simbólico, se reemplaza el archivo al que apunta y el enlace se conserva.
 - **Nada a medias:** cualquier fallo, o Ctrl-C, `kill` o cerrar la terminal, deja el ai-dev instalado exactamente como estaba, sin archivos preparados ni descargados.
-- **Rechazos, antes de cualquier descarga:** una build de desarrollo (`v0.6.1-dev+…`) o un `go build` sin más (`unknown`) no es un release; una plataforma sin archivos de release (en Windows, usa WSL2); un directorio en el que no puedes escribir. ai-dev nunca pide ni usa `sudo`: reinstala con `sh install.sh --prefix <un directorio en el que puedas escribir>`.
+- **Rechazos, antes de cualquier descarga:** una build de desarrollo (`v0.6.1-dev+…`) o un `go build` sin más (`unknown`) no es un release; una plataforma sin archivos de release; un directorio en el que no puedes escribir. ai-dev nunca pide ni usa `sudo`: reinstala con `sh install.sh --prefix <un directorio en el que puedas escribir>`, o en Windows con `install.ps1 -Prefix` ([020](020-windows-native.es.md)).
 - **Nunca más antiguo:** si la build instalada es el último release, o más nueva, no se descarga nada.
 - **Códigos de salida:** 0 actualizado, al día o actualización disponible (`--check`); 1 rechazado o fallido, con un código de motivo; 2 uso incorrecto.
 
@@ -31,7 +31,7 @@ ai-dev: v0.7.0 is available (this is v0.6.0); run: ai-dev update
 - **Nunca en:** salida JSON, una tubería o una redirección, `version`, `help`, `completion` o `update`, una ejecución de CI (`CI` definida), ni en una build de desarrollo.
 - **En el cockpit,** la línea inferior dice `update v0.7.0 available: ai-dev update`. Los comandos lanzados desde el cockpit no muestran el aviso.
 - **Desactívalo** con `AI_DEV_NO_UPDATE_CHECK=1` (cualquier valor no vacío), por ejemplo en el archivo de inicio de tu shell.
-- **Caché:** la hora de la última consulta y el último release visto, en `~/Library/Application Support/ai-dev/state/update-check.json` en macOS, o en `$XDG_STATE_HOME/ai-dev/update-check.json` (`~/.local/state/ai-dev/update-check.json`) en Linux. Puedes borrarla cuando quieras.
+- **Caché:** la hora de la última consulta y el último release visto, en `~/Library/Application Support/ai-dev/state/update-check.json` en macOS, o en `$XDG_STATE_HOME/ai-dev/update-check.json` (`~/.local/state/ai-dev/update-check.json`) en Linux, o en `%LOCALAPPDATA%\ai-dev\state\update-check.json` en Windows. Puedes borrarla cuando quieras.
 
 ## Qué viaja por la red
 

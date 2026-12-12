@@ -26,7 +26,7 @@ The project uses Git Flow:
 - `dev` is the integration branch and `main` the release branch;
 - working branches start from `dev` with the prefix `feature/` or `bugfix/`;
 - pull requests target `dev` and are integrated with a merge commit;
-- `dev` and `main` are protected: they require a pull request, the checks `gates (macos-latest)`, `gates (ubuntu-latest)`, `git-minimum` and `static-analysis` to pass, and resolved conversations. Force pushes are not allowed.
+- `dev` and `main` are protected: they require a pull request, the checks `gates (macos-latest)`, `gates (ubuntu-latest)`, `git-minimum`, `static-analysis`, `windows (windows-latest)` and `windows (windows-11-arm)` to pass, and resolved conversations. Force pushes are not allowed.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example `feat(cli): add version and help commands`.
 
@@ -34,7 +34,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 - Go, at the version `go.mod` declares;
 - Git 2.45 or later;
-- macOS or Linux. The tests that apply real changes with Git need a temporary directory on APFS (macOS) or local ext4 (Linux); on tmpfs they are skipped.
+- macOS, Linux or Windows. The tests that apply real changes with Git need a temporary directory on APFS (macOS) or local ext4 (Linux); on tmpfs they are skipped. On Windows the temporary directory must be on local NTFS, and Git for Windows 2.45 or later is needed; the Git Management suites run there from v0.9.0. A test may skip on Windows only with a listed reason ([development](docs/development.md#development-and-quality)).
 
 ## Before opening a pull request
 
