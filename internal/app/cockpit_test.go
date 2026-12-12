@@ -22,6 +22,7 @@ import (
 
 	"github.com/germanmunozs/ai-dev/internal/agent"
 	"github.com/germanmunozs/ai-dev/internal/cockpit"
+	"github.com/germanmunozs/ai-dev/internal/gitmanager"
 	"github.com/germanmunozs/ai-dev/internal/guide"
 	"github.com/germanmunozs/ai-dev/internal/report"
 	"github.com/germanmunozs/ai-dev/internal/sdd"
@@ -386,9 +387,14 @@ func TestCockpitAreasEqualTheCommands(t *testing.T) {
 		t.Fatalf("a failing inspection is not a failed area: %v", err)
 	}
 
-	// not-yet: T082: Git Management refuses on Windows until v0.9.0, and its
-	// cockpit area with the message of T082.
-	if _, err := exec.LookPath("git"); err == nil && runtime.GOOS != "windows" {
+	// Git Management refuses on Windows until v0.9.0, and its cockpit area
+	// with it (F020-FR-020).
+	if runtime.GOOS == "windows" {
+		real := cockpitSource{executor: executor, root: root, git: DefaultGitManagementDependencies()}
+		if _, err := real.LoadRepository(ctx); err == nil || !strings.Contains(err.Error(), gitmanager.WindowsDeferral) {
+			t.Fatalf("repository area on Windows: %v", err)
+		}
+	} else if _, err := exec.LookPath("git"); err == nil {
 		real := cockpitSource{executor: executor, root: root, git: DefaultGitManagementDependencies()}
 		repository, err := real.LoadRepository(ctx)
 		var inspectOut bytes.Buffer

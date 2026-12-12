@@ -12,6 +12,10 @@ const EnvironmentProfileVersion = "ai-dev.git-environment/v1"
 // StateRootError reports why the canonical Git state root cannot be
 // resolved. Inspect turns it into a warning; plan and apply refuse with
 // Reason before any mutation.
+// WindowsDeferral is the detail of Git Management's platform_unsupported
+// refusal on native Windows until v0.9.0 (F020-FR-020).
+const WindowsDeferral = "Git Management on native Windows arrives in ai-dev v0.9.0; until then use ai-dev inside WSL2"
+
 type StateRootError struct {
 	Reason Reason
 	Detail string
@@ -43,6 +47,8 @@ func ResolveStateRoot(goos string, lookupEnv func(string) (string, bool)) (Obser
 		} else {
 			base, suffix = lookupHome(lookupEnv), ".local/state/ai-dev/git"
 		}
+	case "windows":
+		return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: WindowsDeferral}
 	default:
 		return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: "unsupported operating system " + goos}
 	}
