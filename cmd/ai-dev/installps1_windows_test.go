@@ -279,6 +279,18 @@ func TestInstallPS1(t *testing.T) {
 					r.files[r.asset()] = archive
 					r.files["SHA256SUMS"] = []byte(fmt.Sprintf("%x  %s\n", sha256.Sum256(archive), r.asset()))
 				},
+				// Review R4: the script extracts only ai-dev.exe, as ai-dev
+				// update does.
+				"entry outside the archive": func(r *psRelease) {
+					archive := zipWith(t, [2]string{`..\escaped.txt`, "x"}, [2]string{"ai-dev.exe", string(good)})
+					r.files[r.asset()] = archive
+					r.files["SHA256SUMS"] = []byte(fmt.Sprintf("%x  %s\n", sha256.Sum256(archive), r.asset()))
+				},
+				"ai-dev.exe twice": func(r *psRelease) {
+					archive := zipWith(t, [2]string{"ai-dev.exe", string(good)}, [2]string{"ai-dev.exe", string(other)})
+					r.files[r.asset()] = archive
+					r.files["SHA256SUMS"] = []byte(fmt.Sprintf("%x  %s\n", sha256.Sum256(archive), r.asset()))
+				},
 			}
 			for name, spoil := range failures {
 				t.Run(name, func(t *testing.T) {
@@ -314,6 +326,22 @@ func TestInstallPS1(t *testing.T) {
 				if err != nil || json.Unmarshal(data, &argv) != nil || len(argv) != 5 || argv[0] != "attestation" || argv[1] != "verify" ||
 					!strings.HasSuffix(argv[2], r.asset()) || argv[3] != "--repo" || argv[4] != "germanmunozs/ai-dev" {
 					t.Fatalf("gh argv %q, %v", data, err)
+				}
+			})
+
+			// Review R4: a batch gh would run through cmd.exe; it is not run.
+			t.Run("batch gh is not run", func(t *testing.T) {
+				ghDir := t.TempDir()
+				marker := filepath.Join(ghDir, "ran.txt")
+				if err := os.WriteFile(filepath.Join(ghDir, "gh.cmd"), []byte("@echo off\r\necho ran> \"%~dp0ran.txt\"\r\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				out, code := runPS(t, shell, r, newPSProfile(t), ghDir)
+				if code != 0 || !strings.Contains(out, "attestation not verified: gh is not an .exe") {
+					t.Fatalf("exit %d\n%s", code, out)
+				}
+				if _, err := os.Stat(marker); !os.IsNotExist(err) {
+					t.Fatalf("gh.cmd ran: %v", err)
 				}
 			})
 

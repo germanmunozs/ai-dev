@@ -150,10 +150,47 @@ function Install-Binary([string]$Staged, [string]$Target) {
     try {
         Move-Item -LiteralPath $Staged -Destination $Target
     } catch {
-        Move-Item -LiteralPath $old -Destination $Target
-        throw
+        $reason = $_.Exception.Message
+        try {
+            Move-Item -LiteralPath $old -Destination $Target
+        } catch {
+            throw ($reason + '; the previous ai-dev.exe is ' + $old + ': rename it to ai-dev.exe')
+        }
+        throw $reason
     }
     try { Remove-Item -LiteralPath $old -Force } catch { $null = $_ }
+}
+
+# Expand-AiDev extracts only the archive's ai-dev.exe into Dir, as ai-dev
+# update does: an entry name that is rooted, has a drive or a .. component,
+# or names ai-dev.exe twice, or an ai-dev.exe over 128 MiB, refuses the
+# archive. It returns the extracted path, or an empty string.
+function Expand-AiDev([string]$Archive, [string]$Dir) {
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Archive)
+    try {
+        $found = $null
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName
+            if ($name.StartsWith('/') -or $name.StartsWith('\') -or $name.Contains(':')) { return '' }
+            foreach ($part in ($name -split '[/\\]')) {
+                if ($part -eq '..') { return '' }
+            }
+            if ($name -ceq 'ai-dev.exe') {
+                if ($found) { return '' }
+                $found = $entry
+            }
+        }
+        if (-not $found -or $found.Length -gt 128MB) { return '' }
+        New-Item -ItemType Directory -Path $Dir | Out-Null
+        $binary = Join-Path $Dir 'ai-dev.exe'
+        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($found, $binary, $false)
+        if ((Get-Item -LiteralPath $binary).Length -ne $found.Length) { return '' }
+        return $binary
+    } finally {
+        $zip.Dispose()
+    }
 }
 
 function Invoke-Uninstall([string]$Dir) {
@@ -200,8 +237,11 @@ function Invoke-Install([string]$Dir, [string]$Wanted) {
     if ($actual -ne $expected) { Fail ('checksum mismatch for ' + $asset + '; nothing was installed') }
     Say 'checksum verified'
 
+    # gh runs only as an .exe: a batch gh would run through cmd.exe.
     $gh = Get-Command -Name 'gh' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($gh) {
+    if ($gh -and ([System.IO.Path]::GetExtension($gh.Source) -ne '.exe')) {
+        Say 'attestation not verified: gh is not an .exe, so it was not run; only the checksum was verified'
+    } elseif ($gh) {
         & $gh.Source attestation verify $archive --repo $Repo *> $null
         if ($LASTEXITCODE -ne 0) { Fail ('the provenance attestation of ' + $asset + ' does not verify; nothing was installed') }
         Say 'attestation verified'
@@ -209,17 +249,12 @@ function Invoke-Install([string]$Dir, [string]$Wanted) {
         Say 'attestation not verified: gh is not installed; only the checksum was verified'
     }
 
-    $expanded = Join-Path $script:Work 'expanded'
     try {
-        Expand-Archive -LiteralPath $archive -DestinationPath $expanded
+        $binary = Expand-AiDev $archive (Join-Path $script:Work 'expanded')
     } catch {
         Fail ('the archive ' + $asset + ' cannot be extracted; nothing was installed')
     }
-    $binary = Join-Path $expanded 'ai-dev.exe'
-    $item = Get-Item -LiteralPath $binary -Force -ErrorAction SilentlyContinue
-    if (-not $item -or $item.PSIsContainer -or ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
-        Fail ('the archive has no ai-dev.exe file; nothing was installed')
-    }
+    if (-not $binary) { Fail ('the archive has no single ai-dev.exe file, or an unsafe entry; nothing was installed') }
     if (-not (Test-AiDev $binary $Wanted)) { Fail ('the downloaded binary does not report ' + $Wanted + '; nothing was installed') }
 
     New-Item -ItemType Directory -Path $Dir -Force | Out-Null
