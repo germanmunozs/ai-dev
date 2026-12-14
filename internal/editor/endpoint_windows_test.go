@@ -72,6 +72,12 @@ func TestCheckEndpointWindows(t *testing.T) {
 		`/tmp/nvim.sock`:              ReasonNotLocalSocket,
 		`127.0.0.1:6666`:              ReasonNotLocalSocket,
 		`\\.\pipe\ai-dev-no-such-one`: ReasonNotSocket,
+		// Names Windows would normalize to another path (review R1).
+		`\\.\pipe\..\UNC\host\pipe\x`: ReasonNotLocalSocket,
+		`\\.\pipe\.\nvim`:             ReasonNotLocalSocket,
+		`\\.\pipe\a\\b`:               ReasonNotLocalSocket,
+		`\\.\pipe\nvim/../x`:          ReasonNotLocalSocket,
+		`\\.\pipe\nvim\`:              ReasonNotLocalSocket,
 	} {
 		var e *EndpointError
 		if err := CheckEndpoint(addr); !errors.As(err, &e) || e.Reason != reason {

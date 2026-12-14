@@ -9,13 +9,13 @@ import (
 // layout that EnvironmentProfile freezes.
 const EnvironmentProfileVersion = "ai-dev.git-environment/v1"
 
-// StateRootError reports why the canonical Git state root cannot be
-// resolved. Inspect turns it into a warning; plan and apply refuse with
-// Reason before any mutation.
 // WindowsDeferral is the detail of Git Management's platform_unsupported
 // refusal on native Windows until v0.9.0 (F020-FR-020).
 const WindowsDeferral = "Git Management on native Windows arrives in ai-dev v0.9.0; until then use ai-dev inside WSL2"
 
+// StateRootError reports why the canonical Git state root cannot be
+// resolved. Inspect turns it into a warning; plan and apply refuse with
+// Reason before any mutation.
 type StateRootError struct {
 	Reason Reason
 	Detail string
