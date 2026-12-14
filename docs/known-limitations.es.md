@@ -12,7 +12,7 @@
   - *Vigilar:* mientras `ai-dev watch` se ejecuta, Windows no deja renombrar ni borrar el proyecto vigilado.
   - *Locks entre usuarios y entornos:* el lock de las Human Gates vive en `%LOCALAPPDATA%`, así que dos usuarios de Windows, o ai-dev nativo y ai-dev en WSL2 sobre el mismo proyecto de `/mnt/c`, no se excluyen entre sí.
   - *Lanzadores de agentes:* solo se reconocen los lanzadores de npm 7 y posteriores; uno anterior, un lanzador local del proyecto en `node_modules\.bin` y cualquier otro archivo batch se rechazan (`unsafe_launcher`). Instala los agentes de forma global, o usa su ejecutable nativo.
-  - *Tras `ai-dev update`:* la build reemplazada queda como `.ai-dev.old-<aleatorio>.exe` junto a `ai-dev.exe` hasta el siguiente arranque de ai-dev.
+  - *Tras `ai-dev update`:* la build reemplazada queda como `.ai-dev.old-<aleatorio>.exe` junto a `ai-dev.exe` hasta el siguiente arranque de ai-dev. Si la actualización o `install.ps1` se matan entre sus dos renames, no queda ningún `ai-dev.exe`; renombra el `.ai-dev.old-*.exe` a `ai-dev.exe`, o vuelve a ejecutar `install.ps1`.
 - **Evidencia de Linux:** se obtuvo en ext4 montado por loop dentro de una VM, no en un host Linux nativo.
 - **Versión mínima de Git (2.45), resuelto:** el job de CI `git-minimum` compila Git 2.45.0 en el runner, desde el tarball oficial con su SHA-256 fijado, y ejecuta con él las suites que usan Git de verdad (VER-01, T132). Ya pasó en verde por primera vez (job 136054532762), así que la versión mínima queda verificada con Git real.
 - **Ventana residual de recuperación (REC-06):** si el proceso muere después de crear el commit y antes de instalar el índice, la recuperación usa los comandos de Git (`git read-tree HEAD` o borrar `.git/index.lock`).

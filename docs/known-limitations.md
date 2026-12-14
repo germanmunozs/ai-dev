@@ -12,7 +12,7 @@
   - *Watching:* while `ai-dev watch` runs, Windows does not let the watched project be renamed or deleted.
   - *Locks between users and environments:* the Human Gates lock lives in `%LOCALAPPDATA%`, so two Windows users, or native ai-dev and ai-dev in WSL2 on the same `/mnt/c` project, do not exclude each other.
   - *Agent launchers:* only the launchers of npm 7 and later are recognized; an older one, a project-local `node_modules\.bin` launcher and any other batch file are refused (`unsafe_launcher`). Install agents globally, or use their native executable.
-  - *After `ai-dev update`:* the replaced build stays as `.ai-dev.old-<random>.exe` beside `ai-dev.exe` until ai-dev next starts.
+  - *After `ai-dev update`:* the replaced build stays as `.ai-dev.old-<random>.exe` beside `ai-dev.exe` until ai-dev next starts. If the update or `install.ps1` is killed between its two renames, no `ai-dev.exe` is left; rename the `.ai-dev.old-*.exe` back to `ai-dev.exe`, or run `install.ps1` again.
 - **Linux evidence:** obtained on loop-mounted ext4 inside a VM, not on a native Linux host.
 - **Minimum Git version (2.45), resolved:** the `git-minimum` CI job builds Git 2.45.0 on the runner, from the official tarball with its SHA-256 pinned, and runs the real-Git suites with it (VER-01, T132). It passed for the first time (job 136054532762), so the minimum version is verified with real Git.
 - **Residual recovery window (REC-06):** if the process dies after creating the commit and before installing the index, recovery uses Git's own commands (`git read-tree HEAD` or deleting `.git/index.lock`).

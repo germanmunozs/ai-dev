@@ -30,17 +30,17 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall    # removes ai-
 - It accepts only `vX.Y.Z` releases, needs no administrator rights, and changes nothing outside the prefix: not the `PATH`, a profile or the registry. When the prefix is not on your `PATH`, it prints the command that adds it for your user.
 - Exit codes: 0 installed or uninstalled, 1 failed, 2 usage.
 
-`ai-dev update` works on Windows as on macOS and Linux ([019](019-self-update.md)). Windows does not let a running program be deleted, so the update renames the installed `ai-dev.exe` aside as `.ai-dev.old-<random>.exe`, puts the new one in its place, and puts the old one back if that fails. The next ai-dev start removes the old file.
+`ai-dev update` works on Windows as on macOS and Linux ([019](019-self-update.md)). Windows does not let a running program be deleted, so the update renames the installed `ai-dev.exe` aside as `.ai-dev.old-<random>.exe`, puts the new one in its place, and puts the old one back if that fails. The next ai-dev start removes the old file. If the update is killed between the two renames, no `ai-dev.exe` is left: rename the `.ai-dev.old-*.exe` beside it back to `ai-dev.exe`, or run `install.ps1` again.
 
 ## What is different on Windows
 
 - **Paths** are shown with `\`. Names Windows reserves or alters (`CON`, `NUL`, `COM1`, `LPT1`, a trailing dot or space, `name:stream`) are refused wherever ai-dev creates or accepts a name, and paths are compared as Windows compares them (without regard to case, short names resolved).
 - **Junctions and other reparse points** are refused wherever a symbolic link is.
 - **State** lives in `%LOCALAPPDATA%\ai-dev\state`, in directories only you, SYSTEM and Administrators can open.
-- **Agents installed through npm** (`claude.cmd`, `codex.cmd`, `gemini.cmd`, `opencode.cmd`) run without `cmd.exe`: ai-dev recognizes npm's launcher and starts `node` with the agent's script directly, so your instruction is never parsed by `cmd.exe`. Any other `.cmd` or `.bat` launcher is refused with `unsafe_launcher`; install the agent's native executable instead. `doctor`, `agents` and `setup` show such an agent as unavailable, with the note `unsafe_launcher`.
+- **Agents installed through npm** (`claude.cmd`, `codex.cmd`, `gemini.cmd`, `opencode.cmd`) run without `cmd.exe`: ai-dev recognizes npm's launcher and starts `node` with the agent's script directly, so your instruction is never parsed by `cmd.exe`. Any other `.cmd` or `.bat` launcher is refused with `unsafe_launcher`; install the agent's native executable instead. `agents` and `setup` show such an agent as unavailable, with the note `unsafe_launcher`, and `doctor` names it when no agent is available.
 - **The guide's templates** are PowerShell by default (`workflow guide --shell powershell`), literal `& 'ai-dev' '…'` lines that paste safely in Windows PowerShell 5.1 and PowerShell 7; `--shell posix` gives the POSIX ones, for Git Bash or WSL.
 - **Completion:** `ai-dev completion powershell | Out-String | Invoke-Expression`, in your profile if you want it every session.
-- **Interrupts:** Ctrl-C and Ctrl-Break interrupt as on POSIX; the processes ai-dev starts run in a Job Object, so a cancelled agent or generator leaves nothing running behind it.
+- **Interrupts:** Ctrl-C and Ctrl-Break interrupt as on POSIX; the processes ai-dev starts run in a Job Object, so cancelling an agent or a generator ends the process tree it started directly. A generator's tree also ends when the generator ends; what an interactive agent leaves running after a normal exit keeps running, as on POSIX.
 - **Neovim:** `ai-dev open` speaks to the parent Neovim over its named pipe (`\\.\pipe\…`), only when the pipe and the Neovim process behind it are yours.
 - **Watching:** `ai-dev watch` uses the Windows change notifications. While it runs, Windows does not let the watched project be renamed or deleted.
 

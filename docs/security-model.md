@@ -38,5 +38,5 @@ flowchart TB
   - *Reparse points:* junctions and every other reparse point are refused wherever a symbolic link is, and names Windows reserves or alters are refused where ai-dev creates or accepts a name.
   - *Volumes:* operations that keep state are accepted only on local NTFS volumes of fixed disks; network, removable, FAT, exFAT, ReFS and Dev Drive volumes are refused with `filesystem_unsupported`.
   - *Neovim's named pipe:* `ai-dev open` accepts only a local `\\.\pipe\…` path whose owner and serving process are yours, opened at identification level so the server cannot act as you.
-  - *Process trees:* agents and generators start suspended inside a Job Object, so no child escapes it; cancellation sends Ctrl-Break, then ends the whole job after the grace period.
+  - *Process trees:* agents and generators start suspended inside a Job Object they cannot break away from, so what they start directly stays inside it; cancellation sends Ctrl-Break, then ends the whole job after the grace period, and a generator's job also ends when the generator ends. What a process has started outside the job (for example through Task Scheduler, WMI or a COM server) is not covered.
   - *Release files:* the Windows archives are in `SHA256SUMS` and the signed provenance attestation, like the others; the binary is not Authenticode-signed.
