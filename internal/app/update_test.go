@@ -341,7 +341,9 @@ func TestUpdateInstalls(t *testing.T) {
 	}
 
 	e = newUpdateEnv(t, s, "v0.6.0")
-	e.deps.Executor = &fakeExecutor{stdout: report, paths: map[string]string{"gh": "/usr/bin/gh"}}
+	// On Windows gh runs only as an .exe (review R7).
+	gh := map[string]string{"linux": "/usr/bin/gh", "windows": `C:\tools\gh.exe`}[testGOOS]
+	e.deps.Executor = &fakeExecutor{stdout: report, paths: map[string]string{"gh": gh}}
 	wire := checkJSON(t, e, 0, "--format", "json")
 	verification, _ := wire["verification"].(map[string]any)
 	if wire["outcome"] != "updated" || wire["path"] != resolved(t, e.installed) || verification["checksum"] != "verified" || verification["attestation"] != "verified" {
