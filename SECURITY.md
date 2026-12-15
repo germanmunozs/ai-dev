@@ -4,7 +4,7 @@
 
 ## Supported versions
 
-Vulnerabilities are fixed only in the latest published release (currently the 0.7.x series) and in the `dev` branch, the active development line. While the major version is 0, a fix ships in a new release and is not backported to earlier versions.
+Vulnerabilities are fixed only in the latest published release (currently the 0.8.x series) and in the `dev` branch, the active development line. While the major version is 0, a fix ships in a new release and is not backported to earlier versions.
 
 Supported platforms: macOS and Linux, and from v0.8.0 native Windows (10 22H2 or later, 11, Server 2022 or later, on local NTFS), amd64 and arm64 ([020](docs/features/020-windows-native.md)).
 

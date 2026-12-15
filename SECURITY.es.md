@@ -4,7 +4,7 @@
 
 ## Versiones soportadas
 
-Solo se corrigen vulnerabilidades en el último release publicado (hoy la serie 0.7.x) y en la rama `dev`, que es la línea de desarrollo activa. Mientras la versión mayor sea 0, una corrección llega en un release nuevo y no se publica en versiones anteriores.
+Solo se corrigen vulnerabilidades en el último release publicado (hoy la serie 0.8.x) y en la rama `dev`, que es la línea de desarrollo activa. Mientras la versión mayor sea 0, una corrección llega en un release nuevo y no se publica en versiones anteriores.
 
 Plataformas soportadas: macOS y Linux, y desde v0.8.0 Windows nativo (10 22H2 o posterior, 11, Server 2022 o posterior, en NTFS local), amd64 y arm64 ([020](docs/features/020-windows-native.es.md)).
 
