@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
 ### Added
 
 - Native Windows (020): every command of 001–019 runs on Windows 10 22H2 or later, Windows 11 and Windows Server 2022 or later, amd64 and arm64, from Windows PowerShell 5.1 or PowerShell 7, with the same outcomes, reason codes, JSON and exit codes as on macOS and Linux. State lives in `%LOCALAPPDATA%\ai-dev\state`, and operations that keep state work only on local NTFS volumes of fixed disks (`filesystem_unsupported` elsewhere). Git Management (008) keeps refusing on native Windows with `platform_unsupported`, now naming v0.9.0 and WSL2; `ai-dev git commit validate` works.
@@ -198,7 +200,8 @@ First release.
 - `scripts/install-dev.sh` builds and installs a development version (`v0.1.0-dev+<commit>`) for manual testing, and creates a sandbox project with fake agents.
 - Releases with archives for macOS and Linux (amd64 and arm64), `SHA256SUMS` and a signed SLSA provenance attestation for each archive.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.7.0...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.8.0...dev
+[0.8.0]: https://github.com/germanmunozs/ai-dev/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/germanmunozs/ai-dev/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...v0.5.2

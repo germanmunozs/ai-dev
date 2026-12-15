@@ -10,6 +10,8 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
 ### Added
 
 - Windows nativo (020): todos los comandos de 001–019 se ejecutan en Windows 10 22H2 o posterior, Windows 11 y Windows Server 2022 o posterior, amd64 y arm64, desde Windows PowerShell 5.1 o PowerShell 7, con los mismos resultados, códigos de motivo, JSON y códigos de salida que en macOS y Linux. El estado vive en `%LOCALAPPDATA%\ai-dev\state`, y las operaciones que guardan estado solo funcionan en volúmenes NTFS locales de discos fijos (`filesystem_unsupported` en los demás). Git Management (008) sigue rechazándose en Windows nativo con `platform_unsupported`, que ahora nombra v0.9.0 y WSL2; `ai-dev git commit validate` funciona.
@@ -198,7 +200,8 @@ Primera versión.
 - `scripts/install-dev.sh` compila e instala una versión de desarrollo (`v0.1.0-dev+<commit>`) para pruebas manuales, y crea un proyecto sandbox con agentes falsos.
 - Releases con archivos para macOS y Linux (amd64 y arm64), `SHA256SUMS` y una attestation de procedencia SLSA firmada para cada archivo.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.7.0...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.8.0...dev
+[0.8.0]: https://github.com/germanmunozs/ai-dev/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/germanmunozs/ai-dev/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...v0.5.2
