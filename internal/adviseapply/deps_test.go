@@ -50,6 +50,11 @@ func TestAdviseApplyDependencies(t *testing.T) {
 			}
 		}
 		for dep := range deps {
+			// winfs gives the Windows name and spelling rules (Feature
+			// 020, T097); it holds no store and starts no process.
+			if goos == "windows" && dep == "github.com/germanmunozs/ai-dev/internal/winfs" {
+				continue
+			}
 			if strings.HasPrefix(dep, "github.com/germanmunozs/ai-dev/") && dep != "github.com/germanmunozs/ai-dev/internal/advise" &&
 				dep != "github.com/germanmunozs/ai-dev/internal/adviseapply" {
 				t.Errorf("GOOS=%s: internal/adviseapply depends on %s", goos, dep)

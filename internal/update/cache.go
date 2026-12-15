@@ -36,7 +36,10 @@ type cacheJSON struct {
 // JSON, another schema, an invalid version, a time more than an hour ahead
 // of now) is absent, so a clock moved back cannot silence the lookup.
 func Load(dir string, now time.Time) (Check, bool) {
-	f, err := os.Open(filepath.Join(dir, CacheFile))
+	if checkState(dir) != nil {
+		return Check{}, false
+	}
+	f, err := openCache(filepath.Join(dir, CacheFile))
 	if err != nil {
 		return Check{}, false
 	}
@@ -75,7 +78,7 @@ func Save(dir string, c Check) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := mkdirState(dir); err != nil {
 		return err
 	}
 	// Temporary files of saves cut short when a process ended during a
@@ -97,7 +100,7 @@ func Save(dir string, c Check) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, CacheFile))
+	return replaceCache(tmp.Name(), filepath.Join(dir, CacheFile))
 }
 
 // Due reports whether a lookup should be attempted: no valid cache, or the

@@ -89,6 +89,9 @@ func Run(ctx context.Context, opts Options, cfg Config) (result Result) {
 	if limit == 0 {
 		limit = QueueLimit
 	}
+	// Paths from the watcher are compared with the project's, so both must
+	// have one spelling (F020-FR-014, research R-15).
+	cfg.Project = filepath.Clean(cfg.Project)
 	l := &loop{ctx: ctx, opts: opts, cfg: cfg, q: newQueue(cfg.Output, cfg.Encode, limit),
 		obs: observer{source: cfg.Source, root: cfg.Root, project: cfg.Project, filter: opts.Features}}
 	defer l.q.Stop()

@@ -64,6 +64,12 @@ jobs:
           zsh --version
           command -v dash
 
+      # Feature 020: the PowerShell guide templates and completion are tested
+      # in PowerShell 7 on Linux too; the runner image provides it.
+      - name: PowerShell for the guide and completion tests
+        if: runner.os == 'Linux'
+        run: pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+
       - name: gofmt
         run: test -z "$(gofmt -l .)"
 
@@ -79,6 +85,8 @@ jobs:
           done
 
       - name: Tests
+        env:
+          AI_DEV_REQUIRE_PWSH: ${{ runner.os == 'Linux' && '1' || '' }}
         run: go test -count=1 ./...
 
       # Feature 014 (research R-08): the oldest supported Neovim and the
@@ -128,11 +136,155 @@ jobs:
           for target in FuzzWildmatch FuzzCanonicalWriter FuzzAttributeParser FuzzPlanDecoder; do
             go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s ./internal/gitmanager
           done
+          go test -run '^$' -fuzz '^FuzzPowerShellQuote$' -fuzztime 20s ./internal/report
+          go test -run '^$' -fuzz '^FuzzCmdShim$' -fuzztime 20s ./internal/system
+
+  # Feature 020: the gates on native Windows, on amd64 and arm64
+  # (specs/020-windows-native). Steps run in Git Bash, so they read like the
+  # jobs above; the race detector runs on amd64 only, since windows/arm64 has
+  # none.
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Checkout is LF
+        run: |
+          git config --show-origin core.autocrlf || true
+          crlf="$(git ls-files --eol | grep 'w/crlf' || true)"
+          test -z "$crlf" || { echo "$crlf"; exit 1; }
+
+      - name: Git toolchain
+        run: |
+          which -a git
+          git --version
+          git --exec-path
+          git config --system --list --show-origin || true
+
+      - name: Production filesystem for temporary directories
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:RUNNER_TEMP 'go-tmp'
+          New-Item -ItemType Directory -Force -Path $temp | Out-Null
+          $volume = Get-Volume -DriveLetter (Get-Item $temp).PSDrive.Name
+          "temporary filesystem: $($volume.FileSystemType) on a $($volume.DriveType) drive"
+          if ($volume.FileSystemType -ne 'NTFS' -or $volume.DriveType -ne 'Fixed') { exit 1 }
+          "TMP=$temp" >> $env:GITHUB_ENV
+          "TEMP=$temp" >> $env:GITHUB_ENV
+
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      # Windows PowerShell 5.1 and PowerShell 7 run the guide paste and
+      # completion tests; AI_DEV_REQUIRE_PWSH makes a missing one a failure.
+      - name: PowerShell
+        run: |
+          powershell -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+          pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+          node --version
+          npm --version
+
+      # Feature 020 (T077): scripts/install.ps1 passes PSScriptAnalyzer with
+      # no error or warning. The module is the gallery's package, pinned by
+      # its SHA-256 (the gallery's own SHA-512 was checked when pinning).
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'PSScriptAnalyzer.1.25.0.zip'
+          Invoke-WebRequest -Uri 'https://www.powershellgallery.com/api/v2/package/PSScriptAnalyzer/1.25.0' -OutFile $package -UseBasicParsing
+          $digest = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
+          if ($digest -ne '14E634C828EB98EFB9F40B2918BA90F139ED5ECCDF663A2A747736D996995D60') { throw "PSScriptAnalyzer digest $digest" }
+          $module = Join-Path $env:RUNNER_TEMP 'PSScriptAnalyzer'
+          Expand-Archive -LiteralPath $package -DestinationPath $module
+          Import-Module (Join-Path $module 'PSScriptAnalyzer.psd1')
+          $findings = @(Invoke-ScriptAnalyzer -Path scripts/install.ps1 -Severity Error, Warning)
+          $findings | Format-Table -AutoSize -Wrap | Out-String | Write-Host
+          if ($findings.Count -gt 0) { exit 1 }
+
+      - name: Tests
+        env:
+          AI_DEV_REQUIRE_PWSH: '1'
+        run: go test -count=1 -timeout 60m ./...
+
+      # Feature 020 (T070): the Neovim tests on Windows, with the same two
+      # versions as the gates job, each from its release zip pinned by the
+      # SHA-256 of its release asset.
+      - name: Install Neovim
+        run: |
+          set -euo pipefail
+          case "$RUNNER_ARCH" in
+            X64)
+              asset=nvim-win64
+              digests="v0.11.7=7b10e6e08b14bf256422b72cfe706ef0452fd9c0a40e138426e1af09803d697f v0.12.6=4e12b7103b601ffc8f25954b4da100f339faa73dccb69a5b135e897fa3d893ed" ;;
+            ARM64)
+              asset=nvim-win-arm64
+              digests="v0.11.7=8e4fff5c06eee1b1bb6dead9be74da5f7c59b540c3f90409bd17b85971c03b5d v0.12.6=2e58d259ffcc6145e5112ea02330126c6b57da09087bb9265fb2fa9aa10b485c" ;;
+          esac
+          for entry in $digests; do
+            version=${entry%%=*}
+            archive="$RUNNER_TEMP/$asset-$version.zip"
+            curl -fsSL -o "$archive" "https://github.com/neovim/neovim/releases/download/$version/$asset.zip"
+            echo "${entry#*=}  $archive" | sha256sum -c -
+            mkdir -p "$RUNNER_TEMP/nvim-$version"
+            # The arm64 image has no unzip.
+            pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$archive' -DestinationPath '$RUNNER_TEMP/nvim-$version'"
+            mv "$RUNNER_TEMP/nvim-$version/$asset"/* "$RUNNER_TEMP/nvim-$version/"
+          done
+
+      - name: Neovim tests
+        run: |
+          set -euo pipefail
+          for version in v0.11.7 v0.12.6; do
+            bin="$RUNNER_TEMP/nvim-$version/bin"
+            test "$("$bin/nvim" --version | head -1 | tr -d '\r')" = "NVIM $version"
+            PATH="$bin:$PATH" AI_DEV_REQUIRE_NVIM=1 go test -count=1 -run '^TestNvim' ./...
+          done
+
+      # The race detector needs cgo; the runner image's MinGW gcc provides it.
+      - name: Race detector
+        if: runner.arch == 'X64'
+        env:
+          CGO_ENABLED: '1'
+          AI_DEV_REQUIRE_PWSH: '1'
+        run: |
+          gcc --version | head -1
+          go test -race -count=1 -timeout 60m ./...
+
+      - name: Fuzz
+        run: |
+          go test -run '^$' -fuzz '^FuzzConventionalCommitValidator$' -fuzztime 20s ./internal/conventionalcommit
+          go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime 20s ./internal/editor
+          go test -run '^$' -fuzz '^FuzzReadHistory$' -fuzztime 20s ./internal/gate
+          go test -run '^$' -fuzz '^FuzzWindowsName$' -fuzztime 20s ./internal/winfs
+          go test -run '^$' -fuzz '^FuzzPowerShellQuote$' -fuzztime 20s ./internal/report
+          go test -run '^$' -fuzz '^FuzzCmdShim$' -fuzztime 20s ./internal/system
 
   # Known vulnerabilities in the standard library and in reachable code, and
-  # staticcheck's default checks, for Linux and macOS. Both tools are fetched at
-  # pinned versions, verified by the Go checksum database; they are never added to
-  # go.mod, which holds only the binary's own dependencies.
+  # staticcheck's default checks, for Linux, macOS and Windows. Both tools
+  # are fetched at pinned versions, verified by the Go checksum database;
+  # they are never added to go.mod, which holds only the binary's own
+  # dependencies.
   static-analysis:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -155,6 +307,12 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           "$RUNNER_TEMP/bin/staticcheck" ./...
           GOOS=darwin "$RUNNER_TEMP/bin/staticcheck" ./...
+          # On Windows, the POSIX-only helpers of Git Management are unused
+          # until Feature 020 brings those packages there (T089); U1000 is
+          # off for them alone. Plan outputs came to Windows with T072.
+          deferred='internal/gitmanager|internal/gitstore'
+          GOOS=windows "$RUNNER_TEMP/bin/staticcheck" $(GOOS=windows go list ./... | grep -Ev "/($deferred)$")
+          GOOS=windows "$RUNNER_TEMP/bin/staticcheck" -checks 'inherit,-U1000' $(GOOS=windows go list ./... | grep -E "/($deferred)$")
 
       # The project's own shell scripts; .specify/scripts are Spec Kit's.
       # The runner image provides ShellCheck. Info-level notes are not
@@ -192,7 +350,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential zlib1g-dev
-          curl -fsSL -o "$RUNNER_TEMP/git.tar.xz" "https://mirrors.edge.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz"
+          curl -fsSL -o "$RUNNER_TEMP/git.tar.xz" "https://www.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz"
           echo "${GIT_TARBALL_SHA256}  $RUNNER_TEMP/git.tar.xz" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/git.tar.xz" -C "$RUNNER_TEMP"
           # Git 2.45 predates C23, which GCC 15 uses by default and whose
@@ -223,3 +381,51 @@ jobs:
 
       - name: Real-Git suites on Git ${{ env.GIT_VERSION }}
         run: go test -count=1 -timeout 60m ./internal/gitprocess ./internal/gitmanager ./internal/gitstore ./internal/app ./cmd/ai-dev
+
+  # Feature 020 (T074, SC-006): the release archives of
+  # scripts/release-archives.sh for a fake tag, built twice, must be byte
+  # identical, and the macOS and Linux archives identical to those of the
+  # steps release.yml ran before Feature 020 (kept here as the reference).
+  release-dry-run:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Archives, twice
+        run: |
+          epoch="$(git log -1 --format=%ct)"
+          scripts/release-archives.sh v0.0.0 "$epoch" "$RUNNER_TEMP/first"
+          scripts/release-archives.sh v0.0.0 "$epoch" "$RUNNER_TEMP/second"
+          cmp "$RUNNER_TEMP/first/SHA256SUMS" "$RUNNER_TEMP/second/SHA256SUMS"
+          test "$(grep -c '_windows_.*\.zip$' "$RUNNER_TEMP/first/SHA256SUMS")" = 2
+          for zip in "$RUNNER_TEMP"/first/ai-dev_*_windows_*.zip; do
+            test "$(zipinfo -1 "$zip" | tr '\n' ' ')" = "CHANGELOG.md LICENSE README.md ai-dev.exe "
+          done
+
+      - name: macOS and Linux archives as before Feature 020
+        run: |
+          version=v0.0.0
+          epoch="$(git log -1 --format=%ct)"
+          dist="$RUNNER_TEMP/reference"
+          mkdir -p "$dist"
+          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
+            os="${target%/*}" arch="${target#*/}"
+            stage="$RUNNER_TEMP/stage/$os-$arch"
+            mkdir -p "$stage"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X github.com/germanmunozs/ai-dev/internal/version.Version=$version" \
+              -o "$stage/ai-dev" ./cmd/ai-dev
+            cp LICENSE README.md CHANGELOG.md "$stage/"
+            tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
+              -C "$stage" -cf - ai-dev LICENSE README.md CHANGELOG.md \
+              | gzip -n -9 > "$dist/ai-dev_${version}_${os}_${arch}.tar.gz"
+            cmp "$dist/ai-dev_${version}_${os}_${arch}.tar.gz" "$RUNNER_TEMP/first/ai-dev_${version}_${os}_${arch}.tar.gz"
+          done

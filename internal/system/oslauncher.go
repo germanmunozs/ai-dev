@@ -6,16 +6,17 @@ import (
 	"os/exec"
 	"strings"
 	"sync/atomic"
-	"time"
 )
-
-const processStopGracePeriod = 5 * time.Second
 
 // OSLauncher starts and supervises operating-system processes.
 type OSLauncher struct{}
 
 func (OSLauncher) Launch(ctx context.Context, spec Spec) (Handle, error) {
-	cmd := exec.CommandContext(ctx, spec.Name, spec.Args...)
+	name, args, err := resolveProgram(spec)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = spec.Dir
 	cmd.Stdin = spec.Stdin
 	cmd.Stdout = spec.Stdout
@@ -23,14 +24,9 @@ func (OSLauncher) Launch(ctx context.Context, spec Spec) (Handle, error) {
 	if len(spec.Env) > 0 {
 		cmd.Env = mergeEnv(os.Environ(), spec.Env)
 	}
-	handle := &osHandle{cmd: cmd, group: spec.ProcessGroup && setProcessGroup(cmd)}
+	handle := &osHandle{cmd: cmd, group: prepare(cmd, spec.ProcessGroup)}
 	cmd.Cancel = func() error {
-		var err error
-		if handle.group {
-			err = signalGroup(cmd.Process.Pid, os.Interrupt)
-		} else {
-			err = cmd.Process.Signal(os.Interrupt)
-		}
+		err := interrupt(handle)
 		if err == nil {
 			handle.canceled.Store(true)
 		}
@@ -43,6 +39,14 @@ func (OSLauncher) Launch(ctx context.Context, spec Spec) (Handle, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	if err := afterStart(handle); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		if ctx.Err() != nil {
+			return nil, ctx.Err() // cancelled before it ran (review Q2)
+		}
+		return nil, err
+	}
 	return handle, nil
 }
 
@@ -50,14 +54,14 @@ type osHandle struct {
 	cmd      *exec.Cmd
 	canceled atomic.Bool
 	group    bool
+	//lint:ignore U1000 used on Windows only: the Job Object holding the process tree.
+	job uintptr
 }
 
 func (h *osHandle) Wait() (ExitStatus, error) {
 	err := h.cmd.Wait()
-	if h.group {
-		// Whatever the process left running in its group goes with it.
-		killGroup(h.cmd.Process.Pid)
-	}
+	// Whatever the process left running goes with it.
+	release(h)
 	if h.cmd.ProcessState == nil {
 		return ExitStatus{}, err
 	}

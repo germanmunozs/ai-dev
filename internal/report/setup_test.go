@@ -137,3 +137,19 @@ func TestSetupReportRejectsImpossibleCombinations(t *testing.T) {
 		}
 	}
 }
+
+// F020-FR-008, contract "agent run — batch launchers": the note appears
+// only for an agent that has one.
+func TestSetupReportNote(t *testing.T) {
+	agents := setupAgents(false, false)
+	agents[1].Note = "unsafe_launcher"
+	text, object := renderSetup(t, SetupReport{Command: "show", Outcome: NotConfigured, Source: "built_in", Agents: agents, Roles: setupRoles("claude-code")})
+	if !strings.Contains(text, "  agent codex-cli availability=unavailable chosen=no note=unsafe_launcher\n") ||
+		!strings.Contains(text, "  agent claude-code availability=available chosen=no\n") {
+		t.Fatalf("text %q", text)
+	}
+	wire := object["agents"].([]any)
+	if _, ok := wire[0].(map[string]any)["note"]; ok || wire[1].(map[string]any)["note"] != "unsafe_launcher" {
+		t.Fatalf("JSON agents %v", wire)
+	}
+}

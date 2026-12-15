@@ -40,8 +40,15 @@ func (a Availability) String() string {
 	return "unavailable"
 }
 
-// AgentStatus pairs a supported agent with its current availability.
+// NoteUnsafeLauncher marks an agent installed only as a batch file ai-dev
+// does not run (Feature 020, F020-FR-008).
+const NoteUnsafeLauncher = "unsafe_launcher"
+
+// AgentStatus pairs a supported agent with its current availability. Note
+// says why an installed agent is unavailable, and Detail explains it.
 type AgentStatus struct {
 	Agent        Agent
 	Availability Availability
+	Note         string
+	Detail       string
 }

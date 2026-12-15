@@ -108,8 +108,13 @@ func historyEntry(data []byte) (Evidence, bool) {
 	if entry.ToState, ok = workflow.Recognized(fields[4]); !ok {
 		return Evidence{}, false
 	}
+	// time.Parse also accepts a one-digit hour, which RFC 3339 does not;
+	// the zero time is no decision's time (found by FuzzReadHistory).
+	if !rfc3339DateTime(fields[5]) {
+		return Evidence{}, false
+	}
 	decidedAt, err := time.Parse(time.RFC3339, fields[5])
-	if err != nil {
+	if err != nil || decidedAt.IsZero() {
 		return Evidence{}, false
 	}
 	entry.DecidedAt = decidedAt.UTC()
@@ -156,4 +161,35 @@ func objectMembers(data []byte, known []string) (map[string]json.RawMessage, boo
 		members[name] = raw
 	}
 	return members, true
+}
+
+// rfc3339DateTime reports whether s has the form of RFC 3339's date-time
+// (section 5.6): YYYY-MM-DDTHH:MM:SS, optional fraction, then Z or ±HH:MM.
+func rfc3339DateTime(s string) bool {
+	match := func(s, pattern string) bool {
+		if len(s) != len(pattern) {
+			return false
+		}
+		for i := range len(pattern) {
+			if pattern[i] == '9' && (s[i] < '0' || s[i] > '9') || pattern[i] != '9' && s[i] != pattern[i] {
+				return false
+			}
+		}
+		return true
+	}
+	if len(s) < 20 || !match(s[:19], "9999-99-99T99:99:99") {
+		return false
+	}
+	rest := s[19:]
+	if strings.HasPrefix(rest, ".") {
+		digits := 1
+		for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' {
+			digits++
+		}
+		if digits == 1 {
+			return false
+		}
+		rest = rest[digits:]
+	}
+	return rest == "Z" || len(rest) == 6 && (rest[0] == '+' || rest[0] == '-') && match(rest[1:], "99:99")
 }

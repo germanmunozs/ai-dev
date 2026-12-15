@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package app
 
@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -15,11 +16,13 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/stack"
 	"github.com/germanmunozs/ai-dev/internal/stackapply"
 	"github.com/germanmunozs/ai-dev/internal/system"
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 // newFakes copies the fake generators of internal/stackapply into a
-// private directory, makes it the whole PATH with /usr/bin and /bin, and
-// returns the log they append to (SC-007).
+// private directory, makes it the whole PATH with the system's programs,
+// and returns the log they append to (SC-007). On Windows each runs with
+// Git for Windows' sh (fakeagent.InstallScript).
 func newFakes(t *testing.T) (dir, log string) {
 	t.Helper()
 	dir = t.TempDir()
@@ -33,12 +36,25 @@ func newFakes(t *testing.T) (dir, log string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, e.Name()), data, 0o755); err != nil {
+		if e.Name() == "fake.sh" {
+			err = os.WriteFile(filepath.Join(dir, e.Name()), data, 0o644)
+		} else {
+			fakeagent.InstallScript(t, dir, e.Name(), data)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	for _, v := range fakeagent.ScriptEnv(t) {
+		name, value, _ := strings.Cut(v, "=")
+		t.Setenv(name, value)
+	}
 	log = filepath.Join(t.TempDir(), "calls.log")
-	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	system := "/usr/bin:/bin"
+	if runtime.GOOS == "windows" {
+		system = os.Getenv("SystemRoot") + `\System32`
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+system)
 	t.Setenv("AI_DEV_FAKE_LOG", log)
 	t.Setenv("AI_DEV_FAKE_MODE", "")
 	return dir, log

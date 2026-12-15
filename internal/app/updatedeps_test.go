@@ -36,7 +36,14 @@ func TestUpdateStateDir(t *testing.T) {
 		{"linux", map[string]string{"HOME": "/home/me", "XDG_STATE_HOME": "/xdg"}, "/xdg/ai-dev", true},
 		{"linux", map[string]string{}, "", false},
 		{"linux", map[string]string{"HOME": "relative"}, "", false},
+		{"windows", map[string]string{"LOCALAPPDATA": `C:\Users\me\AppData\Local`}, `C:\Users\me\AppData\Local\ai-dev\state`, true},
+		{"windows", map[string]string{"LOCALAPPDATA": `d:/profiles/me/`}, `d:/profiles/me\ai-dev\state`, true},
 		{"windows", map[string]string{"HOME": "/home/me"}, "", false},
+		{"windows", map[string]string{"LOCALAPPDATA": ""}, "", false},
+		{"windows", map[string]string{"LOCALAPPDATA": `AppData\Local`}, "", false},
+		{"windows", map[string]string{"LOCALAPPDATA": `C:AppData`}, "", false},
+		{"windows", map[string]string{"LOCALAPPDATA": `\\server\share\me`}, "", false},
+		{"windows", map[string]string{"LOCALAPPDATA": `C:\`}, "", false},
 	}
 	for _, c := range cases {
 		got, ok := updateStateDir(UpdateDependencies{GOOS: c.goos, LookupEnv: env(c.env)})

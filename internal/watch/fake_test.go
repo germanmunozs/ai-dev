@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -15,7 +16,11 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/fswatch"
 )
 
-const fakeProject = "/p"
+// fakeProject is a project path in the platform's spelling.
+var fakeProject = filepath.FromSlash("/p")
+
+// fp is a path inside fakeProject, given with forward slashes.
+func fp(rel string) string { return filepath.Join(fakeProject, filepath.FromSlash(rel)) }
 
 // eventLog records reads and syncs in order, shared by the fakes.
 type eventLog struct {

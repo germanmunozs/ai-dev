@@ -10,9 +10,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
+### Added
+
+- Native Windows (020): every command of 001–019 runs on Windows 10 22H2 or later, Windows 11 and Windows Server 2022 or later, amd64 and arm64, from Windows PowerShell 5.1 or PowerShell 7, with the same outcomes, reason codes, JSON and exit codes as on macOS and Linux. State lives in `%LOCALAPPDATA%\ai-dev\state`, and operations that keep state work only on local NTFS volumes of fixed disks (`filesystem_unsupported` elsewhere). Git Management (008) keeps refusing on native Windows with `platform_unsupported`, now naming v0.9.0 and WSL2; `ai-dev git commit validate` works.
+- `scripts/install.ps1`: installs a release on Windows as `install.sh` does (checksum, the signed attestation when `gh` is installed, the binary's version), into `%LOCALAPPDATA%\Programs\ai-dev` by default, without administrator rights and changing nothing outside the prefix.
+- Release archives for Windows: `ai-dev_vX.Y.Z_windows_amd64.zip` and `ai-dev_vX.Y.Z_windows_arm64.zip`, in `SHA256SUMS` and the provenance attestation; `ai-dev update` uses them on Windows.
+- `ai-dev workflow guide --shell posix|powershell`: PowerShell templates, safe to paste in Windows PowerShell 5.1 and PowerShell 7, the default on Windows. With `--shell powershell` the JSON is `ai-dev.workflow-guide/v2`; with `--shell posix`, the default elsewhere, it is unchanged.
+- `ai-dev completion powershell`.
+
 ### Changed
 
+- `golang.org/x/sys` is a direct dependency (v0.50.0), for the Windows system calls; Bubble Tea v2.2.0 and `charmbracelet/x/ansi` v0.12.0.
+- Builds use Go 1.27.5.
 - `scripts/install-dev.sh` marks development builds as `v0.7.1-dev+<commit>` instead of `v0.6.1-dev+<commit>`.
+
+### Security
+
+- On Windows, ai-dev never passes an instruction through `cmd.exe`: an agent's npm launcher is bypassed by starting `node` with its script, and any other batch launcher is refused with the new reason `unsafe_launcher`; stack generators and advisor tools may run a batch file only with arguments `cmd.exe` gives no meaning to.
+- Go 1.27.5 fixes GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052 in the standard library's `encoding/json` and `net/http`, which govulncheck reported for Go 1.27.4.
+
+### Fixed
+
+- Human Gates (006): a recorded decision whose `decided_at` is not an exact RFC 3339 date-time (for example a one-digit hour, `T4:32:07Z`, which Go's parser accepts) or is the zero time (`0001-01-01T00:00:00Z`) now makes the history invalid, like any other malformed entry; before, it was read as a decision. ai-dev itself never writes such values. Found by fuzzing on the new Windows CI.
 
 ## [0.7.0] - 2026-12-07
 
@@ -179,7 +200,8 @@ First release.
 - `scripts/install-dev.sh` builds and installs a development version (`v0.1.0-dev+<commit>`) for manual testing, and creates a sandbox project with fake agents.
 - Releases with archives for macOS and Linux (amd64 and arm64), `SHA256SUMS` and a signed SLSA provenance attestation for each archive.
 
-[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.7.0...dev
+[Unreleased]: https://github.com/germanmunozs/ai-dev/compare/v0.8.0...dev
+[0.8.0]: https://github.com/germanmunozs/ai-dev/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/germanmunozs/ai-dev/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/germanmunozs/ai-dev/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/germanmunozs/ai-dev/compare/v0.5.1...v0.5.2

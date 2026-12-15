@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"\":\"\",\"human_gates\":[{\"feature_id\":\"\",\"decision\":\"approval\",\"approver\":\"\",\"from_state\":\"implemented\",\"to_state\":\"approved\",\"decided_at\":\"0001-01-01T0:00:00Z\", \"000000\":\"\"}]}")

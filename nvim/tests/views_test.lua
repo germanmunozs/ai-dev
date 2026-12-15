@@ -54,6 +54,9 @@ local feature_ids = {
   "01-draft", "02-specified", "03-planned", "04-tasked", "05-implemented",
   "06-approved", "07-abandoned", "08-invalid", "09-inconsistent", "10-" .. ESC .. "[31mred",
 }
+if not h.can_store(feature_ids[#feature_ids]) then
+  table.remove(feature_ids) -- NTFS refuses the escape byte: no such feature on Windows
+end
 
 function T.features_lists_feature_directories_and_reads_each_guide()
   local log, root = start("views", { concurrency = 3 })
@@ -89,7 +92,7 @@ function T.features_rows_show_the_guide_fields()
   h.eq("06-approved  approved  -  -  -", lines[7])
   h.eq("08-invalid  state_invalid  -  -  -", lines[9])
   h.eq("09-inconsistent  artifacts_inconsistent  -  -  -", lines[10])
-  h.eq(11, #lines)
+  h.eq(#feature_ids + 1, #lines)
 end
 
 function T.features_row_for_an_unknown_feature_shows_its_outcome()
@@ -113,7 +116,9 @@ function T.hostile_names_and_messages_are_shown_escaped()
   start("views", { extra = { { args = { "doctor", "--format", "json" }, stdout = doctor, code = 1 } } })
   local features = table.concat(h.buf_lines(open("features")), "\n")
   h.eq(nil, features:find(ESC, 1, true), "no escape byte in the features view")
-  h.truthy(features:find("10-\\x1b[31mred  draft", 1, true), "escaped name")
+  if h.can_store("10-" .. ESC) then
+    h.truthy(features:find("10-\\x1b[31mred  draft", 1, true), "escaped name")
+  end
   local checks = table.concat(h.buf_lines(open("doctor")), "\n")
   h.eq(nil, checks:find(ESC, 1, true), "no escape byte in the doctor view")
   h.eq(nil, checks:find("\7", 1, true), "no BEL in the doctor view")
@@ -285,7 +290,8 @@ function T.enter_lists_the_feature_files_and_opens_the_chosen_one_literally()
   h.eq({ hostile, "plan.md", "spec.md", "workflow-state.json" }, asked[1].items, "regular files, sorted")
   h.eq(1, #vim.api.nvim_list_wins(), "the current window")
   local name = vim.api.nvim_buf_get_name(0)
-  h.eq(dir .. "/" .. hostile, vim.uv.fs_realpath(name) or name, "opened literally")
+  -- normalize: on Windows the buffer name has backslashes.
+  h.eq(vim.fs.normalize(dir .. "/" .. hostile), vim.fs.normalize(vim.uv.fs_realpath(name) or name), "opened literally")
   h.eq({ "hostile" }, h.buf_lines(0))
   h.eq(nil, vim.uv.fs_stat(root .. "/x"), "backquotes not run")
   h.eq(false, vim.api.nvim_buf_is_valid(view), "the view is replaced")

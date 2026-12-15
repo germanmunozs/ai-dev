@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/access"
 )
 
 const watchAgentsConfig = `{
@@ -171,10 +173,7 @@ func TestWatchSourceSpecsNotADirectory(t *testing.T) {
 			if err := os.MkdirAll(filepath.Join(specs, "001-a"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Chmod(specs, 0); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chmod(specs, 0o755) })
+			access.DenyRead(t, specs)
 		},
 	}
 	for name, setup := range cases {

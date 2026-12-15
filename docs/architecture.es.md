@@ -111,7 +111,7 @@ internal/
   cockpit/               012 — presentación del cockpit (Bubble Tea), sin autoridad ni dominio
   editor/                014 — validación de rutas, comprobación de $NVIM y cliente msgpack-RPC de ai-dev open
   watch/                 015 — bucle de eventos, comparación y cola de ai-dev watch; no escribe nada
-  fswatch/               015 — adaptadores kqueue (macOS) e inotify (Linux) de ai-dev watch
+  fswatch/               015 — adaptadores kqueue (macOS), inotify (Linux) y ReadDirectoryChangesW (Windows) de ai-dev watch
   advise/                016 — matriz de capacidades, señales, inventario, reglas y plantillas; solo lee
   adviseapply/           016 — el único que escribe, en ai-dev advise apply, dentro de un os.Root
   stack/                 017 — catálogo de pilas, reglas, metadatos, plantillas del arnés y el plan; puro
@@ -125,24 +125,29 @@ internal/
   gitstore/              008 — almacén duradero de autorizaciones y auditoría
   conventionalcommit/    008 — validador Conventional Commits independiente
   update/                019 — el único cliente de red: último release, instalación verificada, caché de update-check
-  system/                frontera de procesos externos y lanzador de agentes
+  system/                frontera de procesos externos y lanzador de agentes (Windows: regla de lanzadores batch, Job Objects)
+  winfs/                 020 — primitivas compartidas de Windows: directorios solo del propietario, comprobación de volúmenes, reglas de nombres y reparse points, locks, reemplazo
 scripts/install.sh       instalación desde un release de GitHub (sin Go ni Git)
 scripts/install-dev.sh   instalación de desarrollo para pruebas manuales
+scripts/install.ps1      020 — instalación en Windows desde un release de GitHub (PowerShell 5.1 y 7)
+scripts/release-archives.sh  020 — los archivos reproducibles del release, para release.yml y la CI
 nvim/                    014 — plugin de Neovim (lua/ai-dev/) y sus pruebas headless
 docs/                    esta documentación: comandos, arquitectura, un fichero por feature, seguridad, desarrollo
 specs/NNN-*/             spec, plan, contratos, data model, tareas por feature
 .specify/                configuración de Spec Kit y constitución del proyecto
 ```
 
+**Windows (020).** El código de Windows vive en archivos `*_windows.go` junto a los POSIX, en el paquete que lo necesita, tras las mismas funciones; las primitivas que comparten varios paquetes están en `internal/winfs`, que está vacío en otras plataformas e importa, además de la biblioteca estándar, solo `golang.org/x/sys/windows`. Los tests de frontera limitan qué paquetes lo importan y, en el gate store, qué funciones suyas llama cada archivo. En Windows, `editor` llega a Neovim por un named pipe abierto como archivo, no a través de `net`.
+
 ## Persistencia
 
 | Dato | Ubicación | Escrito por |
 |---|---|---|
-| Workflow State + evidencia de Gate | `specs/<feature-id>/workflow-state.json` | `gatestore` (atómico, con flock) |
+| Workflow State + evidencia de Gate | `specs/<feature-id>/workflow-state.json` | `gatestore` (atómico, con flock; en Windows, LockFileEx sobre un archivo en `%LOCALAPPDATA%\ai-dev\state\locks`) |
 | Configuración de proyecto | `<proyecto>/.ai-dev/config.json` | `gitmanager` (sin sobrescritura) |
 | Agentes y roles del proyecto (011) | `<proyecto>/.ai-dev/agents.json` | `configstore` (reemplazo atómico) |
 | Autorizaciones, auditoría y locks de Git | macOS: `~/Library/Application Support/ai-dev/state/git`<br/>Linux: `$XDG_STATE_HOME/ai-dev/git` o `~/.local/state/ai-dev/git` | `gitstore` |
-| Caché de update-check (019) | macOS: `~/Library/Application Support/ai-dev/state/update-check.json`<br/>Linux: `$XDG_STATE_HOME/ai-dev/update-check.json` o `~/.local/state/ai-dev/update-check.json` | `update` (reemplazo atómico) |
+| Caché de update-check (019) | macOS: `~/Library/Application Support/ai-dev/state/update-check.json`<br/>Linux: `$XDG_STATE_HOME/ai-dev/update-check.json` o `~/.local/state/ai-dev/update-check.json`<br/>Windows: `%LOCALAPPDATA%\ai-dev\state\update-check.json` | `update` (reemplazo atómico) |
 
 ```text
 <state-root>/

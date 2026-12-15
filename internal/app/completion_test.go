@@ -37,7 +37,7 @@ func idsWithPrefix(prefix string) []string {
 }
 
 func TestCompletionCommand(t *testing.T) {
-	for _, shell := range []string{"bash", "zsh"} {
+	for _, shell := range []string{"bash", "zsh", "powershell"} {
 		code, first, stderr, _, _ := runTopLevel(t, "completion", shell)
 		_, second, _, _, _ := runTopLevel(t, "completion", shell)
 		if code != 0 || stderr != "" || first == "" || first != second {
@@ -82,7 +82,7 @@ var completionCases = []struct {
 	{[]string{"ai-dev", "agent", "select", "re"}, []string{"review", "remediation"}},
 	{[]string{"ai-dev", "help", "init", ""}, []string{"inspect", "plan", "apply", "reconcile"}},
 	{[]string{"ai-dev", "help", ""}, []string{"doctor", "agents", "agent", "workflow", "init", "git", "setup", "tui", "open", "watch", "advise", "new", "update", "version", "help", "completion"}},
-	{[]string{"ai-dev", "completion", ""}, []string{"bash", "zsh"}},
+	{[]string{"ai-dev", "completion", ""}, []string{"bash", "zsh", "powershell"}},
 	{[]string{"ai-dev", "git", "commit", ""}, []string{"validate"}},
 	{[]string{"ai-dev", "version", "-"}, []string{"--format", "--help"}},
 	{[]string{"ai-dev", "update", "-"}, []string{"--check", "--format", "--help"}},
@@ -260,6 +260,9 @@ func bashBinaries(t *testing.T) []string {
 // The bash script completes every case, in bash 3.2 (macOS /bin/bash) and
 // in the current bash (F010-FR-007, FR-008, SC-003).
 func TestBashCompletion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("posix-shell: bash completion is for macOS and Linux; Windows has the PowerShell completion")
+	}
 	script, dir := writeScript(t, "bash"), fileFixture(t)
 	for _, bash := range bashBinaries(t) {
 		version, err := exec.Command(bash, "-c", "echo ${BASH_VERSINFO[0]}").Output()

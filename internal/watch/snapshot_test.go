@@ -121,12 +121,12 @@ func TestSnapshotRegistersWatchesFirst(t *testing.T) {
 			t.Fatalf("log %v: the watch set must be registered before the first read", log)
 		}
 		sync := h.watcher.lastSync()
-		for _, want := range []string{"/p", "/p/.ai-dev", "/p/specs", "/p/specs/a", "/p/.ai-dev/agents.json", "/p/specs/a/spec.md"} {
+		for _, want := range []string{fakeProject, fp(".ai-dev"), fp("specs"), fp("specs/a"), fp(".ai-dev/agents.json"), fp("specs/a/spec.md")} {
 			if !slices.Contains(sync, want) {
 				t.Errorf("watch set %v lacks %s", sync, want)
 			}
 		}
-		for _, absent := range []string{"/p/specs/a/plan.md", "/p/specs/a/workflow-state.json"} {
+		for _, absent := range []string{fp("specs/a/plan.md"), fp("specs/a/workflow-state.json")} {
 			if slices.Contains(sync, absent) {
 				t.Errorf("watch set %v holds the missing file %s", sync, absent)
 			}

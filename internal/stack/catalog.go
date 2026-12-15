@@ -274,8 +274,9 @@ const (
 
 func jvm(id string) Language {
 	jdk := map[string][]string{
-		"darwin": {"/usr/libexec/java_home", "-v", "{version}"},
-		"linux":  {"java", "-version"},
+		"darwin":  {"/usr/libexec/java_home", "-v", "{version}"},
+		"linux":   {"java", "-version"},
+		"windows": {"java", "-version"},
 	}
 	spring := func(projectType string) Generator {
 		return Generator{
@@ -356,7 +357,7 @@ func golang() Language {
 			}},
 			Source: verified("https://go.dev/ref/mod", "1.27.4"),
 		}},
-		VersionCommand: map[string][]string{"darwin": {"go", "version"}, "linux": {"go", "version"}},
+		VersionCommand: map[string][]string{"darwin": {"go", "version"}, "linux": {"go", "version"}, "windows": {"go", "version"}},
 		Source:         verified("https://go.dev/dl/", "1.27.4"),
 	}
 }
@@ -401,7 +402,7 @@ func python() Language {
 				Source: verified("https://www.djangoproject.com/download/", "6.1.3"),
 			},
 		},
-		VersionCommand: map[string][]string{"darwin": find, "linux": find},
+		VersionCommand: map[string][]string{"darwin": find, "linux": find, "windows": find},
 		Source:         verified("https://www.python.org/downloads/", "3.15.2"),
 	}
 }
@@ -445,7 +446,7 @@ func node(id string) Language {
 				Source:     verified("https://registry.npmjs.org/create-vite", "9.4.0"),
 			},
 		},
-		VersionCommand: map[string][]string{"darwin": nodeVersion, "linux": nodeVersion},
+		VersionCommand: map[string][]string{"darwin": nodeVersion, "linux": nodeVersion, "windows": nodeVersion},
 		Source:         verified("https://nodejs.org/en/about/previous-releases", "24.22.3"),
 	}
 }

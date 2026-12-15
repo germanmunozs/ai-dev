@@ -164,7 +164,8 @@ func TestLanguageNotice(t *testing.T) {
 		{"python not", choice("python", "3.15", "none", "", "uv"), "darwin", recordingLauncher{exit: 2}, []string{"uv", "python", "find", "3.15"}, "language_version_missing"},
 		{"node same", choice("typescript", "24", "none", "", "npm"), "darwin", recordingLauncher{stdout: "v24.21.0\n"}, []string{"node", "--version"}, ""},
 		{"node other", choice("javascript", "22", "none", "", "npm"), "linux", recordingLauncher{stdout: "v24.21.0\n"}, []string{"node", "--version"}, "language_version_missing"},
-		{"other system", java25, "windows", recordingLauncher{}, nil, ""},
+		{"java on windows", java25, "windows", recordingLauncher{stdout: "openjdk version \"25.0.1\" 2025-10-21\n"}, []string{"java", "-version"}, ""},
+		{"other system", java25, "freebsd", recordingLauncher{}, nil, ""},
 	}
 	for _, c := range cases {
 		l := c.l

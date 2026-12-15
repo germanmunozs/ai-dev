@@ -32,15 +32,22 @@ func (c CodingAgentCheck) Run(context.Context) (result doctor.CheckResult) {
 				Explanation: "Coding agent lookup failed unexpectedly.", Remediation: codingAgentRemediation}
 		}
 	}()
-	var available []string
+	var available, refused []string
 	for _, status := range agent.NewRegistry(c.executor).List() {
 		if status.Availability == agent.Available {
 			available = append(available, string(status.Agent.ID))
+		}
+		if status.Note == agent.NoteUnsafeLauncher {
+			refused = append(refused, string(status.Agent.ID))
 		}
 	}
 	if len(available) == 0 {
 		result.Status = doctor.Fail
 		result.Explanation = "No supported coding agent was found on PATH."
+		if len(refused) > 0 {
+			// F020-FR-008: found, but only as a batch file ai-dev does not run.
+			result.Explanation = "Coding agents found only as batch files ai-dev does not run (unsafe_launcher): " + strings.Join(refused, ", ") + "."
+		}
 		result.Remediation = codingAgentRemediation
 		return result
 	}

@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package stackapply
 
@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ var (
 func setup(t *testing.T) (parent, target, log string) {
 	t.Helper()
 	dir, log := fakePATH(t)
-	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	t.Setenv("PATH", pathWith(dir))
 	t.Setenv("AI_DEV_FAKE_LOG", log)
 	t.Setenv("AI_DEV_FAKE_MODE", "")
 	t.Setenv("AI_DEV_FAKE_MODE_ON", "")
@@ -96,7 +97,9 @@ func TestApplyCreates(t *testing.T) {
 		if result.Outcome != "created" {
 			t.Fatalf("existing=%v: %+v", existing, result)
 		}
-		if stagingMode != 0o700 {
+		// On Windows the staging directory inherits the parent's access
+		// control list, as any directory created there.
+		if stagingMode != 0o700 && runtime.GOOS != "windows" {
 			t.Errorf("staging mode %v", stagingMode)
 		}
 		if got := tree(t, target); !slices.Equal(got, []string{". d---------", "go.mod ----------"}) {
@@ -180,6 +183,9 @@ func TestApplyRefusalsLeaveNothing(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if c.mode == "fifo" && runtime.GOOS == "windows" {
+				t.Skip("posix-mechanism: Windows has no FIFO in the file system")
+			}
 			parent, target, _ := setup(t)
 			plan := planFor(t, target, c.choice)
 			t.Setenv("AI_DEV_FAKE_MODE", c.mode)

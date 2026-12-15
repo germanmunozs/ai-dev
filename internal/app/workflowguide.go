@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"runtime"
 	"strings"
 
 	"github.com/germanmunozs/ai-dev/internal/agent"
@@ -14,7 +15,19 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/system"
 )
 
-const workflowGuideUsage = "Usage: ai-dev workflow guide [--format text|json] <feature-id>"
+const workflowGuideUsage = "Usage: ai-dev workflow guide [--format text|json] [--shell posix|powershell] <feature-id>"
+
+// defaultGuideShell is the shell guide templates are written for unless
+// --shell says otherwise: PowerShell on Windows, POSIX elsewhere
+// (F020-FR-012). Tests replace it.
+var defaultGuideShell = guideShellFor(runtime.GOOS)
+
+func guideShellFor(goos string) report.Shell {
+	if goos == "windows" {
+		return report.ShellPowerShell
+	}
+	return report.ShellPOSIX
+}
 
 // RunWorkflowGuide evaluates and reports one read-only guidance request. The
 // executor is reached only through the 003 selector's registry, which uses
@@ -35,7 +48,9 @@ func runWorkflowGuide(args []string, root fs.FS, stdout, stderr io.Writer, evalu
 	usage := func() { fmt.Fprintln(stderr, workflowGuideUsage) }
 	flags := newFlagSet("workflow guide")
 	format := flags.String("format", "text", "output format: text or json")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 1 || (*format != "text" && *format != "json") {
+	shell := flags.String("shell", string(defaultGuideShell), "shell the templates are for: posix or powershell")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 1 || (*format != "text" && *format != "json") ||
+		(*shell != string(report.ShellPOSIX) && *shell != string(report.ShellPowerShell)) {
 		usage()
 		return 2
 	}
@@ -52,9 +67,9 @@ func runWorkflowGuide(args []string, root fs.FS, stdout, stderr io.Writer, evalu
 	}
 	var err error
 	if *format == "json" {
-		err = report.WriteGuideJSON(stdout, guideReport)
+		err = report.WriteGuideJSONShell(stdout, guideReport, report.Shell(*shell))
 	} else {
-		err = report.WriteGuideText(stdout, guideReport)
+		err = report.WriteGuideTextShell(stdout, guideReport, report.Shell(*shell))
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "write workflow guide report: %v\n", err)

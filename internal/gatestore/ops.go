@@ -9,7 +9,7 @@ type ops struct {
 	openRoot  func(string) (*os.Root, error)
 	openDir   func(*os.Root, string) (*os.File, error)
 	lstat     func(*os.Root, string) (fs.FileInfo, error)
-	flock     func(*os.File) error
+	lock      func(*os.File) (unlock func(), err error)
 	readFile  func(*os.Root, string) ([]byte, error)
 	openTmp   func(*os.Root, string, int, fs.FileMode) (*os.File, error)
 	chmodTmp  func(*os.File, fs.FileMode) error

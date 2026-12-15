@@ -23,13 +23,13 @@ func TestChangeBeforeNewPathIsObservedIsNotLost(t *testing.T) {
 		stop := h.running(t, defaultOptions())
 		var fired atomic.Bool
 		h.watcher.onSync = func(added []string) {
-			if slices.Contains(added, "/p/specs/b") && !fired.Swap(true) {
+			if slices.Contains(added, fp("specs/b")) && !fired.Swap(true) {
 				// The write lands after the read of b, before its watch.
 				h.setFeatureState("b", "specified")
 			}
 		}
 		h.addFeature("b", "draft")
-		h.notify("/p/specs")
+		h.notify(fp("specs"))
 		h.settle()
 		h.settle()
 		types := h.out.types(t)
@@ -54,7 +54,7 @@ func TestStartMarksPathsAddedAfterTheSnapshot(t *testing.T) {
 			}
 		}
 		stop := h.running(t, defaultOptions())
-		if sync := h.watcher.lastSync(); !slices.Contains(sync, "/p/specs/b") {
+		if sync := h.watcher.lastSync(); !slices.Contains(sync, fp("specs/b")) {
 			t.Fatalf("watch set %v lacks b right after the snapshot", sync)
 		}
 		stop()
@@ -81,7 +81,7 @@ func TestEvidenceMustBelongToThisFeatureAndChain(t *testing.T) {
 				h.setRecord("implemented", toImplemented)
 				stop := h.running(t, defaultOptions())
 				h.setRecord("approved", history...)
-				h.notify("/p/specs/f")
+				h.notify(fp("specs/f"))
 				h.settle()
 				got := h.stateChanges(t)
 				if len(got) != 1 || got[0].HumanGate != nil {
@@ -156,7 +156,7 @@ func TestGateBetweenStateAndHistoryKeepsEvidence(t *testing.T) {
 				}
 			}
 		})
-		h.notify("/p/specs/f")
+		h.notify(fp("specs/f"))
 		h.settle()
 		got := h.stateChanges(t)
 		if len(got) != 1 || str(got[0].To) != "approved" || got[0].HumanGate == nil {
@@ -199,13 +199,13 @@ func TestUnobservedEntriesAreIgnored(t *testing.T) {
 		h.addFeature("a", "draft")
 		stop := h.running(t, defaultOptions())
 		before := len(h.log.all())
-		h.notify("/p/build.log")
+		h.notify(fp("build.log"))
 		h.settle()
 		if after := len(h.log.all()); after != before {
 			t.Fatalf("a top-level file caused %d reads: %v", after-before, h.log.all()[before:])
 		}
 		h.addFeature("b", "draft")
-		h.notify("/p/specs/b") // Linux names the new entry, not specs itself
+		h.notify(fp("specs/b")) // Linux names the new entry, not specs itself
 		h.settle()
 		if !slices.Contains(h.out.types(t), FeatureAdded) {
 			t.Fatalf("events %v, want feature_added for a new entry of specs", h.out.types(t))

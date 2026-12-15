@@ -32,6 +32,12 @@
 - **I2:** help requests never show the notice (FR-016).
 - **C1, I1, I3, G1, G2, T1, E1** change the plan, research, data model and tasks only: a rollback and recovery section in the plan, `Version` in `UpdateDependencies`, the 15 s limit of the lookup in `update`, a concurrency test, the evidence of SC-006, one name for the cache, and the lookup on usage errors.
 
+### Session 2026-12-08 (amended by Feature 020, A6)
+
+- Feature 020 (`specs/020-windows-native/spec.md`), approved by the owner on 2026-12-08 ("si, apruebo la spec, haz commit, push y abre el PR"), amends this feature. This is a declared, unauthenticated assertion. Until the part of Feature 020 that covers this feature ships, ai-dev behaves as before.
+  - **Windows releases:** each release also carries `.zip` archives for Windows amd64 and arm64, with `ai-dev.exe`, listed in `SHA256SUMS` and attested (F020-FR-017); `scripts/install.ps1` is the Windows counterpart of `scripts/install.sh` (F020-FR-018).
+  - **Replacement on Windows:** `ai-dev update` replaces the running `ai-dev.exe` so that on every failure or interruption the previous build stays installed and working, and a later start removes any file left by a completed replacement (F020-FR-019). The `platform_unsupported` refusal no longer applies to supported Windows (F020-FR-001).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Update to the latest release with one command (Priority: P1)

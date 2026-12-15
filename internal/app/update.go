@@ -120,19 +120,27 @@ func installedFile(deps UpdateDependencies) (string, error) {
 func updatable(deps UpdateDependencies, installed string) (update.Version, error) {
 	if !supportedPlatform(deps.GOOS, deps.GOARCH) {
 		return update.Version{}, &update.Error{Reason: update.PlatformUnsupported, Detail: fmt.Sprintf(
-			"%s/%s is not supported; releases exist for macOS and Linux on amd64 and arm64; on Windows use ai-dev inside WSL2",
+			"%s/%s is not supported; releases exist for macOS, Linux and Windows on amd64 and arm64",
 			update.Clean(deps.GOOS), update.Clean(deps.GOARCH))}
 	}
 	v, ok := update.Parse(installed)
 	if !ok {
 		return update.Version{}, &update.Error{Reason: update.NotARelease, Detail: installed +
-			" is not a release build; install a release with scripts/install.sh"}
+			" is not a release build; install a release with " + installScript(deps.GOOS)}
 	}
 	return v, nil
 }
 
 func supportedPlatform(goos, goarch string) bool {
-	return (goos == "darwin" || goos == "linux") && (goarch == "amd64" || goarch == "arm64")
+	return (goos == "darwin" || goos == "linux" || goos == "windows") && (goarch == "amd64" || goarch == "arm64")
+}
+
+// installScript is the release installer for goos.
+func installScript(goos string) string {
+	if goos == "windows" {
+		return "scripts/install.ps1"
+	}
+	return "scripts/install.sh"
 }
 
 // lookupLatest finds the latest release and records the attempt in the

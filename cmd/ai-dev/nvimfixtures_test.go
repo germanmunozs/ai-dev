@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/ntfs"
 )
 
 // The plugin's tests read ai-dev outputs saved in nvim/tests/fixtures. This
@@ -50,6 +52,11 @@ func fixtureEnvironment(t *testing.T) []string {
 func makeFixtureProject(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
+	for name := range files {
+		if !ntfs.CanStore(name) {
+			t.Skipf("ntfs-name: the fixture project holds %q", name)
+		}
+	}
 	for name, content := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

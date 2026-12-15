@@ -21,7 +21,9 @@ end
 function T.a_compatible_ai_dev_is_ok()
   local text, log, fake = health("v0.3.0", { specs = true })
   h.match("OK Neovim " .. vim.pesc(tostring(vim.version())), text)
-  h.truthy(text:find("ai-dev: " .. fake, 1, true), "resolved path")
+  -- On Windows the report shows the path exepath resolves, with backslashes.
+  local shown = h.windows and vim.fn.exepath(fake) or fake
+  h.truthy(text:find("ai-dev: " .. shown, 1, true), "resolved path")
   h.match("OK ai%-dev v0%.3%.0 is compatible", text)
   h.match("specs/ directory found", text)
   h.eq({ { "version", "--format", "json" } }, h.fake_calls(log), "nothing else is run")

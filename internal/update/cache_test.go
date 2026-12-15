@@ -3,6 +3,7 @@ package update
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -19,9 +20,10 @@ func TestCacheSaveAndLoad(t *testing.T) {
 	if err := Save(dir, Check{CheckedAt: now, Latest: &v}); err != nil {
 		t.Fatal(err)
 	}
+	// On Windows the DACL makes them private (cache_windows_test.go).
 	for path, mode := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, CacheFile): 0o600} {
 		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != mode {
+		if runtime.GOOS != "windows" && (err != nil || info.Mode().Perm() != mode) {
 			t.Errorf("%s: %v, %v", path, info.Mode().Perm(), err)
 		}
 	}
@@ -66,7 +68,10 @@ func TestCacheInvalid(t *testing.T) {
 		"is a directory": "",
 	}
 	for name, content := range cases {
-		dir := t.TempDir()
+		dir := filepath.Join(t.TempDir(), "state")
+		if err := mkdirState(dir); err != nil { // owner-only on Windows, as Save makes it
+			t.Fatal(err)
+		}
 		path := filepath.Join(dir, CacheFile)
 		var err error
 		if name == "is a directory" {
@@ -102,7 +107,7 @@ func TestCacheDue(t *testing.T) {
 // TestCacheRecord proves F019-FR-014: a failed attempt counts and keeps the
 // last known release.
 func TestCacheRecord(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "state") // created by Save, owner-only on Windows
 	v := Version{0, 7, 0}
 	if err := Record(dir, now, &v); err != nil {
 		t.Fatal(err)
@@ -115,14 +120,14 @@ func TestCacheRecord(t *testing.T) {
 	if !ok || !got.CheckedAt.Equal(later) || got.Latest == nil || *got.Latest != v {
 		t.Fatalf("after a failed attempt: %+v, %v", got, ok)
 	}
-	if err := Record(t.TempDir(), now, nil); err != nil {
+	if err := Record(filepath.Join(t.TempDir(), "state"), now, nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // TestCacheConcurrent: a reader never sees a partial file.
 func TestCacheConcurrent(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "state") // created by Save, owner-only on Windows
 	v := Version{1, 2, 3}
 	if err := Save(dir, Check{CheckedAt: now, Latest: &v}); err != nil {
 		t.Fatal(err)

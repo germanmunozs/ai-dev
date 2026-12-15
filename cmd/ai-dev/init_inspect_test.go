@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 )
 
 // treeDigest fingerprints every file under dir: path, mode, size, mtime and
@@ -56,7 +58,7 @@ func gitCommand(t *testing.T, dir string, env []string, args ...string) {
 
 func TestInitInspectSubprocess(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("inspection is supported on macOS and Linux")
+		t.Skip("not-yet: T089: Git Management refuses on Windows until v0.9.0")
 	}
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
@@ -70,7 +72,7 @@ func TestInitInspectSubprocess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(base, "ai-dev")
+	bin := filepath.Join(base, exe.Name("ai-dev"))
 	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
 	build.Dir = repoRoot
 	if output, err := build.CombinedOutput(); err != nil {

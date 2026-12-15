@@ -1,10 +1,11 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package stackapply
 
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func TestApplyWritesTheHarness(t *testing.T) {
 			t.Errorf("%s: %v %q", f.Path, err, data)
 		}
 		info, _ := os.Stat(filepath.Join(target, f.Path))
-		if info.Mode().Perm() != 0o644 {
+		if info.Mode().Perm() != 0o644 && runtime.GOOS != "windows" {
 			t.Errorf("%s mode %v", f.Path, info.Mode())
 		}
 	}

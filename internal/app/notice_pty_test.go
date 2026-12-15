@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 	"github.com/germanmunozs/ai-dev/internal/update"
 )
 
@@ -25,7 +26,7 @@ func TestNoticePTY(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(t.TempDir(), "ai-dev")
+	bin := filepath.Join(t.TempDir(), exe.Name("ai-dev"))
 	build := exec.Command("go", "build", "-ldflags", "-X github.com/germanmunozs/ai-dev/internal/version.Version=v0.6.0", "-o", bin, "./cmd/ai-dev")
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {

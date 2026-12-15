@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
 )
 
 func buildWorkflowNextBinary(t *testing.T) string {
@@ -13,7 +15,7 @@ func buildWorkflowNextBinary(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(t.TempDir(), "ai-dev")
+	bin := filepath.Join(t.TempDir(), exe.Name("ai-dev"))
 	build := exec.Command("go", "build", "-o", bin, "./cmd/ai-dev")
 	build.Dir = repoRoot
 	if output, err := build.CombinedOutput(); err != nil {

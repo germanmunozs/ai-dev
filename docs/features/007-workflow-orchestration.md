@@ -8,7 +8,7 @@
 - the templates for the next human actions (`agent select`, `agent run`, `workflow transition`, `workflow approve`), or `workflow state` if the feature is terminal;
 - a fixed statement: the actions are options for the human, not authorization. Running an agent or a review is not approving.
 
-It runs no template, starts no process, writes nothing and does not read stdin. Its exit codes are `workflow next`'s. The JSON carries `schema_version: "ai-dev.workflow-guide/v1"`.
+It runs no template, starts no process, writes nothing and does not read stdin. Its exit codes are `workflow next`'s. The JSON carries `schema_version: "ai-dev.workflow-guide/v1"`. With `--shell powershell`, the default on Windows, the templates are PowerShell and the JSON is `ai-dev.workflow-guide/v2`, which adds `"shell": "powershell"` ([020](020-windows-native.md)); the POSIX templates below are `--shell posix`, the default elsewhere.
 
 ```text
 $ ai-dev workflow guide 009-search

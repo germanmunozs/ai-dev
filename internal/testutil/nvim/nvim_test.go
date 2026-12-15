@@ -2,9 +2,11 @@ package nvim
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
 )
 
 type recorder struct{ skipped, failed string }
@@ -17,12 +19,10 @@ func (r *recorder) Fatalf(format string, a ...any) { r.failed = fmt.Sprintf(form
 // when version is empty.
 func fakeNvim(t *testing.T, version string) string {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "nvim")
+	path := filepath.Join(dir, exe.Name("nvim"))
 	if version != "" {
-		script := "#!/bin/sh\necho 'NVIM " + version + "'\necho 'Build type: Release'\n"
-		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		path = fakeagent.Install(t, dir, "nvim")
+		t.Setenv("AI_DEV_FAKE_NVIM_VERSION", version)
 	}
 	t.Setenv("PATH", dir)
 	return path

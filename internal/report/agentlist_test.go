@@ -93,3 +93,22 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
+
+func TestWriteAgentListNote(t *testing.T) {
+	statuses := listingFixture()
+	statuses[1].Availability, statuses[1].Note = agent.Unavailable, agent.NoteUnsafeLauncher
+	var text, js bytes.Buffer
+	if err := WriteAgentListText(&text, statuses); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(text.String(), "\n")
+	if !strings.HasSuffix(lines[1], "\tunavailable\tunsafe_launcher") || strings.Count(lines[0], "\t") != 2 {
+		t.Fatalf("lines %q", lines[:2])
+	}
+	if err := WriteAgentListJSON(&js, statuses); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(js.String(), `"availability":"unavailable","note":"unsafe_launcher"`) || strings.Count(js.String(), `"note"`) != 1 {
+		t.Fatalf("JSON %s", js.String())
+	}
+}

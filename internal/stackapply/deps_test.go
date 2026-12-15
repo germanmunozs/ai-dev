@@ -45,6 +45,9 @@ func TestStackApplyDependencies(t *testing.T) {
 			allowed[dep] = true
 		}
 		allowed[module+"internal/stackapply"] = true
+		// The Windows rename onto the target retries a sharing conflict
+		// (Feature 020); winfs holds no store.
+		allowed[module+"internal/winfs"] = true
 		for dep := range deps {
 			if strings.HasPrefix(dep, module) && !allowed[dep] {
 				t.Errorf("GOOS=%s: internal/stackapply depends on %s", goos, dep)

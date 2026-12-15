@@ -46,6 +46,7 @@ func setupAgents(executor system.Executor, chosen func(agent.ID) bool) []report.
 			ID:           string(status.Agent.ID),
 			Label:        status.Agent.DisplayLabel,
 			Availability: status.Availability.String(),
+			Note:         status.Note,
 			Chosen:       chosen != nil && chosen(status.Agent.ID),
 		})
 	}

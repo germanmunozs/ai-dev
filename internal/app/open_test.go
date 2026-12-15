@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package app
 
@@ -15,6 +15,7 @@ import (
 
 	"github.com/germanmunozs/ai-dev/internal/editor"
 	"github.com/germanmunozs/ai-dev/internal/system"
+	"github.com/germanmunozs/ai-dev/internal/testutil/ntfs"
 )
 
 type openLauncher struct {
@@ -56,6 +57,9 @@ func newOpenFixture(t *testing.T) *openFixture {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"src/main.go", "-x b.txt", "esc\x1b[31m.txt"} {
+		if !ntfs.CanStore(name) {
+			continue // ntfs-name: NTFS refuses the escape byte
+		}
 		if err := os.WriteFile(filepath.Join(project, name), []byte("package main\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}

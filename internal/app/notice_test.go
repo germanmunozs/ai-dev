@@ -74,7 +74,7 @@ func TestNoticeEligibility(t *testing.T) {
 		"CI=true":                  env("CI", "true"),
 		"dev build":                func(d *Dependencies) { d.Update.Version = func() string { return "v0.6.1-dev+abc" } },
 		"unknown build":            func(d *Dependencies) { d.Update.Version = func() string { return "unknown" } },
-		"windows":                  func(d *Dependencies) { d.Update.GOOS = "windows" },
+		"freebsd":                  func(d *Dependencies) { d.Update.GOOS = "freebsd" },
 		"no source":                func(d *Dependencies) { d.Update.Source = nil },
 		"zero update deps":         func(d *Dependencies) { d.Update = UpdateDependencies{} },
 	} {

@@ -1,16 +1,21 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package system
 
 import (
 	"os"
 	"os/exec"
+	"time"
 )
+
+const processStopGracePeriod = 5 * time.Second
 
 // Process groups are a Unix facility; elsewhere the process is signalled
 // alone, as without ProcessGroup.
-func setProcessGroup(*exec.Cmd) bool { return false }
+func prepare(*exec.Cmd, bool) bool { return false }
 
-func signalGroup(int, os.Signal) error { return nil }
+func afterStart(*osHandle) error { return nil }
 
-func killGroup(int) {}
+func interrupt(h *osHandle) error { return h.cmd.Process.Signal(os.Interrupt) }
+
+func release(*osHandle) {}

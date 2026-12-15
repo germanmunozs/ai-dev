@@ -6,7 +6,10 @@
 // in another letter case on a case-insensitive filesystem is refused too.
 package planoutput
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+)
 
 // The reasons a write is refused.
 const (
@@ -27,6 +30,10 @@ type Request struct {
 	// from either is unsafe_output_path.
 	CheckPath   func(path []byte) error
 	CheckParent func(parent string) error
+	// CheckName applies Windows' name rules to the file name, and is
+	// required there (Feature 020); elsewhere it is not used. The caller
+	// gives it, so this package keeps to the standard library.
+	CheckName func(name string) error
 	// WriteData writes the bytes; nil writes them with one Write. Tests
 	// replace it to inject a failure after creation.
 	WriteData func(file *os.File, data []byte) error
@@ -44,6 +51,22 @@ func reject(reason, code, detail string) *Rejection {
 	return &Rejection{Reason: reason, Code: code, Detail: detail}
 }
 
-func insideArea(path, area string) bool {
-	return path == area || (len(path) > len(area) && path[:len(area)] == area && (area == "/" || path[len(area)] == '/'))
+// insideByIdentity reports whether parent or one of its ancestors is the
+// directory area. On a case-insensitive filesystem the resolved parent
+// keeps the letter case that was typed, so comparing bytes alone misses
+// /x/PROJ inside /x/Proj (016 review M1). An area that cannot be read is
+// left to the byte comparison.
+func insideByIdentity(parent, area string) bool {
+	areaInfo, err := os.Stat(area)
+	if err != nil {
+		return false
+	}
+	for dir := parent; ; dir = filepath.Dir(dir) {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, areaInfo) {
+			return true
+		}
+		if dir == filepath.Dir(dir) {
+			return false
+		}
+	}
 }

@@ -5,12 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/gate"
 	"github.com/germanmunozs/ai-dev/internal/gatestore"
+	"github.com/germanmunozs/ai-dev/internal/testutil/access"
 	"github.com/germanmunozs/ai-dev/internal/workflow"
 )
 
@@ -54,7 +54,7 @@ func TestWorkflowGateFailureOutcomes(t *testing.T) {
 }
 
 func TestWorkflowGateUnsupportedPlatformMapping(t *testing.T) {
-	const warning = "ai-dev: warning: human gate persistence is supported only on macOS and Linux"
+	const warning = "ai-dev: warning: human gate persistence is supported only on macOS, Linux and Windows"
 	for _, tc := range []struct {
 		name     string
 		decision gate.Decision
@@ -90,7 +90,7 @@ func TestWorkflowGateUnsupportedPlatformMapping(t *testing.T) {
 }
 
 func TestWorkflowGateUnsupportedStoreNotCalledBeforePersistence(t *testing.T) {
-	const warning = "ai-dev: warning: human gate persistence is supported only on macOS and Linux"
+	const warning = "ai-dev: warning: human gate persistence is supported only on macOS, Linux and Windows"
 	cases := []struct {
 		name       string
 		decision   gate.Decision
@@ -145,17 +145,14 @@ func TestWorkflowGateUnsupportedStoreNotCalledBeforePersistence(t *testing.T) {
 }
 
 func TestWorkflowGateReadOnlyDirectoryFails(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("permissions")
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into read-only directories")
 	}
 	repo := controlledTempDir(t)
 	dir := filepath.Join(repo, "specs", "f")
 	_ = os.MkdirAll(dir, 0o755)
 	_ = os.WriteFile(filepath.Join(dir, "spec.md"), nil, 0o644)
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(dir, 0o755)
+	access.DenyWrite(t, dir)
 	before := snapshotDir(t, repo)
 	var out, errOut bytes.Buffer
 	code := RunWorkflowGate(gate.Approval, []string{"--approver", "a", "f", "specified"}, os.DirFS(repo), gatestore.New(repo), &out, &errOut)

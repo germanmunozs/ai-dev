@@ -1,4 +1,4 @@
-//go:build !darwin && !linux
+//go:build !darwin && !linux && !windows
 
 package stackapply
 
@@ -8,3 +8,6 @@ const platformSupported = false
 func targetNotEmpty(error) bool { return false }
 
 func renameOnto(string, string) error { return nil }
+
+// validName: the Windows name rules apply on Windows only.
+func validName(string) bool { return true }

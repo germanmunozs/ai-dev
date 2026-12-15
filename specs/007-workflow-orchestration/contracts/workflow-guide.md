@@ -3,13 +3,13 @@
 ## Synopsis
 
 ```text
-ai-dev workflow guide [--format text|json] <feature-id>
+ai-dev workflow guide [--format text|json] [--shell posix|powershell] <feature-id>
 ```
 
 The usage line, printed on standard error for a usage failure, is:
 
 ```text
-Usage: ai-dev workflow guide [--format text|json] <feature-id>
+Usage: ai-dev workflow guide [--format text|json] [--shell posix|powershell] <feature-id>
 ```
 
 ## Usage failures (exit 2, nothing on standard output)

@@ -7,12 +7,12 @@ import (
 	"strings"
 )
 
-const completionUsage = "Usage: ai-dev completion bash|zsh"
+const completionUsage = "Usage: ai-dev completion bash|zsh|powershell"
 
 // RunCompletion writes the static completion script for one shell
 // (F010-FR-006).
 func RunCompletion(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 1 || (args[0] != "bash" && args[0] != "zsh") {
+	if len(args) != 1 || (args[0] != "bash" && args[0] != "zsh" && args[0] != "powershell") {
 		fmt.Fprintln(stderr, completionUsage)
 		return 2
 	}
@@ -29,6 +29,9 @@ func RunCompletion(args []string, stdout, stderr io.Writer) int {
 // indexed from 0 as in bash, and only offering words and file names
 // differs. The body uses only shell builtins and needs bash 3.2 or zsh 5.
 func completionScript(shell string) string {
+	if shell == "powershell" {
+		return powershellCompletionScript()
+	}
 	var b strings.Builder
 	if shell == "zsh" {
 		b.WriteString("#compdef ai-dev\n")
@@ -329,4 +332,126 @@ if [[ ${zsh_eval_context[-1]} == loadautofunc ]]; then
 else
 	compdef _ai_dev ai-dev
 fi
+`
+
+// powershellCompletionScript renders the PowerShell completion (F020-FR-013,
+// research R-14): the same catalog as hashtables and the same logic as
+// completionBody, for Windows PowerShell 5.1 and PowerShell 7. Every
+// embedded word is shell-safe (a catalog test enforces it), so single
+// quotes need no escaping. Where bash offers file names, PowerShell's own
+// file completion applies.
+func powershellCompletionScript() string {
+	var b strings.Builder
+	b.WriteString("# powershell completion for ai-dev, written by \"ai-dev completion powershell\".\n")
+	b.WriteString("# It is static: completing runs no program and reads no file contents.\n")
+	b.WriteString("# Load it with: ai-dev completion powershell | Out-String | Invoke-Expression\n\n")
+	b.WriteString("Register-ArgumentCompleter -Native -CommandName ai-dev, ai-dev.exe -ScriptBlock {\n")
+	b.WriteString("\tparam($wordToComplete, $commandAst, $cursorPosition)\n")
+	table := func(name string, rows [][2]string) {
+		fmt.Fprintf(&b, "\t$%s = @{\n", name)
+		for _, row := range rows {
+			fmt.Fprintf(&b, "\t\t'%s' = '%s'\n", row[0], row[1])
+		}
+		b.WriteString("\t}\n")
+	}
+	var paths, children, options, values, args, after [][2]string
+	children = append(children, [2]string{"", childWords(nil)})
+	for _, spec := range catalog {
+		path := strings.Join(spec.path, " ")
+		paths = append(paths, [2]string{path, "y"})
+		if words := childWords(spec.path); words != "" {
+			children = append(children, [2]string{path, words})
+		}
+		names := []string{}
+		for _, option := range spec.options {
+			names = append(names, "--"+option.name)
+			switch {
+			case len(option.values) > 0:
+				values = append(values, [2]string{path + " --" + option.name, "v " + strings.Join(option.values, " ")})
+			case option.file:
+				values = append(values, [2]string{path + " --" + option.name, "f"})
+			case option.value != "":
+				values = append(values, [2]string{path + " --" + option.name, "t"})
+			}
+		}
+		options = append(options, [2]string{path, strings.Join(append(names, "--help"), " ")})
+		for i, arg := range spec.args {
+			if len(arg.values) > 0 {
+				args = append(args, [2]string{path + " " + strconv.Itoa(i), strings.Join(arg.values, " ")})
+			}
+		}
+		if len(spec.args) > 0 && spec.args[0].file {
+			after = append(after, [2]string{path, "f"})
+		}
+	}
+	table("paths", paths)
+	table("children", children)
+	table("options", options)
+	table("values", values)
+	table("arguments", args)
+	table("after", after)
+	b.WriteString(powershellCompletionBody)
+	return b.String()
+}
+
+const powershellCompletionBody = `	# The words before the cursor, and the one being completed.
+	$w = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -lt $cursorPosition } | ForEach-Object { $_.Extent.Text })
+	$w += $wordToComplete
+	$cw = $w.Count - 1
+	$offer = {
+		param($list)
+		@($list -split ' ' | Where-Object { $_ -ne '' -and $_ -like "$wordToComplete*" } | Sort-Object -Unique) | ForEach-Object {
+			[System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+		}
+	}
+	$join = { param($a, $b) if ($a) { "$a $b" } else { $b } }
+	# The longest catalog path among the words before the cursor.
+	$cmdpath = ''
+	$i = 1
+	while ($i -lt $cw -and $paths.ContainsKey((& $join $cmdpath $w[$i]))) {
+		$cmdpath = & $join $cmdpath $w[$i]
+		$i++
+	}
+	# help takes a catalog path as its argument.
+	if ($cmdpath -eq 'help') {
+		$sub = ''
+		while ($i -lt $cw) {
+			if (-not $paths.ContainsKey((& $join $sub $w[$i]))) { return }
+			$sub = & $join $sub $w[$i]
+			$i++
+		}
+		return & $offer $children[$sub]
+	}
+	$n = 0
+	$opts = $false
+	while ($i -lt $cw) {
+		$word = $w[$i]
+		if ($word -eq '--') {
+			# A file argument after "--" uses PowerShell's file completion.
+			return
+		} elseif ($word -like '--*=*') {
+			$opts = $true
+		} elseif ($word -like '-*') {
+			$opts = $true
+			if ($values.ContainsKey("$cmdpath $word")) { $i++ }
+		} else {
+			$n++
+		}
+		$i++
+	}
+	# The value of an option.
+	$prev = if ($cw -gt 1) { $w[$cw - 1] } else { '' }
+	if ($prev -like '-*' -and $values.ContainsKey("$cmdpath $prev")) {
+		$value = $values["$cmdpath $prev"]
+		if ($value -like 'v *') { return & $offer $value.Substring(2) }
+		return
+	}
+	if ($wordToComplete -like '-*') {
+		return & $offer $options[$cmdpath]
+	}
+	$list = ''
+	if ($n -eq 0 -and -not $opts) { $list = $children[$cmdpath] }
+	if ($cmdpath -and $arguments.ContainsKey("$cmdpath $n")) { $list = "$list " + $arguments["$cmdpath $n"] }
+	& $offer $list
+}
 `

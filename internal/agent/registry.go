@@ -31,11 +31,16 @@ func NewRegistry(executor system.Executor) Registry {
 func (r Registry) List() []AgentStatus {
 	statuses := make([]AgentStatus, 0, len(r.agents))
 	for _, supported := range r.agents {
-		availability := Unavailable
-		if _, err := r.executor.LookPath(supported.binary); err == nil {
-			availability = Available
+		status := AgentStatus{Agent: supported, Availability: Unavailable}
+		if path, err := r.executor.LookPath(supported.binary); err == nil {
+			status.Availability = Available
+			// On Windows, a batch launcher ai-dev would refuse to start
+			// makes the agent unavailable for every role (F020-FR-008).
+			if err := system.CheckLauncher(path); err != nil {
+				status.Availability, status.Note, status.Detail = Unavailable, NoteUnsafeLauncher, err.Error()
+			}
 		}
-		statuses = append(statuses, AgentStatus{Agent: supported, Availability: availability})
+		statuses = append(statuses, status)
 	}
 	return statuses
 }

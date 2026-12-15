@@ -36,6 +36,15 @@ Incluye:
 
 La revisión independiente está en [`specs/008-git-management/review.md`](../specs/008-git-management/review.md). El workflow de CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) pasa en GitHub Actions en macOS (Git de Homebrew) y Ubuntu (ext4): gofmt, vet, cross-builds, pruebas, `-race -count=3` y fuzzing. El job `static-analysis` ejecuta govulncheck y staticcheck, y todas las actions están fijadas por SHA de commit.
 
+**Windows (020).** El responsable no tiene una máquina con Windows: Windows se verifica solo en GitHub Actions. El job obligatorio `windows` se ejecuta en `windows-latest` (amd64) y `windows-11-arm`, con un directorio temporal en NTFS: la suite completa, el detector de carreras (solo en amd64; Go no lo tiene para windows/arm64), fuzzing, las pruebas de pegado y autocompletado de PowerShell en Windows PowerShell 5.1 y PowerShell 7, las pruebas de Neovim y PSScriptAnalyzer sobre `install.ps1`; `static-analysis` ejecuta además staticcheck con `GOOS=windows`, y `release-dry-run` construye dos veces los archivos del release y exige que sean idénticos. El workflow [`windows-evidence`](../.github/workflows/windows-evidence.yml) (bajo demanda, y en los pull requests que lo cambian) construye los archivos del release para el commit, los instala con `install.ps1` y ejecuta los escenarios de extremo a extremo de [`quickstart.md`](../specs/020-windows-native/quickstart.md), y sube un informe por runner:
+
+```sh
+gh workflow run windows-evidence.yml --ref dev
+gh run download <run-id>
+```
+
+Una prueba solo puede saltarse en Windows con un motivo que diga por qué el caso no puede darse allí: `ntfs-name`, `posix-shell`, `posix-mechanism`, `terminal-bytes`, `no-race`, `tool-missing`, o `not-yet: Txxx` para una tarea aún no hecha; un test sobre el código fuente impone la lista, y falla con un `not-yet` cuya tarea está marcada como hecha.
+
 ## Dependencias de terceros
 
 Desde la Feature 012 el binario depende de Bubble Tea v2 y Lip Gloss v2 (22 módulos en total, todos con licencia MIT o BSD). Hasta entonces solo usaba la biblioteca estándar.
@@ -45,6 +54,7 @@ Desde la Feature 012 el binario depende de Bubble Tea v2 y Lip Gloss v2 (22 mód
 - **Vulnerabilidades:** govulncheck corre en CI y una vulnerabilidad alcanzable hace fallar el job.
 - **Actualizaciones:** Dependabot propone cada semana las actualizaciones de los módulos Go, 14 días después de su publicación (las de seguridad, sin esa espera). Cada propuesta es un pull request que se revisa como cualquier otro: el diff de `go.mod`, la licencia y los checks.
 - **Licencias:** solo MIT, BSD o Apache-2.0, comprobadas en el LICENSE de cada módulo al añadirlo. La lista con fechas y licencias está en [`specs/012-terminal-cockpit/tasks.md`](../specs/012-terminal-cockpit/tasks.md).
+- **`golang.org/x/sys`:** dependencia directa desde la Feature 020, para las llamadas al sistema de Windows; solo la importan archivos de Windows.
 - **Frontera:** solo `internal/cockpit` importa estas bibliotecas, y un test de frontera le impide importar paquetes de dominio, `os/exec`, `net` o `syscall`, y llamar funciones que escriban.
 
 ## Instalar una versión de desarrollo para probar
@@ -68,7 +78,7 @@ Un build local informa de la versión que Go le asigna y de su commit. Para un r
 go build -ldflags "-X github.com/germanmunozs/ai-dev/internal/version.Version=v0.7.0" -o ai-dev ./cmd/ai-dev
 ```
 
-También se puede instalar con `go install github.com/germanmunozs/ai-dev/cmd/ai-dev@latest`, o descargar un binario de [Releases](https://github.com/germanmunozs/ai-dev/releases). Cada release trae un archivo por plataforma (macOS y Linux, amd64 y arm64), `SHA256SUMS` y una attestation de procedencia firmada. Para verificarlo antes de usarlo:
+También se puede instalar con `go install github.com/germanmunozs/ai-dev/cmd/ai-dev@latest`, o descargar un binario de [Releases](https://github.com/germanmunozs/ai-dev/releases). Cada release trae un archivo por plataforma (macOS y Linux, amd64 y arm64, `.tar.gz`; Windows amd64 y arm64, `.zip`, desde v0.8.0), `SHA256SUMS` y una attestation de procedencia firmada. Para verificarlo antes de usarlo:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing

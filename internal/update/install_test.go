@@ -13,12 +13,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/access"
 )
 
 const (
@@ -109,11 +112,23 @@ func sumLine(data []byte, name string) string {
 
 func serve(t *testing.T, r *release) (*Source, *httptest.Server) {
 	t.Helper()
+	return serveNamed(t, r, assetName(r.tag))
+}
+
+// serveAsset serves r's archive as asset and returns its request counter.
+func serveAsset(t *testing.T, r *release, asset string) (*Source, *atomic.Int32) {
+	t.Helper()
+	src, _ := serveNamed(t, r, asset)
+	return src, &r.requests
+}
+
+func serveNamed(t *testing.T, r *release, asset string) (*Source, *httptest.Server) {
+	t.Helper()
 	mux := http.NewServeMux()
 	server := httptest.NewTLSServer(mux)
 	t.Cleanup(server.Close)
 	base := "/owner/repo/releases/download/" + r.tag + "/"
-	mux.HandleFunc(base+assetName(r.tag), func(w http.ResponseWriter, req *http.Request) {
+	mux.HandleFunc(base+asset, func(w http.ResponseWriter, req *http.Request) {
 		r.requests.Add(1)
 		if r.stall != nil {
 			if r.midBody {
@@ -201,7 +216,8 @@ func TestInstall(t *testing.T) {
 		}
 		data, _ := os.ReadFile(target)
 		info, _ := os.Stat(target)
-		if string(data) != newBinary || info.Mode().Perm() != 0o755 || res.Path != target {
+		// Windows files have no execute bit to keep.
+		if string(data) != newBinary || (info.Mode().Perm() != 0o755 && runtime.GOOS != "windows") || res.Path != target {
 			t.Fatalf("gh=%v: installed %q mode %v, result %+v", gh, data, info.Mode().Perm(), res)
 		}
 		if l, err := os.Lstat(link); err != nil || l.Mode()&os.ModeSymlink == 0 {
@@ -314,10 +330,7 @@ func TestInstallNotWritable(t *testing.T) {
 	src, _ := serve(t, r)
 	target, _ := installed(t)
 	dir := filepath.Dir(target)
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(dir, 0o755)
+	defer access.DenyWrite(t, dir)()
 	_, err := install(t, src, &fakeExec{reports: versionJSON("v0.7.0")}, target, context.Background())
 	var e *Error
 	if !errors.As(err, &e) || e.Reason != NotWritable || !e.Refused() || !strings.Contains(e.Detail, dir) {
@@ -394,6 +407,9 @@ func TestInstallConcurrent(t *testing.T) {
 // TestInstallKeepsPermissions: the new build gets the installed file's
 // permissions, not wider ones (review R4).
 func TestInstallKeepsPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("posix-mechanism: Windows files have no permission bits for an update to keep")
+	}
 	for _, mode := range []os.FileMode{0o750, 0o700, 0o555} {
 		r := goodRelease(t, "v0.7.0")
 		src, _ := serve(t, r)

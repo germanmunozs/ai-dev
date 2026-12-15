@@ -16,7 +16,7 @@ type Store interface {
 // without performing I/O.
 func New(dir string) Store { return newPlatformStore(dir) }
 
-const unsupportedPlatformWarning = "ai-dev: warning: writing the project configuration is supported only on macOS and Linux"
+const unsupportedPlatformWarning = "ai-dev: warning: writing the project configuration is supported only on macOS, Linux and Windows"
 
 type unsupportedStore struct{}
 

@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package app
 
@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -15,32 +16,71 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/testutil/nvim"
 )
 
-// headlessNvim is a real Neovim listening on a socket, with project as its
-// working directory.
+// headlessNvim is a real Neovim listening on a socket, or on Windows a
+// named pipe, with project as its working directory.
 type headlessNvim struct{ sock string }
+
+// nvimTestEnv is the environment of the Neovim instances and of ai-dev in
+// TestNvimOpen: a private HOME and the system's programs on PATH.
+func nvimTestEnv(home string) []string {
+	if runtime.GOOS == "windows" {
+		return []string{"USERPROFILE=" + home, "LOCALAPPDATA=" + home, "APPDATA=" + home,
+			"SystemRoot=" + os.Getenv("SystemRoot"), "PATH=" + os.Getenv("SystemRoot") + `\System32`}
+	}
+	return []string{"HOME=" + home, "PATH=/usr/bin:/bin", "XDG_CONFIG_HOME=" + home, "XDG_DATA_HOME=" + home, "XDG_STATE_HOME=" + home}
+}
+
+// missingEndpoint is an endpoint where nothing listens.
+func missingEndpoint(sock string) string {
+	if runtime.GOOS == "windows" {
+		return sock + "-missing"
+	}
+	return filepath.Join(filepath.Dir(sock), "missing.sock")
+}
 
 func startHeadlessNvim(t *testing.T, nvimPath, project string) headlessNvim {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "aidn")
+	// A Unix socket path must be short, so not under t.TempDir.
+	dir, err := os.MkdirTemp(map[bool]string{true: "", false: "/tmp"}[runtime.GOOS == "windows"], "aidn")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	sock := filepath.Join(dir, "n.sock")
+	if runtime.GOOS == "windows" {
+		sock = `\\.\pipe\` + filepath.Base(dir)
+	}
 	cmd := exec.Command(nvimPath, "--headless", "--clean", "--listen", sock)
 	cmd.Dir = project
-	cmd.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin", "XDG_CONFIG_HOME=" + dir, "XDG_DATA_HOME=" + dir, "XDG_STATE_HOME=" + dir}
+	cmd.Env = nvimTestEnv(dir)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if info, err := os.Lstat(sock); err == nil && info.Mode()&os.ModeSocket != 0 {
+		if editor.CheckEndpoint(sock) == nil {
 			return headlessNvim{sock: sock}
 		}
 	}
 	t.Fatal("headless Neovim did not create its socket")
 	return headlessNvim{}
+}
+
+// absoluteOutside is an absolute path to a system file.
+func absoluteOutside() string {
+	if runtime.GOOS == "windows" {
+		return os.Getenv("SystemRoot") + `\win.ini`
+	}
+	return "/etc/hosts"
+}
+
+// samePath compares a buffer name with a path; Windows names may differ in
+// slashes and case.
+func samePath(name, path string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(filepath.Clean(filepath.FromSlash(name)), filepath.Clean(path))
+	}
+	return name == path
 }
 
 // lua runs a test chunk in the instance and returns its result.
@@ -83,6 +123,9 @@ func TestNvimOpen(t *testing.T) {
 	}
 	project := filepath.Join(base, "project")
 	hostile := "a %b #c $HOME `touch pwned` ;d|e.txt"
+	if runtime.GOOS == "windows" {
+		hostile = strings.ReplaceAll(hostile, "|", "&") // ntfs-name: | is not allowed
+	}
 	lines := "line one\nline two\nline three\nline four\nline five\n"
 	if err := os.MkdirAll(filepath.Join(project, "dir"), 0o755); err != nil {
 		t.Fatal(err)
@@ -102,7 +145,7 @@ func TestNvimOpen(t *testing.T) {
 		t.Helper()
 		cmd := exec.Command(bin, append([]string{"open", "--format", "json"}, args...)...)
 		cmd.Dir = project
-		cmd.Env = []string{"HOME=" + base, "PATH=/usr/bin:/bin", "NVIM=" + endpoint}
+		cmd.Env = append(nvimTestEnv(base), "NVIM="+endpoint)
 		out, _ := cmd.Output()
 		var report map[string]any
 		if err := json.Unmarshal(out, &report); err != nil {
@@ -118,7 +161,7 @@ func TestNvimOpen(t *testing.T) {
 		t.Fatalf("open hostile name: exit %d, %v, after %v", code, report, elapsed)
 	}
 	name, row, col, _, _ := parent.state(t)
-	if name != filepath.Join(project, hostile) || row != 3 || col != 1 {
+	if !samePath(name, filepath.Join(project, hostile)) || row != 3 || col != 1 {
 		t.Fatalf("parent shows %q at (%d, %d)", name, row, col)
 	}
 	if _, err := os.Stat(filepath.Join(project, "pwned")); err == nil {
@@ -137,12 +180,16 @@ func TestNvimOpen(t *testing.T) {
 	}
 
 	// From a terminal window, the file opens in another window, focused.
-	parent.lua(t, `vim.cmd.only(); vim.cmd.enew(); vim.fn.jobstart({ "sleep", "30" }, { term = true })`)
+	sleep := `{ "sleep", "30" }`
+	if runtime.GOOS == "windows" {
+		sleep = `{ "ping", "-n", "30", "127.0.0.1" }`
+	}
+	parent.lua(t, `vim.cmd.only(); vim.cmd.enew(); vim.fn.jobstart(`+sleep+`, { term = true })`)
 	if code, _ := run(parent.sock, "--", "-x b.txt"); code != 0 {
 		t.Fatalf("open from a terminal window: exit %d", code)
 	}
 	name, _, _, windows, buffers := parent.state(t)
-	if name != filepath.Join(project, "-x b.txt") || windows != 2 {
+	if !samePath(name, filepath.Join(project, "-x b.txt")) || windows != 2 {
 		t.Fatalf("from a terminal: current %q, %d windows", name, windows)
 	}
 	terminalShown := parent.lua(t, `for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
@@ -154,10 +201,10 @@ return false`)
 	}
 
 	for _, c := range []struct{ endpoint, path, outcome, reason string }{
-		{filepath.Join(filepath.Dir(parent.sock), "missing.sock"), "five.txt", "editor_refused", "not_socket"},
+		{missingEndpoint(parent.sock), "five.txt", "editor_refused", "not_socket"},
 		{"127.0.0.1:6666", "five.txt", "editor_refused", "not_local_socket"},
 		{parent.sock, "../outside.txt", "path_refused", "outside_project"},
-		{parent.sock, "/etc/hosts", "path_refused", "absolute_path"},
+		{parent.sock, absoluteOutside(), "path_refused", "absolute_path"},
 		{parent.sock, "dir", "path_refused", "not_regular_file"},
 		{parent.sock, "missing.txt", "path_refused", "not_found"},
 	} {

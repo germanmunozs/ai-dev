@@ -6,8 +6,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/fakeagent"
+	"github.com/germanmunozs/ai-dev/internal/testutil/ntfs"
 )
 
 const guideStatement = "options for the human only; not authorization. Running an agent or a review is not approval; approval is your own Human Gate decision after completing the activity"
@@ -31,7 +35,11 @@ func guideRepoDigest(t *testing.T, dir string) []string {
 			}
 			content = string(data)
 		}
-		digest = append(digest, path+"|"+info.Mode().String()+"|"+info.ModTime().String()+"|"+content)
+		modified, err := ntfs.ModTime(path)
+		if err != nil {
+			return err
+		}
+		digest = append(digest, path+"|"+info.Mode().String()+"|"+modified.String()+"|"+content)
 		return nil
 	})
 	if err != nil {
@@ -40,18 +48,15 @@ func guideRepoDigest(t *testing.T, dir string) []string {
 	return digest
 }
 
-// guideAgentPath returns a PATH directory holding the named fake agents. Each
-// fake records any run in marker, which must never appear.
-func guideAgentPath(t *testing.T, marker string, names ...string) string {
+// guideAgentEnv returns a PATH holding only the named fake agents, and the
+// marker each of them creates if it runs, which must never appear.
+func guideAgentEnv(t *testing.T, marker string, names ...string) []string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, name := range names {
-		script := "#!/bin/sh\ntouch '" + marker + "'\n"
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		fakeagent.Install(t, dir, name)
 	}
-	return dir
+	return []string{"PATH=" + dir, "AI_DEV_FAKE_MARKER=" + marker}
 }
 
 func TestWorkflowGuideBinaryContract(t *testing.T) {
@@ -90,10 +95,10 @@ func TestWorkflowGuideBinaryContract(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := makeWorkflowNextRepo(t, &specified, "spec.md")
-			env := []string{"PATH=" + guideAgentPath(t, marker, tc.agents...), "HOME=" + t.TempDir()}
+			env := append(guideAgentEnv(t, marker, tc.agents...), "HOME="+t.TempDir())
 			before := guideRepoDigest(t, repo)
 
-			cmd := exec.Command(bin, "workflow", "guide", "f")
+			cmd := exec.Command(bin, "workflow", "guide", "--shell", "posix", "f")
 			cmd.Dir, cmd.Env = repo, env
 			stdout, stderr, code := runCommand(cmd)
 			if code != 0 || stderr != "" || !strings.HasPrefix(stdout, tc.wantText) {
@@ -103,7 +108,7 @@ func TestWorkflowGuideBinaryContract(t *testing.T) {
 				t.Fatalf("text stdout = %q, want exactly %q", stdout, tc.wantText)
 			}
 
-			cmd = exec.Command(bin, "workflow", "guide", "--format", "json", "f")
+			cmd = exec.Command(bin, "workflow", "guide", "--format", "json", "--shell", "posix", "f")
 			cmd.Dir, cmd.Env = repo, env
 			stdout, stderr, code = runCommand(cmd)
 			if code != 0 || stderr != "" || (tc.wantJSON != "" && stdout != tc.wantJSON) {
@@ -139,7 +144,7 @@ func TestWorkflowGuideBinaryOutcomesAndUsage(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := makeWorkflowNextRepo(t, tc.record, tc.files...)
-			cmd := exec.Command(bin, "workflow", "guide", tc.id)
+			cmd := exec.Command(bin, "workflow", "guide", "--shell", "posix", tc.id)
 			cmd.Dir = repo
 			stdout, stderr, code := runCommand(cmd)
 			if code != tc.code || stderr != "" || !strings.HasPrefix(stdout, tc.first) {
@@ -149,7 +154,7 @@ func TestWorkflowGuideBinaryOutcomesAndUsage(t *testing.T) {
 	}
 
 	repo := makeWorkflowNextRepo(t, nil)
-	const wantUsage = "Usage: ai-dev workflow guide [--format text|json] <feature-id>\n"
+	const wantUsage = "Usage: ai-dev workflow guide [--format text|json] [--shell posix|powershell] <feature-id>\n"
 	for _, args := range [][]string{
 		{"workflow", "guide"},
 		{"workflow", "guide", "   "},
@@ -174,11 +179,11 @@ func TestNoAutonomousCapabilityExists(t *testing.T) {
 	specified := `{"state":"specified"}`
 	repo := makeWorkflowNextRepo(t, &specified, "spec.md")
 	marker := filepath.Join(t.TempDir(), "agent-ran")
-	env := []string{"PATH=" + guideAgentPath(t, marker, "claude", "codex"), "HOME=" + t.TempDir()}
+	env := append(guideAgentEnv(t, marker, "claude", "codex"), "HOME="+t.TempDir())
 	const (
 		workflowUsage = "Usage: ai-dev workflow <state|transition|next|guide|approve|abandon> [options]\n"
 		topUsage      = "Usage: ai-dev <doctor|agents|agent|workflow|init|git|setup|tui|open|watch|advise|new|update|version|help|completion> [options]\n"
-		guideUsage    = "Usage: ai-dev workflow guide [--format text|json] <feature-id>\n"
+		guideUsage    = "Usage: ai-dev workflow guide [--format text|json] [--shell posix|powershell] <feature-id>\n"
 	)
 	cases := []struct {
 		args []string
@@ -205,7 +210,7 @@ func TestNoAutonomousCapabilityExists(t *testing.T) {
 		}
 	}
 	for _, variable := range []string{"AI_DEV_AUTONOMOUS=1", "AI_DEV_MODE=autonomous", "AI_DEV_EXECUTE=1"} {
-		cmd := exec.Command(bin, "workflow", "guide", "f")
+		cmd := exec.Command(bin, "workflow", "guide", "--shell", "posix", "f")
 		cmd.Dir, cmd.Env = repo, append(append([]string{}, env...), variable)
 		stdout, stderr, code := runCommand(cmd)
 		if code != 0 || stderr != "" || !strings.Contains(stdout, ")instruction(") {
@@ -217,5 +222,20 @@ func TestNoAutonomousCapabilityExists(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("a coding agent ran")
+	}
+}
+
+// F020-FR-012: the binary writes PowerShell templates by default on
+// Windows and POSIX ones elsewhere; the tests above ask for POSIX.
+func TestWorkflowGuideBinaryDefaultShell(t *testing.T) {
+	bin := buildWorkflowNextBinary(t)
+	specified := `{"state":"specified"}`
+	repo := makeWorkflowNextRepo(t, &specified, "spec.md")
+	cmd := exec.Command(bin, "workflow", "guide", "f")
+	cmd.Dir = repo
+	stdout, stderr, code := runCommand(cmd)
+	powershell := strings.Contains(stdout, "& 'ai-dev' 'workflow'")
+	if code != 0 || stderr != "" || powershell != (runtime.GOOS == "windows") {
+		t.Fatalf("code=%d stderr=%q PowerShell templates=%v on %s:\n%s", code, stderr, powershell, runtime.GOOS, stdout)
 	}
 }

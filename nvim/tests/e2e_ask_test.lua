@@ -31,6 +31,12 @@ local cases = {
   { name = "--help", content = "-v\n", range = { 1, 1 } },
 }
 
+if h.windows then
+  -- NTFS refuses | and " in names.
+  cases[1].name = "-x $(touch pwned) `id`;&.txt"
+  cases[3].name = "src/'q' !h.go"
+end
+
 local instruction = "-n Explain $HOME `id` ; echo pwned | sh\n'quoted' \"double\" \\back !bang"
 
 local function agent_calls()

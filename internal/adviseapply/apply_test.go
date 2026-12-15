@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package adviseapply
 
@@ -8,11 +8,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/advise"
@@ -210,9 +208,14 @@ func TestApplyRefusesUnsafeTargets(t *testing.T) {
 		"dot dot":                 {nil, create("../a.md", "x")},
 		"unclean":                 {nil, create("a/../b.md", "x")},
 		"target is a directory":   {func(t *testing.T, dir string) { os.Mkdir(filepath.Join(dir, "a.md"), 0o755) }, create("a.md", "x")},
-		"target is a FIFO":        {func(t *testing.T, dir string) { syscall.Mkfifo(filepath.Join(dir, "a.md"), 0o644) }, create("a.md", "x")},
 		"link to outside":         {func(t *testing.T, dir string) { os.Symlink("/etc/hosts", filepath.Join(dir, "a.md")) }, add("a.md", "x", "y")},
 		"link outside the parent": {func(t *testing.T, dir string) { os.Symlink(t.TempDir(), filepath.Join(dir, "d")) }, create("d/a.md", "x")},
+	}
+	if mkfifo != nil {
+		cases["target is a FIFO"] = struct {
+			setup  func(t *testing.T, dir string)
+			target advise.Target
+		}{func(t *testing.T, dir string) { mkfifo(filepath.Join(dir, "a.md")) }, create("a.md", "x")}
 	}
 	for name, c := range cases {
 		dir := t.TempDir()
@@ -329,36 +332,6 @@ func TestApplyInterrupted(t *testing.T) {
 	write(t, dir, "c.md", "someone else")
 	if res := apply(t, dir, plan); res.Outcome != "stale" || len(res.Written) != 0 {
 		t.Fatalf("stale completion %+v", res)
-	}
-}
-
-// F016-FR-024: created files are 0644 and directories 0755 before the
-// umask, and nothing is staged.
-func TestApplyModesAndNoStaging(t *testing.T) {
-	old := syscall.Umask(0o022)
-	defer syscall.Umask(old)
-	dir := t.TempDir()
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("git not available")
-	}
-	if out, err := exec.Command(git, "-C", dir, "init", "-q").CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
-	write(t, dir, "s.json", "{}\n")
-	os.Chmod(filepath.Join(dir, "s.json"), 0o600)
-	res := apply(t, dir, planOf(create("d/a.md", "a"), add("s.json", "{}\n", "{\n  \"x\": 1\n}\n")))
-	if res.Outcome != "applied" {
-		t.Fatalf("%+v", res)
-	}
-	for path, want := range map[string]fs.FileMode{"d": fs.ModeDir | 0o755, "d/a.md": 0o644, "s.json": 0o600} {
-		if info, err := os.Lstat(filepath.Join(dir, path)); err != nil || info.Mode() != want {
-			t.Errorf("%s: %v %v", path, info.Mode(), err)
-		}
-	}
-	out, err := exec.Command(git, "-C", dir, "status", "--porcelain").Output()
-	if err != nil || string(out) != "?? d/\n?? s.json\n" {
-		t.Fatalf("status %q %v", out, err)
 	}
 }
 

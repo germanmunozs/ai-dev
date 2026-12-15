@@ -323,12 +323,12 @@ func TestCatalogSpecKitKeys(t *testing.T) {
 // analysis, U4): never the macOS /usr/bin/java stub.
 func TestCatalogVersionCommands(t *testing.T) {
 	want := map[string]map[string][]string{
-		"java":       {"darwin": {"/usr/libexec/java_home", "-v", "{version}"}, "linux": {"java", "-version"}},
-		"kotlin":     {"darwin": {"/usr/libexec/java_home", "-v", "{version}"}, "linux": {"java", "-version"}},
-		"go":         {"darwin": {"go", "version"}, "linux": {"go", "version"}},
-		"python":     {"darwin": {"uv", "python", "find", "{version}"}, "linux": {"uv", "python", "find", "{version}"}},
-		"typescript": {"darwin": {"node", "--version"}, "linux": {"node", "--version"}},
-		"javascript": {"darwin": {"node", "--version"}, "linux": {"node", "--version"}},
+		"java":       {"darwin": {"/usr/libexec/java_home", "-v", "{version}"}, "linux": {"java", "-version"}, "windows": {"java", "-version"}},
+		"kotlin":     {"darwin": {"/usr/libexec/java_home", "-v", "{version}"}, "linux": {"java", "-version"}, "windows": {"java", "-version"}},
+		"go":         {"darwin": {"go", "version"}, "linux": {"go", "version"}, "windows": {"go", "version"}},
+		"python":     {"darwin": {"uv", "python", "find", "{version}"}, "linux": {"uv", "python", "find", "{version}"}, "windows": {"uv", "python", "find", "{version}"}},
+		"typescript": {"darwin": {"node", "--version"}, "linux": {"node", "--version"}, "windows": {"node", "--version"}},
+		"javascript": {"darwin": {"node", "--version"}, "linux": {"node", "--version"}, "windows": {"node", "--version"}},
 	}
 	for _, lang := range Builtin().Languages {
 		for goos, argv := range want[lang.ID] {
@@ -336,7 +336,7 @@ func TestCatalogVersionCommands(t *testing.T) {
 				t.Errorf("%s %s: %v", lang.ID, goos, lang.VersionCommand[goos])
 			}
 		}
-		if len(lang.VersionCommand) != 2 {
+		if len(lang.VersionCommand) != 3 {
 			t.Errorf("%s: %d operating systems", lang.ID, len(lang.VersionCommand))
 		}
 	}

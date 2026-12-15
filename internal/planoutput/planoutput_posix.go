@@ -103,22 +103,6 @@ func Write(req Request, data []byte) (string, *Rejection) {
 	return final, nil
 }
 
-// insideByIdentity reports whether parent or one of its ancestors is the
-// directory area. On a case-insensitive filesystem the resolved parent
-// keeps the letter case that was typed, so comparing bytes alone misses
-// /x/PROJ inside /x/Proj (016 review M1). An area that cannot be read is
-// left to the byte comparison.
-func insideByIdentity(parent, area string) bool {
-	areaInfo, err := os.Stat(area)
-	if err != nil {
-		return false
-	}
-	for dir := parent; ; dir = filepath.Dir(dir) {
-		if info, err := os.Stat(dir); err == nil && os.SameFile(info, areaInfo) {
-			return true
-		}
-		if dir == filepath.Dir(dir) {
-			return false
-		}
-	}
+func insideArea(path, area string) bool {
+	return path == area || (len(path) > len(area) && path[:len(area)] == area && (area == "/" || path[len(area)] == '/'))
 }

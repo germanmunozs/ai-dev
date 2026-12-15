@@ -16,13 +16,14 @@ import (
 var networkImports = []string{"net", "net/http", "net/url", "crypto/tls"}
 
 // localSockets are the files allowed to import net for a local socket
-// only: Neovim's Unix socket (Feature 014). TestEditorDialsUnixOnly keeps
-// them local.
-var localSockets = map[string]bool{"internal/editor/rpc.go": true}
+// only: Neovim's Unix socket (Feature 014; on Windows a named pipe, which
+// needs no net). TestEditorDialsUnixOnly keeps them local.
+var localSockets = map[string]bool{"internal/editor/dial_unix.go": true}
 
 // TestOnlyUpdateUsesTheNetwork proves the plan's boundary gate: outside
 // internal/update, no production file imports a network package, and
-// internal/update imports no internal package but internal/system.
+// internal/update imports no internal package but internal/system and, on
+// Windows, the leaf package internal/winfs (Feature 020, research R-02).
 func TestOnlyUpdateUsesTheNetwork(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -60,7 +61,7 @@ func TestOnlyUpdateUsesTheNetwork(t *testing.T) {
 					t.Errorf("%s imports %s", path, imported)
 				}
 			}
-			if inUpdate && strings.Contains(imported, "/internal/") && !strings.HasSuffix(imported, "/internal/system") {
+			if inUpdate && strings.Contains(imported, "/internal/") && !strings.HasSuffix(imported, "/internal/system") && !strings.HasSuffix(imported, "/internal/winfs") {
 				t.Errorf("%s imports %s", path, imported)
 			}
 		}

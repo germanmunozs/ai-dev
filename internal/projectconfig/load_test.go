@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"syscall"
 	"testing"
 	"testing/fstest"
 
@@ -104,7 +103,7 @@ func TestLoadFileLevelReasons(t *testing.T) {
 	t.Run("file is a FIFO", func(t *testing.T) {
 		dir := t.TempDir()
 		mkdir(t, filepath.Join(dir, Dir))
-		if err := syscall.Mkfifo(filepath.Join(dir, FileName), 0o644); err != nil {
+		if err := mkfifo(filepath.Join(dir, FileName)); err != nil {
 			t.Skipf("mkfifo: %v", err)
 		}
 		assertReasons(t, os.DirFS(dir), Reason{Code: "file_not_regular"})
