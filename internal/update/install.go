@@ -102,7 +102,11 @@ func Install(ctx context.Context, src *Source, exec system.Executor, target stri
 	progress("Checksum verified.")
 
 	res := Result{Path: target, Attestation: "skipped_no_gh"}
-	if gh, err := exec.LookPath("gh"); err == nil {
+	gh, err := exec.LookPath("gh")
+	if err == nil && goos == "windows" && !strings.EqualFold(filepath.Ext(gh), ".exe") {
+		// A batch gh would run through cmd.exe (F020-FR-008): it is not run.
+		progress("Note: the GitHub CLI (gh) found is not an .exe, so it was not run; only the checksum was verified, not the signed provenance.")
+	} else if err == nil {
 		_, err := exec.Run(ctx, gh, "attestation", "verify", archive, "--repo", repoSlug(src.RepoURL))
 		if ctx.Err() != nil {
 			return Result{}, interrupted()

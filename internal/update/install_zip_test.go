@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -114,5 +116,34 @@ func TestInstallChoosesTheWindowsZip(t *testing.T) {
 	// The staged binary was run for its version as an .exe.
 	if len(exec.calls) != 1 || filepath.Ext(exec.calls[0][0]) != ".exe" {
 		t.Errorf("version check %v", exec.calls)
+	}
+}
+
+// On Windows gh runs only as an .exe: a batch gh would run through cmd.exe
+// (F020-FR-008, review R7), so it is skipped with its own note.
+func TestInstallRunsOnlyAnExeGHOnWindows(t *testing.T) {
+	asset := AssetName(Version{0, 7, 0}, "windows", "amd64")
+	for gh, run := range map[string]bool{`C:\tools\gh.exe`: true, `C:\tools\gh.EXE`: true, `C:\tools\gh.cmd`: false, `C:\tools\gh.bat`: false} {
+		r := &release{tag: "v0.7.0", archive: zipOf(t, zipEntry{name: "ai-dev.exe", body: newBinary})}
+		r.sums = sumLine(r.archive, asset)
+		src, _ := serveAsset(t, r, asset)
+		target, _ := installed(t)
+		exec := &fakeExec{reports: versionJSON("v0.7.0"), ghPath: gh}
+		var lines []string
+		res, err := Install(context.Background(), src, exec, target, Version{0, 7, 0}, "windows", "amd64", func(s string) { lines = append(lines, s) })
+		if err != nil {
+			t.Fatalf("%s: %v", gh, err)
+		}
+		ran := false
+		for _, call := range exec.calls {
+			ran = ran || call[0] == gh
+		}
+		want := map[bool]string{true: "verified", false: "skipped_no_gh"}[run]
+		if ran != run || res.Attestation != want {
+			t.Errorf("%s: ran %v, attestation %s, lines %q", gh, ran, res.Attestation, lines)
+		}
+		if !run && !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "not an .exe") }) {
+			t.Errorf("%s: no note in %q", gh, lines)
+		}
 	}
 }

@@ -10,9 +10,24 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+### Added
+
+- Windows nativo (020): todos los comandos de 001–019 se ejecutan en Windows 10 22H2 o posterior, Windows 11 y Windows Server 2022 o posterior, amd64 y arm64, desde Windows PowerShell 5.1 o PowerShell 7, con los mismos resultados, códigos de motivo, JSON y códigos de salida que en macOS y Linux. El estado vive en `%LOCALAPPDATA%\ai-dev\state`, y las operaciones que guardan estado solo funcionan en volúmenes NTFS locales de discos fijos (`filesystem_unsupported` en los demás). Git Management (008) sigue rechazándose en Windows nativo con `platform_unsupported`, que ahora nombra v0.9.0 y WSL2; `ai-dev git commit validate` funciona.
+- `scripts/install.ps1`: instala un release en Windows igual que `install.sh` (checksum, la attestation firmada cuando `gh` está instalado, la versión del binario), por defecto en `%LOCALAPPDATA%\Programs\ai-dev`, sin permisos de administrador y sin cambiar nada fuera del prefijo.
+- Archivos de release para Windows: `ai-dev_vX.Y.Z_windows_amd64.zip` y `ai-dev_vX.Y.Z_windows_arm64.zip`, en `SHA256SUMS` y en la attestation de procedencia; `ai-dev update` los usa en Windows.
+- `ai-dev workflow guide --shell posix|powershell`: plantillas de PowerShell, seguras de pegar en Windows PowerShell 5.1 y PowerShell 7, por defecto en Windows. Con `--shell powershell` el JSON es `ai-dev.workflow-guide/v2`; con `--shell posix`, el valor por defecto en las demás plataformas, no cambia.
+- `ai-dev completion powershell`.
+
 ### Changed
 
+- `golang.org/x/sys` es una dependencia directa (v0.50.0), para las llamadas al sistema de Windows; Bubble Tea v2.2.0 y `charmbracelet/x/ansi` v0.12.0.
+- Las builds usan Go 1.27.5.
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.7.1-dev+<commit>` en lugar de `v0.6.1-dev+<commit>`.
+
+### Security
+
+- En Windows, ai-dev nunca pasa una instrucción por `cmd.exe`: el lanzador npm de un agente se evita arrancando `node` con su script, y cualquier otro lanzador batch se rechaza con el nuevo motivo `unsafe_launcher`; los generadores de stacks y las herramientas del advisor solo pueden ejecutar un archivo batch con argumentos a los que `cmd.exe` no da ningún significado.
+- Go 1.27.5 corrige GO-2026-7038, GO-2026-7049, GO-2026-7051 y GO-2026-7052 en `encoding/json` y `net/http` de la biblioteca estándar, que govulncheck señaló para Go 1.27.4.
 
 ### Fixed
 

@@ -26,7 +26,7 @@ Se usa Git Flow:
 - `dev` es la rama de integración y `main` la de releases;
 - las ramas de trabajo salen de `dev` con el prefijo `feature/` o `bugfix/`;
 - los pull requests apuntan a `dev` y se integran con merge commit;
-- `dev` y `main` están protegidas: exigen un pull request, los checks `gates (macos-latest)`, `gates (ubuntu-latest)`, `git-minimum` y `static-analysis` en verde, y las conversaciones resueltas. No se permite force push.
+- `dev` y `main` están protegidas: exigen un pull request, los checks `gates (macos-latest)`, `gates (ubuntu-latest)`, `git-minimum`, `static-analysis`, `windows (windows-latest)` y `windows (windows-11-arm)` en verde, y las conversaciones resueltas. No se permite force push.
 
 Los mensajes de commit siguen [Conventional Commits](https://www.conventionalcommits.org/), por ejemplo `feat(cli): add version and help commands`.
 
@@ -34,7 +34,7 @@ Los mensajes de commit siguen [Conventional Commits](https://www.conventionalcom
 
 - Go, en la versión que declara `go.mod`;
 - Git 2.45 o posterior;
-- macOS o Linux. Las pruebas que aplican cambios reales con Git necesitan un directorio temporal en APFS (macOS) o ext4 local (Linux); en tmpfs se saltan.
+- macOS, Linux o Windows. Las pruebas que aplican cambios reales con Git necesitan un directorio temporal en APFS (macOS) o ext4 local (Linux); en tmpfs se saltan. En Windows el directorio temporal debe estar en NTFS local, y hace falta Git for Windows 2.45 o posterior; las suites de Git Management se ejecutan allí desde v0.9.0. Una prueba solo puede saltarse en Windows con un motivo de la lista ([desarrollo](docs/development.es.md#desarrollo-y-calidad)).
 
 ## Antes de abrir un pull request
 

@@ -14,7 +14,7 @@ ai-dev: outcome=execution_failed agent=<id> reason="unsafe_launcher: <path> is a
 
 - Exit 1; nothing is started. The reason text starts with the code `unsafe_launcher`, as the existing `reason="…"` texts of `agent run` start with their cause.
 - JSON: the existing `agent run` JSON with that reason text.
-- `ai-dev doctor`, `ai-dev agents` and `ai-dev setup` show the agent as `unavailable`, with the note `unsafe_launcher` that says it is installed but refused (`agents`: a fourth column; `setup`: ` note=unsafe_launcher` and JSON `"note"`; `doctor`: the coding-agent explanation names it); the agent is offered for no role. Nothing changes for an agent without a note (review Q6).
+- `ai-dev doctor`, `ai-dev agents` and `ai-dev setup` show the agent as `unavailable`, with the note `unsafe_launcher` that says it is installed but refused (`agents`: a fourth column; `setup`: ` note=unsafe_launcher` and JSON `"note"`; `doctor`: when no agent is available, the coding-agent explanation names the refused ones (review R3)); the agent is offered for no role. Nothing changes for an agent without a note (review Q6).
 
 ## `ai-dev workflow guide` — `--shell` (F020-FR-012, Amendment A3)
 

@@ -111,7 +111,7 @@ internal/
   cockpit/               012 — cockpit presentation (Bubble Tea), no authority or domain
   editor/                014 — path validation, $NVIM check and msgpack-RPC client of ai-dev open
   watch/                 015 — event loop, comparison and queue of ai-dev watch; writes nothing
-  fswatch/               015 — kqueue (macOS) and inotify (Linux) adapters of ai-dev watch
+  fswatch/               015 — kqueue (macOS), inotify (Linux) and ReadDirectoryChangesW (Windows) adapters of ai-dev watch
   advise/                016 — capability matrix, signals, inventory, rules and templates; reads only
   adviseapply/           016 — the only writer of ai-dev advise apply, inside an os.Root
   stack/                 017 — stack catalog, rules, metadata, harness templates and the plan; pure
@@ -125,24 +125,29 @@ internal/
   gitstore/              008 — durable store for authorizations and audit
   conventionalcommit/    008 — standalone Conventional Commits validator
   update/                019 — the only network client: latest release, verified install, update-check cache
-  system/                external process boundary and agent launcher
+  system/                external process boundary and agent launcher (Windows: batch-launcher rule, Job Objects)
+  winfs/                 020 — shared Windows primitives: owner-only directories, volume checks, name and reparse-point rules, locks, replacement
 scripts/install.sh       installation from a GitHub release (no Go or Git)
 scripts/install-dev.sh   development installation for manual testing
+scripts/install.ps1      020 — installation on Windows from a GitHub release (PowerShell 5.1 and 7)
+scripts/release-archives.sh  020 — the reproducible release archives, for release.yml and CI
 nvim/                    014 — Neovim plugin (lua/ai-dev/) and its headless tests
 docs/                    this documentation: commands, architecture, one file per feature, security, development
 specs/NNN-*/             spec, plan, contracts, data model, tasks per feature
 .specify/                Spec Kit configuration and the project constitution
 ```
 
+**Windows (020).** Windows code lives in `*_windows.go` files beside the POSIX ones, in the package that needs it, behind the same functions; the primitives several packages share are in `internal/winfs`, which is empty elsewhere and imports, besides the standard library, only `golang.org/x/sys/windows`. Boundary tests limit which packages import it and, in the gate store, which of its functions each file calls. `editor` reaches Neovim on Windows through a named pipe opened as a file, not through `net`.
+
 ## Persistence
 
 | Data | Location | Written by |
 |---|---|---|
-| Workflow State + Gate evidence | `specs/<feature-id>/workflow-state.json` | `gatestore` (atomic, with flock) |
+| Workflow State + Gate evidence | `specs/<feature-id>/workflow-state.json` | `gatestore` (atomic, with flock; on Windows, LockFileEx on a file under `%LOCALAPPDATA%\ai-dev\state\locks`) |
 | Project configuration | `<project>/.ai-dev/config.json` | `gitmanager` (no overwrite) |
 | Project agents and roles (011) | `<project>/.ai-dev/agents.json` | `configstore` (atomic replacement) |
 | Git authorizations, audit and locks | macOS: `~/Library/Application Support/ai-dev/state/git`<br/>Linux: `$XDG_STATE_HOME/ai-dev/git` or `~/.local/state/ai-dev/git` | `gitstore` |
-| Update-check cache (019) | macOS: `~/Library/Application Support/ai-dev/state/update-check.json`<br/>Linux: `$XDG_STATE_HOME/ai-dev/update-check.json` or `~/.local/state/ai-dev/update-check.json` | `update` (atomic replacement) |
+| Update-check cache (019) | macOS: `~/Library/Application Support/ai-dev/state/update-check.json`<br/>Linux: `$XDG_STATE_HOME/ai-dev/update-check.json` or `~/.local/state/ai-dev/update-check.json`<br/>Windows: `%LOCALAPPDATA%\ai-dev\state\update-check.json` | `update` (atomic replacement) |
 
 ```text
 <state-root>/

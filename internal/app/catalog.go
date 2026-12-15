@@ -365,7 +365,7 @@ var catalog = []commandSpec{
 		options: []optionSpec{formatOption()}, changes: changesNothing, exitCodes: exitCodesPlain},
 	{path: []string{"help"}, description: "Print this help, or one command's help", usage: helpUsage,
 		args: []argSpec{{name: "command", description: "A command or group, for example: workflow state"}}, changes: changesNothing, exitCodes: exitCodesPlain},
-	{path: []string{"completion"}, description: "Print a bash or zsh completion script", usage: completionUsage,
+	{path: []string{"completion"}, description: "Print a bash, zsh or PowerShell completion script", usage: completionUsage,
 		args: []argSpec{{name: "shell", values: shellValues, description: "Target shell"}}, changes: changesNothing, exitCodes: exitCodesPlain},
 }
 

@@ -43,8 +43,7 @@ type scenario struct {
 }
 
 // scenarios are quickstart.md's, each with the tests that assert it on
-// Windows. Scenario 10's ai-dev init refusal naming v0.9.0 comes with
-// T082; scenario 11 with v0.9.0.
+// Windows. Scenario 11 comes with v0.9.0.
 var scenarios = []scenario{
 	{1, "Install", []suite{
 		{pkg: "./cmd/ai-dev", tests: []string{"TestInstallPS1", "TestInstallPS1ReleaseArchive"}, env: []string{"AI_DEV_REQUIRE_PWSH=1"}},
@@ -83,6 +82,7 @@ var scenarios = []scenario{
 	}},
 	{10, "Refusals", []suite{
 		{pkg: "./internal/winfs", tests: []string{"TestCheckVolumeRefusesNetworkPaths", "TestCheckVolumeRefusesMappedNetworkDrive"}},
+		{pkg: "./internal/app", tests: []string{"TestGitManagementRefusesOnWindows"}},
 	}},
 }
 
