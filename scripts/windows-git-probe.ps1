@@ -176,6 +176,7 @@ $configCandidates = [ordered]@{
     userprofile  = Join-Path $env:USERPROFILE '.gitconfig'
     appdata      = Join-Path $env:APPDATA 'Git\config'
     home         = Join-Path $home1 '.gitconfig'
+    homexdg      = Join-Path $home1 '.config\git\config'
     xdg          = Join-Path $xdg 'git\config'
 }
 $planted = [System.Collections.Generic.List[string]]::new()
@@ -229,6 +230,8 @@ try {
         'HOME and XDG_CONFIG_HOME set'               = @{ Environment = @{ HOME = $home1; XDG_CONFIG_HOME = $xdg }; Unset = @('GIT_CONFIG_NOSYSTEM') }
         'HOME unset, XDG_CONFIG_HOME unset'          = @{ Environment = @{}; Unset = @('HOME', 'XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM') }
         'HOME unset, HOMEDRIVE and HOMEPATH unset'   = @{ Environment = @{}; Unset = @('HOME', 'HOMEDRIVE', 'HOMEPATH', 'XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM') }
+        'HOME set, XDG_CONFIG_HOME unset'            = @{ Environment = @{ HOME = $home1 }; Unset = @('XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM') }
+        'HOME unset, XDG_CONFIG_HOME and APPDATA unset' = @{ Environment = @{}; Unset = @('HOME', 'XDG_CONFIG_HOME', 'APPDATA', 'GIT_CONFIG_NOSYSTEM') }
     }
     foreach ($case in $cases.Keys) {
         $c = $cases[$case]
@@ -317,8 +320,11 @@ try {
         Say "A file at a path of $((Join-Path $deep 'long.txt').Length) characters was created."
         Say ''
         Show 'git status --porcelain=v2 --untracked-files=all (long path, defaults)' (G @('status', '--porcelain=v2', '--untracked-files=all') -Directory $repo -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
-        Show 'git -c core.longpaths=false add (long path)' (G @('-c', 'core.longpaths=false', 'add', '--', ($deep.Substring($repo.Length + 1) -replace '\\', '/') + '/long.txt') -Directory $repo -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
-        Show 'git -c core.longpaths=true add (long path)' (G @('-c', 'core.longpaths=true', 'add', '--', ($deep.Substring($repo.Length + 1) -replace '\\', '/') + '/long.txt') -Directory $repo -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
+        $longRel = ($deep.Substring($repo.Length + 1) -replace '\\', '/') + '/long.txt'
+        Show 'git -c core.longpaths=true status --porcelain=v2 --untracked-files=all (long path)' (G @('-c', 'core.longpaths=true', 'status', '--porcelain=v2', '--untracked-files=all') -Directory $repo -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
+        Show 'git -c core.longpaths=false add (long path)' (G @('-c', 'core.longpaths=false', 'add', '--', $longRel) -Directory $repo -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
+        Show 'git -c core.longpaths=true add (long path)' (G @('-c', 'core.longpaths=true', 'add', '--', $longRel) -Directory $repo -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
+        Show 'git -c core.longpaths=true ls-files --stage (long path)' (G @('-c', 'core.longpaths=true', 'ls-files', '--stage', '--', $longRel) -Directory $repo -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
     } catch { Say "Long path: $($_.Exception.Message)"; Say '' }
     Show 'git -c core.fscache=false status --porcelain=v2 (same result expected)' (G @('-c', 'core.fscache=false', 'status', '--porcelain=v2', '--untracked-files=no') -Directory $repo -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
     Show 'git init --ref-format=files, --object-format=sha1 in a new directory' (G @('init', '-q', '--ref-format=files', '--object-format=sha1', '--initial-branch=main', (Join-Path $WorkDir 'repo2')) -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
@@ -355,9 +361,11 @@ foreach ($label in $owners.Keys) {
     $acl = Get-Acl -LiteralPath $dir
     Say "Repository owned by $label (owner reported: $($acl.Owner)):"
     Show '  git status, isolated HOME (no safe.directory)' (G @('status', '--porcelain') -Directory $dir -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
-    Show '  git status, -c safe.directory=* (command line, ignored by Git)' (G @('-c', 'safe.directory=*', 'status', '--porcelain') -Directory $dir -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
+    Show '  git status, -c safe.directory=* (command line)' (G @('-c', 'safe.directory=*', 'status', '--porcelain') -Directory $dir -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
     Show '  git status, GIT_CONFIG_PARAMETERS safe.directory=*' (G @('status', '--porcelain') -Directory $dir -Environment @{ HOME = $home1; XDG_CONFIG_HOME = $xdg; GIT_CONFIG_COUNT = '1'; GIT_CONFIG_KEY_0 = 'safe.directory'; GIT_CONFIG_VALUE_0 = '*' } -Unset @('GIT_CONFIG_NOSYSTEM'))
     Show '  git status, the runner''s own HOME' (G @('status', '--porcelain') -Directory $dir)
+    Show '  git status, GIT_CONFIG_NOSYSTEM=1 and isolated HOME (no system safe.directory)' (G @('status', '--porcelain') -Directory $dir -Environment @{ HOME = $home1; XDG_CONFIG_HOME = $xdg; GIT_CONFIG_NOSYSTEM = '1' })
+    Show '  git rev-parse --git-dir, GIT_CONFIG_NOSYSTEM=1 and isolated HOME' (G @('rev-parse', '--git-dir') -Directory $dir -Environment @{ HOME = $home1; XDG_CONFIG_HOME = $xdg; GIT_CONFIG_NOSYSTEM = '1' })
 }
 
 } catch { Fail 'ownership' $_ }
@@ -403,6 +411,24 @@ foreach ($variant in @(@{ Name = 'stdin closed'; Env = @{} }, @{ Name = 'GIT_ASK
     Show '  afterwards: git rev-parse refs/heads/main; ls .git/refs/heads' ([pscustomobject]@{ Code = 0; Out = ((G @('rev-parse', 'refs/heads/main') -Directory $fault).Out + (Get-ChildItem -Force -Name (Join-Path $fault '.git\refs\heads') | Out-String)); Err = '' })
     [void](G @('update-ref', 'refs/heads/main', $head) -Directory $fault -Environment $ident)
 }
+# A tracked file held open without FILE_SHARE_DELETE while git rm
+# deletes it: Git for Windows retries an unlink and may ask "Unlink of file
+# ... failed. Should I try again? (y/n)".
+[System.IO.File]::WriteAllText((Join-Path $fault 'held.txt'), "h`n")
+[void](G @('add', 'held.txt') -Directory $fault -Environment $ident -Unset @('GIT_CONFIG_NOSYSTEM'))
+foreach ($variant in @(@{ Name = 'stdin closed'; Env = @{} }, @{ Name = 'GIT_ASK_YESNO=false'; Env = @{ GIT_ASK_YESNO = 'false' } })) {
+    $stream = [System.IO.File]::Open((Join-Path $fault 'held.txt'), 'Open', 'Read', 'Read')
+    try {
+        $e = $ident.Clone(); foreach ($k in $variant.Env.Keys) { $e[$k] = $variant.Env[$k] }
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $r = G @('rm', '-q', '--', 'held.txt') -Directory $fault -Environment $e -Unset @('GIT_CONFIG_NOSYSTEM') -TimeoutSeconds 90
+        $sw.Stop()
+        Show "  working-tree file held open (share Read only), git rm, $($variant.Name): $([int]$sw.Elapsed.TotalMilliseconds) ms" $r
+    } finally { $stream.Dispose() }
+    Show '  afterwards: git ls-files held.txt; held.txt exists' ([pscustomobject]@{ Code = 0; Out = ((G @('ls-files', '--', 'held.txt') -Directory $fault).Out + "exists: $(Test-Path -LiteralPath (Join-Path $fault 'held.txt'))"); Err = '' })
+    if (-not (Test-Path -LiteralPath (Join-Path $fault 'held.txt'))) { [System.IO.File]::WriteAllText((Join-Path $fault 'held.txt'), "h`n") }
+    [void](G @('add', 'held.txt') -Directory $fault -Environment $ident -Unset @('GIT_CONFIG_NOSYSTEM'))
+}
 # Same with the index held open, for git add.
 $index = Join-Path $fault '.git\index'
 $stream = [System.IO.File]::Open($index, 'Open', 'Read', 'Read')
@@ -435,7 +461,7 @@ Remove-Item -Force -LiteralPath $big
 
 Show 'core.fsync and core.fsyncMethod effective defaults (git config --get, then the compiled default per git help config is not reported)' (G @('config', '--show-origin', '--get-regexp', '^core\.fsync') -Directory $fault -Environment $env3 -Unset @('GIT_CONFIG_NOSYSTEM'))
 Say "Volume of the work directory:"
-Block ((Run -File 'fsutil.exe' -Arguments @('fsinfo', 'volumeinfo', ([System.IO.Path]::GetPathRoot($WorkDir)))).Out)
+Block ((Run -File 'fsutil.exe' -Arguments @('fsinfo', 'volumeinfo', ([System.IO.Path]::GetPathRoot($WorkDir).TrimEnd('\')))).Out)
 
 } catch { Fail 'faults' $_ }
 
