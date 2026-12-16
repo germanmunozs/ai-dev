@@ -35,8 +35,9 @@ function Redact([string]$text) {
 # optional environment; it returns exit code, stdout and stderr.
 function Run {
     param([string]$File, [string[]]$Arguments, [string]$Directory = $WorkDir, [hashtable]$Environment = @{},
-        [string[]]$Unset = @(), [int]$TimeoutSeconds = 60)
+        [string[]]$Unset = @(), [int]$TimeoutSeconds = 60, [switch]$Clean)
     $info = [System.Diagnostics.ProcessStartInfo]::new($File)
+    if ($Clean) { $info.Environment.Clear() }
     foreach ($a in $Arguments) { $info.ArgumentList.Add($a) }
     $info.WorkingDirectory = $Directory
     $info.UseShellExecute = $false
@@ -61,8 +62,8 @@ function Run {
 
 function G {
     param([string[]]$Arguments, [string]$Directory = $WorkDir, [hashtable]$Environment = @{}, [string[]]$Unset = @(),
-        [int]$TimeoutSeconds = 60)
-    Run -File $Git -Arguments $Arguments -Directory $Directory -Environment $Environment -Unset $Unset -TimeoutSeconds $TimeoutSeconds
+        [int]$TimeoutSeconds = 60, [switch]$Clean)
+    Run -File $Git -Arguments $Arguments -Directory $Directory -Environment $Environment -Unset $Unset -TimeoutSeconds $TimeoutSeconds -Clean:$Clean
 }
 
 function Show([string]$title, $result) {
@@ -236,6 +237,8 @@ try {
         'HOME unset, HOMEDRIVE and HOMEPATH unset'   = @{ Environment = @{}; Unset = @('HOME', 'HOMEDRIVE', 'HOMEPATH', 'XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM') }
         'HOME set, XDG_CONFIG_HOME unset'            = @{ Environment = @{ HOME = $home1 }; Unset = @('XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM') }
         'HOME unset, XDG_CONFIG_HOME and APPDATA unset' = @{ Environment = @{}; Unset = @('HOME', 'XDG_CONFIG_HOME', 'APPDATA', 'GIT_CONFIG_NOSYSTEM') }
+        'HOME unset, HOMEDRIVE+HOMEPATH naming the isolated home' = @{ Environment = @{ HOMEDRIVE = $home1.Substring(0, 2); HOMEPATH = $home1.Substring(2) }; Unset = @('HOME', 'XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM') }
+        'HOME unset, HOMEDRIVE+HOMEPATH naming a missing directory' = @{ Environment = @{ HOMEDRIVE = $home1.Substring(0, 2); HOMEPATH = $home1.Substring(2) + '\missing' }; Unset = @('HOME', 'XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM') }
     }
     foreach ($case in $cases.Keys) {
         $c = $cases[$case]
@@ -478,6 +481,54 @@ Say "Volume of the work directory:"
 Block ((Run -File 'fsutil.exe' -Arguments @('fsinfo', 'volumeinfo', ([System.IO.Path]::GetPathRoot($WorkDir).TrimEnd('\')))).Out)
 
 } catch { Fail 'faults' $_ }
+
+# ------------------------------------------- (6) ai-dev's controlled environment
+Say '## (6) The controlled environment of 008'
+Say ''
+Say 'Every row of 008 runs Git with nothing inherited: the entries below only (internal/gitprocess controlledEnvironment), HOME and XDG_CONFIG_HOME naming absent leaves. On Windows that also leaves out PATH, SystemRoot, TEMP and the rest; each row is tried with exactly those entries, and again with SystemRoot added.'
+Say ''
+try {
+    $absent = Join-Path $WorkDir 'absent-home\leaf'
+    $controlled = [ordered]@{
+        GCM_INTERACTIVE = 'never'; GIT_ASKPASS = ''; GIT_CONFIG_GLOBAL = '/dev/null'; GIT_CONFIG_NOSYSTEM = '1'
+        GIT_CONFIG_SYSTEM = '/dev/null'; GIT_EDITOR = 'true'; GIT_LITERAL_PATHSPECS = '1'; GIT_NO_REPLACE_OBJECTS = '1'
+        GIT_PAGER = 'cat'; GIT_SEQUENCE_EDITOR = 'true'; GIT_TERMINAL_PROMPT = '0'; PAGER = 'cat'; SSH_ASKPASS = ''
+        HOME = $absent; XDG_CONFIG_HOME = (Join-Path $WorkDir 'absent-xdg\leaf')
+    }
+    $baseline = @('-c', 'core.fsmonitor=false', '-c', "core.hooksPath=$absent/hooks", '-c', 'credential.helper=', '-c', 'credential.interactive=never',
+        '-c', 'core.askPass=', '-c', 'core.editor=true', '-c', 'sequence.editor=true', '-c', 'core.pager=cat', '-c', 'diff.external=',
+        '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', '-c', 'core.sshCommand=false', '-c', 'protocol.allow=never')
+    $ctl = Join-Path $WorkDir 'controlled'
+    Remove-Item -Recurse -Force -LiteralPath $ctl -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $ctl | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $ctl 'f.txt'), "f`n")
+    foreach ($variant in @(@{ Name = 'exactly the controlled entries'; Extra = @{} }, @{ Name = 'plus SystemRoot'; Extra = @{ SystemRoot = $env:SystemRoot } })) {
+        $e = @{}; foreach ($k in $controlled.Keys) { $e[$k] = $controlled[$k] }; foreach ($k in $variant.Extra.Keys) { $e[$k] = $variant.Extra[$k] }
+        $ident2 = $e.Clone(); $ident2.GIT_AUTHOR_NAME = 'p'; $ident2.GIT_AUTHOR_EMAIL = 'p@example.invalid'; $ident2.GIT_COMMITTER_NAME = 'p'; $ident2.GIT_COMMITTER_EMAIL = 'p@example.invalid'
+        $ident2.GIT_AUTHOR_DATE = '2026-01-01T00:00:00Z'; $ident2.GIT_COMMITTER_DATE = '2026-01-01T00:00:00Z'
+        Say "### $($variant.Name)"
+        Say ''
+        Remove-Item -Recurse -Force -LiteralPath (Join-Path $ctl '.git') -ErrorAction SilentlyContinue
+        Show 'git version' (G @('version') -Directory $ctl -Environment $e -Clean)
+        Show 'git --exec-path' (G @('--exec-path') -Directory $ctl -Environment $e -Clean)
+        Show 'git init --initial-branch=main --object-format=sha1 --ref-format=files' (G ($baseline + @('init', '-q', '--initial-branch=main', '--object-format=sha1', '--ref-format=files', $ctl)) -Directory $ctl -Environment $e -Clean)
+        Show 'git config --list --show-origin --show-scope' (G ($baseline + @('config', '--list', '--show-origin', '--show-scope')) -Directory $ctl -Environment $e -Clean)
+        Show 'git status --porcelain=v2 -z (NUL shown as |)' ([pscustomobject]@{ Code = 0; Out = ((G ($baseline + @('status', '--porcelain=v2', '-z', '--untracked-files=all')) -Directory $ctl -Environment $e -Clean).Out -replace "`0", '|'); Err = '' })
+        $blob = G ($baseline + @('hash-object', '-w', '--no-filters', '--', 'f.txt')) -Directory $ctl -Environment $e -Clean
+        Show 'git hash-object -w --no-filters' $blob
+        $index = Join-Path $WorkDir 'controlled-index'
+        Remove-Item -Force -LiteralPath $index -ErrorAction SilentlyContinue
+        $ie = $e.Clone(); $ie.GIT_INDEX_FILE = $index
+        Show 'GIT_INDEX_FILE=<private> git update-index --add --cacheinfo' (G ($baseline + @('update-index', '--add', '--cacheinfo', "100644,$($blob.Out.Trim()),f.txt")) -Directory $ctl -Environment $ie -Clean)
+        $tree = G ($baseline + @('write-tree')) -Directory $ctl -Environment $ie -Clean
+        Show 'git write-tree (private index)' $tree
+        $commit = G ($baseline + @('commit-tree', '-m', 'init', $tree.Out.Trim())) -Directory $ctl -Environment $ident2 -Clean
+        Show 'git commit-tree (explicit identities and dates)' $commit
+        Show 'git update-ref refs/heads/main <commit> <zero>' (G ($baseline + @('update-ref', 'refs/heads/main', $commit.Out.Trim(), '0000000000000000000000000000000000000000')) -Directory $ctl -Environment $e -Clean)
+        Show 'git config --local ai-dev.probe true' (G ($baseline + @('config', '--local', 'ai-dev.probe', 'true')) -Directory $ctl -Environment $e -Clean)
+        Show 'git rev-parse HEAD; git cat-file -t HEAD' (G ($baseline + @('rev-parse', 'HEAD')) -Directory $ctl -Environment $e -Clean)
+    }
+} catch { Fail 'controlled' $_ }
 
 if ($sections.Count) { Say "Sections that failed: $($sections -join ', ')." }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null
