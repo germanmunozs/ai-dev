@@ -97,17 +97,14 @@ Say ''
 # Each section runs in its own try, so a failure is reported and the next
 # section still runs; the report is written whatever happens.
 $sections = [System.Collections.Generic.List[string]]::new()
-function Section([string]$name, [scriptblock]$body) {
-    try { . $body }
-    catch {
-        Say "**Section failed:** $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
-        Say ''
-        $sections.Add($name)
-    }
+function Fail([string]$name, $record) {
+    Say "**Section failed:** $($record.Exception.Message) (line $($record.InvocationInfo.ScriptLineNumber))"
+    Say ''
+    $sections.Add($name)
 }
 
 # ---------------------------------------------------------------- (1) layout
-Section 'layout' {
+try {
 Say '## (1) Layout'
 Say ''
 Show 'git version --build-options' (G @('version', '--build-options'))
@@ -146,10 +143,10 @@ foreach ($launcher in @($Git, (Join-Path $root 'cmd\git.exe'), (Join-Path $root 
     Block (Redact (($diff | Sort-Object) -join "`n"))
 }
 
-}
+} catch { Fail 'layout' $_ }
 
 # ------------------------------------------------------- (2) configuration sources
-Section 'sources' {
+try {
 Say '## (2) Configuration, attribute and ignore sources'
 Say ''
 $home1 = Join-Path $WorkDir 'home'
@@ -262,10 +259,10 @@ try {
     foreach ($path in $appended.Keys) { [System.IO.File]::WriteAllBytes($path, $appended[$path]) }
 }
 
-}
+} catch { Fail 'sources' $_ }
 
 # ---------------------------------------------------------- (3) defaults
-Section 'defaults' {
+try {
 Say '## (3) Git for Windows defaults and their effect'
 Say ''
 Say 'Contents of the installation''s own configuration files:'
@@ -334,10 +331,10 @@ try {
     }
 } finally { Pop-Location }
 
-}
+} catch { Fail 'defaults' $_ }
 
 # ---------------------------------------------------------- (4) ownership
-Section 'ownership' {
+try {
 Say '## (4) Ownership and safe.directory'
 Say ''
 Block ((Run -File 'whoami.exe' -Arguments @('/user', '/fo', 'list')).Out + "`n" + ((Run -File 'whoami.exe' -Arguments @('/groups', '/fo', 'csv', '/nh')).Out -split "`n" | Where-Object { $_ -match 'Administrators|Mandatory Label' }) -join "`n")
@@ -363,10 +360,10 @@ foreach ($label in $owners.Keys) {
     Show '  git status, the runner''s own HOME' (G @('status', '--porcelain') -Directory $dir)
 }
 
-}
+} catch { Fail 'ownership' $_ }
 
 # ------------------------------------------------- (5) faults and interruption
-Section 'faults' {
+try {
 Say '## (5) Faults, interruption and sharing on NTFS'
 Say ''
 $fault = Join-Path $WorkDir 'fault'
@@ -440,7 +437,7 @@ Show 'core.fsync and core.fsyncMethod effective defaults (git config --get, then
 Say "Volume of the work directory:"
 Block ((Run -File 'fsutil.exe' -Arguments @('fsinfo', 'volumeinfo', ([System.IO.Path]::GetPathRoot($WorkDir)))).Out)
 
-}
+} catch { Fail 'faults' $_ }
 
 if ($sections.Count) { Say "Sections that failed: $($sections -join ', ')." }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null
