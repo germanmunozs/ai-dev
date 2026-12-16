@@ -199,9 +199,13 @@ $attrCandidates = [ordered]@{
     mingwetc    = Join-Path $mingw 'etc\gitattributes'
     mingwshare  = Join-Path $mingw 'share\git-core\gitattributes'
     xdg         = Join-Path $xdg 'git\attributes'
+    appdata     = Join-Path $env:APPDATA 'Git\attributes'
+    homexdg     = Join-Path $home1 '.config\git\attributes'
 }
 $ignoreCandidates = [ordered]@{
     xdg      = Join-Path $xdg 'git\ignore'
+    appdata  = Join-Path $env:APPDATA 'Git\ignore'
+    homexdg  = Join-Path $home1 '.config\git\ignore'
     rootetc  = Join-Path $root 'etc\gitignore'
     mingwetc = Join-Path $mingw 'etc\gitignore'
 }
@@ -248,6 +252,15 @@ try {
     Say 'Ignore sentinels:'
     foreach ($name in $ignoreCandidates.Keys) { [System.IO.File]::WriteAllText((Join-Path $repo "probe-ignored-$name.txt"), "x`n") }
     Show 'git check-ignore -v probe-ignored-*.txt' (G (@('check-ignore', '-v', '--no-index') + ($ignoreCandidates.Keys | ForEach-Object { "probe-ignored-$_.txt" })) -Directory $repo -Environment @{ HOME = $home1; XDG_CONFIG_HOME = $xdg } -Unset @('GIT_CONFIG_NOSYSTEM'))
+    Show 'git check-attr -a probe-target.txt (HOME set, XDG_CONFIG_HOME unset)' (G @('check-attr', '-a', 'probe-target.txt') -Directory $repo -Environment @{ HOME = $home1 } -Unset @('XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM'))
+    Show 'git check-ignore -v probe-ignored-*.txt (HOME set, XDG_CONFIG_HOME unset)' (G (@('check-ignore', '-v', '--no-index') + ($ignoreCandidates.Keys | ForEach-Object { "probe-ignored-$_.txt" })) -Directory $repo -Environment @{ HOME = $home1 } -Unset @('XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM'))
+    # Only one of the two user-wide locations present: the APPDATA one alone.
+    $homeXdgFiles = @((Join-Path $home1 '.config\git\config'), (Join-Path $home1 '.config\git\attributes'), (Join-Path $home1 '.config\git\ignore'))
+    $saved = @{}
+    foreach ($f in $homeXdgFiles) { if (Test-Path -LiteralPath $f) { $saved[$f] = [System.IO.File]::ReadAllBytes($f); Remove-Item -Force -LiteralPath $f } }
+    Show 'Sentinels read, HOME set, XDG_CONFIG_HOME unset, only APPDATA\Git present' (G @('config', '--get-regexp', '--show-origin', '--show-scope', '^probe\.') -Directory $repo -Environment @{ HOME = $home1 } -Unset @('XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM'))
+    Show 'git check-attr -a probe-target.txt, only APPDATA\Git present' (G @('check-attr', '-a', 'probe-target.txt') -Directory $repo -Environment @{ HOME = $home1 } -Unset @('XDG_CONFIG_HOME', 'GIT_CONFIG_NOSYSTEM'))
+    foreach ($f in $saved.Keys) { [System.IO.File]::WriteAllBytes($f, $saved[$f]) }
 
     Say 'GIT_TRACE2 of one status, for the files Git opens that trace2 reports:'
     $trace = Join-Path $WorkDir "trace2-$Label.txt"
@@ -416,6 +429,7 @@ foreach ($variant in @(@{ Name = 'stdin closed'; Env = @{} }, @{ Name = 'GIT_ASK
 # ... failed. Should I try again? (y/n)".
 [System.IO.File]::WriteAllText((Join-Path $fault 'held.txt'), "h`n")
 [void](G @('add', 'held.txt') -Directory $fault -Environment $ident -Unset @('GIT_CONFIG_NOSYSTEM'))
+[void](G @('commit', '-q', '-m', 'held') -Directory $fault -Environment $ident -Unset @('GIT_CONFIG_NOSYSTEM'))
 foreach ($variant in @(@{ Name = 'stdin closed'; Env = @{} }, @{ Name = 'GIT_ASK_YESNO=false'; Env = @{ GIT_ASK_YESNO = 'false' } })) {
     $stream = [System.IO.File]::Open((Join-Path $fault 'held.txt'), 'Open', 'Read', 'Read')
     try {
@@ -427,7 +441,7 @@ foreach ($variant in @(@{ Name = 'stdin closed'; Env = @{} }, @{ Name = 'GIT_ASK
     } finally { $stream.Dispose() }
     Show '  afterwards: git ls-files held.txt; held.txt exists' ([pscustomobject]@{ Code = 0; Out = ((G @('ls-files', '--', 'held.txt') -Directory $fault).Out + "exists: $(Test-Path -LiteralPath (Join-Path $fault 'held.txt'))"); Err = '' })
     if (-not (Test-Path -LiteralPath (Join-Path $fault 'held.txt'))) { [System.IO.File]::WriteAllText((Join-Path $fault 'held.txt'), "h`n") }
-    [void](G @('add', 'held.txt') -Directory $fault -Environment $ident -Unset @('GIT_CONFIG_NOSYSTEM'))
+    [void](G @('reset', '-q', '--hard') -Directory $fault -Environment $ident -Unset @('GIT_CONFIG_NOSYSTEM'))
 }
 # Same with the index held open, for git add.
 $index = Join-Path $fault '.git\index'
