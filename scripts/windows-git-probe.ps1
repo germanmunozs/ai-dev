@@ -45,7 +45,8 @@ function Run {
     $info.RedirectStandardError = $true
     foreach ($name in $Unset) { [void]$info.Environment.Remove($name) }
     foreach ($key in $Environment.Keys) { $info.Environment[$key] = [string]$Environment[$key] }
-    $process = [System.Diagnostics.Process]::Start($info)
+    try { $process = [System.Diagnostics.Process]::Start($info) }
+    catch { return [pscustomobject]@{ Code = 'not started'; Out = ''; Err = $_.Exception.Message } }
     $process.StandardInput.Close()
     $stdout = $process.StandardOutput.ReadToEndAsync()
     $stderr = $process.StandardError.ReadToEndAsync()
@@ -93,7 +94,20 @@ Say "Runner: $env:RUNNER_OS $env:RUNNER_ARCH ($env:ImageOS $env:ImageVersion); O
 Say "Git invoked: ``$Git``."
 Say ''
 
+# Each section runs in its own try, so a failure is reported and the next
+# section still runs; the report is written whatever happens.
+$sections = [System.Collections.Generic.List[string]]::new()
+function Section([string]$name, [scriptblock]$body) {
+    try { . $body }
+    catch {
+        Say "**Section failed:** $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
+        Say ''
+        $sections.Add($name)
+    }
+}
+
 # ---------------------------------------------------------------- (1) layout
+Section 'layout' {
 Say '## (1) Layout'
 Say ''
 Show 'git version --build-options' (G @('version', '--build-options'))
@@ -132,7 +146,10 @@ foreach ($launcher in @($Git, (Join-Path $root 'cmd\git.exe'), (Join-Path $root 
     Block (Redact (($diff | Sort-Object) -join "`n"))
 }
 
+}
+
 # ------------------------------------------------------- (2) configuration sources
+Section 'sources' {
 Say '## (2) Configuration, attribute and ignore sources'
 Say ''
 $home1 = Join-Path $WorkDir 'home'
@@ -245,7 +262,10 @@ try {
     foreach ($path in $appended.Keys) { [System.IO.File]::WriteAllBytes($path, $appended[$path]) }
 }
 
+}
+
 # ---------------------------------------------------------- (3) defaults
+Section 'defaults' {
 Say '## (3) Git for Windows defaults and their effect'
 Say ''
 Say 'Contents of the installation''s own configuration files:'
@@ -308,13 +328,16 @@ try {
     Say 'Its local configuration:'
     Block (Get-Content -Raw -LiteralPath (Join-Path $WorkDir 'repo2\.git\config'))
     Show 'git rev-parse --path-format=absolute --git-dir --git-common-dir --show-toplevel' (G @('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir', '--show-toplevel') -Directory $repo -Environment $env3)
-    $short = (Run -File 'cmd.exe' -Arguments @('/d', '/c', 'for %I in ("' + $repo + '") do @echo %~sI')).Out.Trim()
+    $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($repo).ShortPath
     if ($short -and $short -ne $repo) {
         Show "git rev-parse --show-toplevel from the 8.3 name $short" (G @('rev-parse', '--path-format=absolute', '--show-toplevel') -Directory $short -Environment $env3)
     }
 } finally { Pop-Location }
 
+}
+
 # ---------------------------------------------------------- (4) ownership
+Section 'ownership' {
 Say '## (4) Ownership and safe.directory'
 Say ''
 Block ((Run -File 'whoami.exe' -Arguments @('/user', '/fo', 'list')).Out + "`n" + ((Run -File 'whoami.exe' -Arguments @('/groups', '/fo', 'csv', '/nh')).Out -split "`n" | Where-Object { $_ -match 'Administrators|Mandatory Label' }) -join "`n")
@@ -340,7 +363,10 @@ foreach ($label in $owners.Keys) {
     Show '  git status, the runner''s own HOME' (G @('status', '--porcelain') -Directory $dir)
 }
 
+}
+
 # ------------------------------------------------- (5) faults and interruption
+Section 'faults' {
 Say '## (5) Faults, interruption and sharing on NTFS'
 Say ''
 $fault = Join-Path $WorkDir 'fault'
@@ -414,6 +440,10 @@ Show 'core.fsync and core.fsyncMethod effective defaults (git config --get, then
 Say "Volume of the work directory:"
 Block ((Run -File 'fsutil.exe' -Arguments @('fsinfo', 'volumeinfo', ([System.IO.Path]::GetPathRoot($WorkDir)))).Out)
 
+}
+
+if ($sections.Count) { Say "Sections that failed: $($sections -join ', ')." }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null
 [System.IO.File]::WriteAllText($Out, ($report -join "`n") + "`n")
 Write-Output "wrote $Out"
+if ($sections.Count) { exit 1 }
