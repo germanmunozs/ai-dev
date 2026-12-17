@@ -70,7 +70,11 @@ func ResolveStateRoot(goos string, lookupEnv func(string) (string, bool)) (Obser
 		}
 		return ObservedPath{}, &StateRootError{Reason: ReasonAuditUnavailable, Detail: variable + " is unset or empty"}
 	}
-	clean, err := absoluteBase([]byte(base))
+	absolute := absoluteBase
+	if goos == "windows" {
+		absolute = absoluteWindowsBase
+	}
+	clean, err := absolute([]byte(base))
 	if err != nil {
 		return ObservedPath{}, err
 	}
@@ -89,6 +93,31 @@ func lookupHome(lookupEnv func(string) (string, bool)) string {
 func lookupLocalAppData(lookupEnv func(string) (string, bool)) string {
 	local, _ := lookupEnv("LOCALAPPDATA")
 	return local
+}
+
+// absoluteBase validates an environment-provided base directory and drops
+// its trailing slashes.
+func absoluteBase(base []byte) ([]byte, error) {
+	refuse := func(detail string) ([]byte, error) {
+		return nil, &StateRootError{Reason: ReasonAuditUnavailable, Detail: detail}
+	}
+	if base[0] != '/' {
+		return refuse("base directory is not absolute")
+	}
+	if bytes.IndexByte(base, 0) >= 0 {
+		return refuse("base directory contains NUL")
+	}
+	trimmed := bytes.TrimRight(base, "/")
+	if len(trimmed) == 0 {
+		return []byte("/"), nil
+	}
+	for _, component := range bytes.Split(trimmed[1:], []byte("/")) {
+		switch string(component) {
+		case "", ".", "..":
+			return refuse("base directory has an empty, '.' or '..' component")
+		}
+	}
+	return trimmed, nil
 }
 
 func joinPath(base, relative []byte) []byte {

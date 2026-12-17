@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// T098 (Feature 020, research-git.md G-01): on Windows a path is absolute in
-// Git's form, an upper-case drive letter, a colon and forward slashes.
-func TestIsAbsolutePathWindows(t *testing.T) {
+// T098 (Feature 020, research-git.md G-01): Git runs on Windows only with
+// paths in its form, an upper-case drive letter, a colon and forward slashes.
+func TestIsHostAbsolutePathWindows(t *testing.T) {
 	for path, want := range map[string]bool{
 		"C:/":              true,
 		"C:/Users/u":       true,
@@ -30,13 +30,13 @@ func TestIsAbsolutePathWindows(t *testing.T) {
 		"C:/a\x00b":        false,
 		"\xc3:/x":          false,
 	} {
-		if got := IsAbsolutePath([]byte(path)); got != want {
-			t.Errorf("IsAbsolutePath(%q) = %v, want %v", path, got, want)
+		if got := IsHostAbsolutePath([]byte(path)); got != want {
+			t.Errorf("IsHostAbsolutePath(%q) = %v, want %v", path, got, want)
 		}
 	}
 }
 
-func TestAbsoluteBaseWindows(t *testing.T) {
+func TestAbsoluteWindowsBase(t *testing.T) {
 	for in, want := range map[string]string{
 		`C:\Users\u\AppData\Local`: "C:/Users/u/AppData/Local",
 		"c:/Users/u/":              "C:/Users/u",
@@ -45,9 +45,9 @@ func TestAbsoluteBaseWindows(t *testing.T) {
 		`C:/a\b`:                   "C:/a/b",
 		`D:\a b\ü`:                 "D:/a b/ü",
 	} {
-		got, err := absoluteBase([]byte(in))
+		got, err := absoluteWindowsBase([]byte(in))
 		if err != nil || string(got) != want {
-			t.Errorf("absoluteBase(%q) = %q, %v; want %q", in, got, err, want)
+			t.Errorf("absoluteWindowsBase(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
 	for _, in := range []string{
@@ -74,10 +74,10 @@ func TestAbsoluteBaseWindows(t *testing.T) {
 		"C:/a\x01b",
 		"C:/\xff",
 	} {
-		_, err := absoluteBase([]byte(in))
+		_, err := absoluteWindowsBase([]byte(in))
 		var rootErr *StateRootError
 		if !errors.As(err, &rootErr) || rootErr.Reason != ReasonAuditUnavailable {
-			t.Errorf("absoluteBase(%q) = %v, want an %s refusal", in, err, ReasonAuditUnavailable)
+			t.Errorf("absoluteWindowsBase(%q) = %v, want an %s refusal", in, err, ReasonAuditUnavailable)
 		}
 	}
 }
@@ -142,7 +142,6 @@ func TestEnvironmentProfileWindows(t *testing.T) {
 	for _, bad := range []string{
 		`C:\Users\u\AppData\Local\ai-dev\state\git`,
 		"C:/Users/u/AppData/Local/ai-dev/state/git/",
-		"/Users/u/state/git",
 		"c:/Users/u/state/git",
 		"//server/share/git",
 	} {

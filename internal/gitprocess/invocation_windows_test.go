@@ -8,17 +8,18 @@ import (
 	"github.com/germanmunozs/ai-dev/internal/gitmanager"
 )
 
-// T098 (Feature 020, research-git.md G-01): Git's executable, working
-// directory, index file and private leaves are absolute in Git's form on
-// Windows, an upper-case drive letter, a colon and forward slashes.
+// T098 (Feature 020, research-git.md G-01): an invocation is built with a
+// path in either of Git's forms; the runner starts Git on Windows only with
+// Git for Windows' form, an upper-case drive letter, a colon and forward
+// slashes.
 func TestAbsolutePathWindows(t *testing.T) {
-	for _, path := range []string{"C:/", "C:/Users/u/project", "D:/a b/ü"} {
+	for _, path := range []string{"C:/", "C:/Users/u/project", "D:/a b/ü", "/home/u"} {
 		if err := absolutePath([]byte(path)); err != nil {
 			t.Errorf("absolutePath(%q) = %v", path, err)
 		}
 	}
 	for _, path := range []string{
-		"", "C:", "C:x", "c:/x", `C:\x`, "/x", `\x`, "//server/share", `\\server\share`,
+		"", "C:", "C:x", "c:/x", `C:\x`, `\x`, `\\server\share`,
 		`\\?\C:\x`, `\\.\pipe\x`, "C:/a\x00b",
 	} {
 		if err := absolutePath([]byte(path)); err == nil {
@@ -74,7 +75,7 @@ func TestNewInvocationWindows(t *testing.T) {
 	if _, err := newInvocation(OpIdentifyVersion, "C:/Program Files/Git/mingw64/bin/git.exe", []string{"version"}, directory, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, executable := range []string{`C:\Program Files\Git\mingw64\bin\git.exe`, "git.exe", "/usr/bin/git"} {
+	for _, executable := range []string{`C:\Program Files\Git\mingw64\bin\git.exe`, "git.exe", "c:/git.exe"} {
 		if _, err := newInvocation(OpIdentifyVersion, executable, []string{"version"}, directory, nil, nil); err == nil {
 			t.Errorf("newInvocation(%q) accepted", executable)
 		}
