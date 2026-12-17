@@ -3,6 +3,7 @@ package gitmanager
 import (
 	"bytes"
 	"fmt"
+	"runtime"
 )
 
 // EnvironmentProfileVersion names the private Git subprocess environment
@@ -12,6 +13,11 @@ const EnvironmentProfileVersion = "ai-dev.git-environment/v1"
 // WindowsDeferral is the detail of Git Management's platform_unsupported
 // refusal on native Windows until v0.9.0 (F020-FR-020).
 const WindowsDeferral = "Git Management on native Windows arrives in ai-dev v0.9.0; until then use ai-dev inside WSL2"
+
+// windowsGitEnabled lets the Windows tests reach Git Management's Windows
+// code while the T082 refusal stays in production (Feature 020, T099).
+// T092 removes it.
+var windowsGitEnabled bool
 
 // StateRootError reports why the canonical Git state root cannot be
 // resolved. Inspect turns it into a warning; plan and apply refuse with
@@ -31,6 +37,8 @@ func (e *StateRootError) Error() string {
 //   - macOS: $HOME/Library/Application Support/ai-dev/state/git
 //   - Linux: $XDG_STATE_HOME/ai-dev/git, or $HOME/.local/state/ai-dev/git
 //     when XDG_STATE_HOME is unset or empty
+//   - Windows: %LOCALAPPDATA%/ai-dev/state/git in Git's path form, only
+//     while windowsGitEnabled; otherwise the v0.9.0 deferral (T082)
 //
 // The root ends in exactly one "git" segment. A base must be absolute and
 // is never resolved against the working directory; trailing slashes are
@@ -48,12 +56,19 @@ func ResolveStateRoot(goos string, lookupEnv func(string) (string, bool)) (Obser
 			base, suffix = lookupHome(lookupEnv), ".local/state/ai-dev/git"
 		}
 	case "windows":
-		return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: WindowsDeferral}
+		if !windowsGitEnabled || runtime.GOOS != "windows" {
+			return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: WindowsDeferral}
+		}
+		base, suffix = lookupLocalAppData(lookupEnv), "ai-dev/state/git"
 	default:
 		return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: "unsupported operating system " + goos}
 	}
 	if base == "" {
-		return ObservedPath{}, &StateRootError{Reason: ReasonAuditUnavailable, Detail: "HOME is unset or empty"}
+		variable := "HOME"
+		if goos == "windows" {
+			variable = "LOCALAPPDATA"
+		}
+		return ObservedPath{}, &StateRootError{Reason: ReasonAuditUnavailable, Detail: variable + " is unset or empty"}
 	}
 	clean, err := absoluteBase([]byte(base))
 	if err != nil {
@@ -71,29 +86,9 @@ func lookupHome(lookupEnv func(string) (string, bool)) string {
 	return home
 }
 
-// absoluteBase validates an environment-provided base directory and drops
-// its trailing slashes.
-func absoluteBase(base []byte) ([]byte, error) {
-	refuse := func(detail string) ([]byte, error) {
-		return nil, &StateRootError{Reason: ReasonAuditUnavailable, Detail: detail}
-	}
-	if base[0] != '/' {
-		return refuse("base directory is not absolute")
-	}
-	if bytes.IndexByte(base, 0) >= 0 {
-		return refuse("base directory contains NUL")
-	}
-	trimmed := bytes.TrimRight(base, "/")
-	if len(trimmed) == 0 {
-		return []byte("/"), nil
-	}
-	for _, component := range bytes.Split(trimmed[1:], []byte("/")) {
-		switch string(component) {
-		case "", ".", "..":
-			return refuse("base directory has an empty, '.' or '..' component")
-		}
-	}
-	return trimmed, nil
+func lookupLocalAppData(lookupEnv func(string) (string, bool)) string {
+	local, _ := lookupEnv("LOCALAPPDATA")
+	return local
 }
 
 func joinPath(base, relative []byte) []byte {

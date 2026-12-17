@@ -242,7 +242,7 @@ func BuildIdentify(op Operation, executable string, selectors map[string]string,
 }
 
 func newInvocation(op Operation, executable string, args []string, directory []byte, environment []string, stdin []byte) (gitmanager.GitInvocation, error) {
-	if !strings.HasPrefix(executable, "/") || strings.ContainsRune(executable, 0) {
+	if !gitmanager.IsAbsolutePath([]byte(executable)) || strings.ContainsRune(executable, 0) {
 		return gitmanager.GitInvocation{}, refuse(op, gitmanager.ReasonPlanInvalid, "executable is not an absolute path")
 	}
 	if err := absolutePath(directory); err != nil {
@@ -445,7 +445,7 @@ func refName(name []byte) error {
 }
 
 func absolutePath(path []byte) error {
-	if len(path) == 0 || path[0] != '/' {
+	if !gitmanager.IsAbsolutePath(path) {
 		return fmt.Errorf("not an absolute path")
 	}
 	if bytes.IndexByte(path, 0) >= 0 {

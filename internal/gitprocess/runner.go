@@ -88,10 +88,10 @@ func validateInvocation(invocation gitmanager.GitInvocation) ([]string, error) {
 	refuse := func(detail string) ([]string, error) {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidInvocation, detail)
 	}
-	if !strings.HasPrefix(invocation.Executable, "/") || strings.ContainsRune(invocation.Executable, 0) {
+	if !gitmanager.IsAbsolutePath([]byte(invocation.Executable)) || strings.ContainsRune(invocation.Executable, 0) {
 		return refuse("executable is not an absolute path")
 	}
-	if !strings.HasPrefix(invocation.Directory, "/") || strings.ContainsRune(invocation.Directory, 0) {
+	if !gitmanager.IsAbsolutePath([]byte(invocation.Directory)) || strings.ContainsRune(invocation.Directory, 0) {
 		return refuse("working directory is not an absolute path")
 	}
 	for _, arg := range invocation.Args {
@@ -117,7 +117,7 @@ func validateInvocation(invocation gitmanager.GitInvocation) ([]string, error) {
 	var leaves []string
 	for _, name := range []string{"HOME", "XDG_CONFIG_HOME"} {
 		leaf, present := values[name]
-		if !present || !strings.HasPrefix(leaf, "/") {
+		if !present || !gitmanager.IsAbsolutePath([]byte(leaf)) {
 			return refuse(name + " is not the private absolute leaf")
 		}
 		leaves = append(leaves, leaf)
