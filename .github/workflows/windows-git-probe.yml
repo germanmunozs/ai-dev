@@ -1,0 +1,69 @@
+# Feature 020 (T088, research R-21): measures Git for Windows on GitHub's
+# Windows runners for the research addendum specs/020-windows-native/
+# research-git.md: the installation layout, every configuration, attribute
+# and ignore source Git reads, Git for Windows' defaults, ownership and
+# safe.directory, and Git's behavior under faults on NTFS. It runs
+# scripts/windows-git-probe.ps1 for the runner's Git and for PortableGit
+# 2.45.0 (the minimum, pinned by SHA-256; x64 only, so it runs emulated on
+# windows-11-arm) and uploads one Markdown report per runner and Git. It
+# builds and changes nothing of ai-dev.
+#
+#   gh workflow run windows-git-probe.yml --ref <branch>
+#   gh run download <run-id>
+name: windows-git-probe
+
+on:
+  workflow_dispatch:
+  # A dispatch needs the workflow on the default branch; a pull request
+  # that changes the probe runs it too.
+  pull_request:
+    paths:
+      - .github/workflows/windows-git-probe.yml
+      - scripts/windows-git-probe.ps1
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PORTABLE_GIT_URL: https://github.com/git-for-windows/git/releases/download/v2.45.0.windows.1/PortableGit-2.45.0-64-bit.7z.exe
+      # From the release notes of Git for Windows v2.45.0.windows.1.
+      PORTABLE_GIT_SHA256: e9caf1cab7d2c1dc531a07c48445d84a8b27fae129ca7244e0d4f7b1e4949f60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PortableGit 2.45.0 from the verified release asset
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'PortableGit.7z.exe'
+          Invoke-WebRequest -UseBasicParsing -OutFile $archive $env:PORTABLE_GIT_URL
+          $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          if ($hash -ne $env:PORTABLE_GIT_SHA256) { throw "PortableGit SHA-256 $hash does not match" }
+          $dir = Join-Path $env:RUNNER_TEMP 'PortableGit'
+          $p = Start-Process -FilePath $archive -ArgumentList "-o`"$dir`"", '-y' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "extraction failed: $($p.ExitCode)" }
+          & "$dir\cmd\git.exe" version
+          "PORTABLE_GIT=$dir\cmd\git.exe" >> $env:GITHUB_ENV
+      - name: Probe the runner's Git
+        run: |
+          $git = (Get-Command git).Source
+          ./scripts/windows-git-probe.ps1 -Git $git -Label 'runner' -WorkDir (Join-Path $env:RUNNER_TEMP 'probe-runner') -Out "reports/${{ matrix.os }}-runner.md"
+      - name: Probe PortableGit 2.45.0
+        if: always()
+        run: ./scripts/windows-git-probe.ps1 -Git $env:PORTABLE_GIT -Label 'portable-2.45.0' -WorkDir (Join-Path $env:RUNNER_TEMP 'probe-portable') -Out "reports/${{ matrix.os }}-portable-2.45.0.md"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: git-probe-${{ matrix.os }}
+          path: reports
+          if-no-files-found: error
