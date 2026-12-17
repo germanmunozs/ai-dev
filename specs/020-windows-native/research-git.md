@@ -1,7 +1,7 @@
 # Research addendum: Git Management on Windows (R-21)
 
 **Feature**: 020 · **Task**: T088 · **Covers**: FR-021 · **Date**: 2026-12-16
-**Status**: proposed, pending the owner's approval. T089 does not start until the owner approves it.
+**Status**: approved by the owner on 2026-12-16, with the recommended answer to Q1–Q3.
 
 This addendum resolves R-21 of [research.md](research.md) with measurements, as 008's evidence rule requires. It decides what Git Management (008) must model, or refuse, to keep every 008 guarantee on native Windows. It does not relax any 008 requirement; where Windows cannot be evaluated exactly, the answer is a refusal with `attributes_incompatible` (FR-021), or with the reason 008 already uses for the same condition.
 
@@ -36,7 +36,7 @@ The same commit and tree object IDs came out of all four reports under 008's con
 1. **Verified layout:** a Windows toolchain is accepted only when its exec path is `<root>/<msys>/libexec/git-core` with `<msys>` one of `mingw64`, `ucrt64`, `clangarm64`, and `<root>\<msys>\bin\git.exe` has the same content as `<exec path>\git.exe`. Its layout is `ConfigFiles: <root>\etc\gitconfig`, `AttributeFiles: <root>\etc\gitattributes`, `MustBeAbsent: <root>\<msys>\etc\gitconfig, <root>\<msys>\etc\gitattributes, %ProgramData%\Git\config`. The must-be-absent files are not read by the measured versions; requiring them absent costs nothing on a normal installation and keeps an unmeasured version from reading a file 008 did not evaluate. Any other layout is refused (`git_capability_missing`, as today for an unknown layout).
 2. **Invocation:** `PATH` finds `cmd\git.exe` or `bin\git.exe`, the launchers. On Windows ai-dev runs the real Git, `<root>\<msys>\bin\git.exe`, directly in the controlled environment, never the launcher: the launcher adds environment the controlled environment exists to exclude, and the measurements show the real Git needs none of it. Launcher mode on Windows is the identification of `cmd\git.exe` or `bin\git.exe` in a verified root, by path and by its content differing from the real Git; nothing is frozen beyond the identity, as there is no `DEVELOPER_DIR`. Direct mode is `<msys>\bin\git.exe` itself.
 3. **Identity:** device and inode become the volume serial number and the 128-bit file ID (`FILE_ID_INFO`), the identity `internal/winfs` already uses for the gate store's locks; digests are unchanged.
-4. **Versions:** the minimum stays 2.45.0. Git for Windows publishes no arm64 build before 2.48.1; on `windows-11-arm` the x64 2.45.0 runs emulated and behaves identically. **Owner decision Q1** below.
+4. **Versions:** the minimum stays 2.45.0. Git for Windows publishes no arm64 build before 2.48.1; on `windows-11-arm` the x64 2.45.0 runs emulated and behaves identically. **Owner decision Q1** below: both are accepted.
 
 ## G-02 Configuration, attribute and ignore sources (R-21 item 2)
 
@@ -111,11 +111,13 @@ The same commit and tree object IDs came out of all four reports under 008's con
 5. **Races:** `-race -count=3` on `windows-latest` (amd64; Go has no race detector for windows/arm64).
 6. **Git 2.45.0:** the real-Git suites run on PortableGit 2.45.0 (T090) as `git-minimum` does on Linux, and on the runner's Git.
 
-## Questions for the owner
+## Owner decisions
 
-- **Q1, arm64 minimum:** accept on arm64 both x64 Git for Windows 2.45.0 or later (emulated) and native arm64 2.48.1 or later (recommended: both were measured or are the same code), or require native arm64 2.48.1 or later?
-- **Q2, `%APPDATA%\Git`:** refuse when both user-wide locations exist (recommended, decision G-02.2), and measure PortableGit 2.46.0 in T090 to confirm where reading `%APPDATA%\Git` begins?
-- **Q3, standard user:** add the standard-user ownership test to T090 (recommended), or record standard users as unmeasured in the known limitations?
+Approved on 2026-12-16 ("apruebo el anexo, sí a las tres recomendadas"):
+
+- **Q1, arm64 minimum:** on arm64, both x64 Git for Windows 2.45.0 or later (emulated) and native arm64 2.48.1 or later are accepted.
+- **Q2, `%APPDATA%\Git`:** the inspection refuses when both user-wide locations exist (G-02.2), and T090 measures PortableGit 2.46.0 to confirm where reading `%APPDATA%\Git` begins.
+- **Q3, standard user:** T090 adds the standard-user ownership test.
 
 ## What T089 appends
 
