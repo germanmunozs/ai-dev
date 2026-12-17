@@ -58,7 +58,7 @@ func gitCommand(t *testing.T, dir string, env []string, args ...string) {
 
 func TestInitInspectSubprocess(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("not-yet: T089: Git Management refuses on Windows until v0.9.0")
+		t.Skip("not-yet: T092: Git Management refuses on Windows until v0.9.0")
 	}
 	gitPath, err := exec.LookPath("git")
 	if err != nil {

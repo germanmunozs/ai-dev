@@ -190,8 +190,88 @@
 **Goal**: 008 with every guarantee on Windows. **Independent test**: the 008 suites with Git for Windows on NTFS, including fault, crash, interruption and concurrency matrices, on the runners' Git and on Git 2.45.0.
 
 - [X] T088 [US6] Research addendum `specs/020-windows-native/research-git.md` (research R-21): measure on both runners, with a `workflow_dispatch` probe job, items (1)–(5) of R-21 for the runners' Git and PortableGit 2.45.0 (pinned SHA-256); propose the verified layouts, the configuration and attribute sources to evaluate, the handling of `core.autocrlf`, `core.symlinks`, `core.fscache`, `core.longpaths`, ownership and `safe.directory`, and the test matrices. **Owner approval required before T089.** Covers FR-021. Approved by the owner on 2026-12-16 with the recommended answers to Q1–Q3.
-- [ ] T089 [US6] Run `/speckit-converge` (or extend this file by hand) to append the implementation tasks the approved addendum implies, in the format of this file, for `internal/gitprocess` (identity, process), `internal/gitmanager` (path, inspect, index, fileops, projectconfig, source, allowlist, planoutput), `internal/gitstore` (filesystem, lock, record, store, audit, authorization) and `internal/planoutput`, each with `*_windows.go` files and tests written first. Covers FR-021.
-- [ ] T090 [US6] CI job `git-minimum-windows` in `.github/workflows/ci.yml`: PortableGit 2.45.0 pinned by SHA-256, installed in a verified layout from the addendum, running the real-Git suites (`./internal/gitprocess ./internal/gitmanager ./internal/gitstore ./internal/app ./cmd/ai-dev`); the sentinel tests (T018) run on Windows. Covers FR-021.
+- [X] T089 [US6] Run `/speckit-converge` (or extend this file by hand) to append the implementation tasks the approved addendum implies, in the format of this file, for `internal/gitprocess` (identity, process), `internal/gitmanager` (path, inspect, index, fileops, projectconfig, source, allowlist, planoutput), `internal/gitstore` (filesystem, lock, record, store, audit, authorization) and `internal/planoutput`, each with `*_windows.go` files and tests written first. Covers FR-021.
+Tasks T098–T117 come from T089 and implement the approved addendum ([research-git.md](research-git.md), decisions G-01–G-05). Common rules for them:
+- **Path form:** on Windows an `ObservedPath` holds an absolute path in Git's form: an upper-case drive letter, a colon and forward slashes, such as `C:/Users/x/project`. Git for Windows reports paths in that form (`--exec-path`, `--show-toplevel`, `gitdir:` files), and Win32 accepts it. Backslashes are converted on input. Refused: UNC (`//server/share`), device and `\\?\` paths, drive-relative (`C:x`), rooted without a drive (`/x`), any component that `winfs.ValidName` refuses, and an 8.3 short name whose long name differs. These are refused with the reason the caller already uses for a non-absolute or invalid path.
+- **The T082 refusal stays** until T092. Until then the Windows state root is reached only through `gitmanager.windowsGitEnabled`, a package variable that is false in production and set by the Windows tests. T092 deletes it.
+- Each POSIX file named below gets a Windows sibling. The `*_other.go` stubs keep failing closed for every other platform. No new cross-platform layer.
+- Tests come first and fail before their implementation task. Each task is complete when its tests pass in the `windows` job on both runners, with the run id recorded under "Implementation record".
+
+- [ ] T098 [P] [US6] Tests for the path form and the state root, written before T099: `internal/gitmanager/pathform_windows_test.go` covers `absoluteBase`, `joinPath`, `ObservedPath.Validate`, `ResolveStateRoot("windows", …)` with `windowsGitEnabled`, `%LOCALAPPDATA%/ai-dev/state/git` and an owner-only DACL, `LOCALAPPDATA` unset or relative, and `GitEnvironmentEntries` leaves. `internal/gitprocess/invocation_windows_test.go` covers `absolutePath` and the runner's private-leaf check. Each refused form in "Path form" above has a case, and so does a mixed-separator input that is accepted after conversion. Covers FR-021.
+- [ ] T099 [US6] Path form and state root: `internal/gitmanager/pathform_windows.go` and `pathform_posix.go` take the platform part of `absoluteBase`, and `internal/gitprocess/pathform_windows.go` and `pathform_posix.go` the platform part of `absolutePath` and of the runner's leaf check in `runner.go`. On Windows, `statepaths.go` resolves `%LOCALAPPDATA%\ai-dev\state\git` in path form, created with `winfs.MkdirAllOwnerOnly` and checked with `winfs.ValidateOwnerOnly`, behind `windowsGitEnabled`. `ResolveStateRoot` still returns `WindowsDeferral` while that variable is false. Covers FR-021.
+- [ ] T100 [P] [US6] Tests in `internal/gitprocess`, written before T101 (G-01.2–4, G-05.1):
+  - `identity_windows_test.go`: identity is the volume serial plus `FILE_ID_INFO`. Two copies with the same content have different identities and the same digest.
+  - `locate_windows_test.go`, extended: `cmd\git.exe` and `bin\git.exe` in a verified root resolve to `<msys>\bin\git.exe` in launcher mode, and `<msys>\bin\git.exe` is direct mode. A launcher outside a verified root, or one whose content equals the real Git, is refused with `git_capability_missing`.
+  - `process_windows_test.go`: a timed-out Git and the children it started end through the Job Object (`TerminateProcess`), with no process left behind. Standard input is closed.
+  - Minimum version (Q1): x64 2.45.0 or later is accepted on both architectures, native arm64 2.48.1 or later on arm64, and anything older is refused with today's reason.
+  - The tests run the runner's Git and PortableGit 2.45.0 in 008's controlled environment.
+  Covers FR-021.
+- [ ] T101 [US6] `internal/gitprocess`: `identity_windows.go` (`deviceInode` from `winfs`' volume serial and file ID), launcher resolution in `locate_windows.go`, and `process_windows.go` (the `internal/system` Job Object in place of `process_posix.go`'s process group). `identify.go` gets the Windows launcher mode with no `DEVELOPER_DIR` and the per-architecture minimum. `process_other.go` and `identity_other.go` exclude `windows`. Covers FR-021.
+- [ ] T102 [P] [US6] Tests `internal/gitmanager/toolchain_windows_test.go`, written before T103 (G-01.1):
+  - Exec paths `<root>/<msys>/libexec/git-core`, one for each of `mingw64`, `ucrt64` and `clangarm64`, are accepted only when `<root>\<msys>\bin\git.exe` has the same content as `<exec path>\git.exe`.
+  - `ConfigFiles` is `<root>/etc/gitconfig` and `AttributeFiles` is `<root>/etc/gitattributes`.
+  - `MustBeAbsent` lists `<root>/<msys>/etc/gitconfig`, `<root>/<msys>/etc/gitattributes` and `%ProgramData%/Git/config`. Each one, when planted, refuses.
+  - Any other exec path or msys name is refused with `git_capability_missing`.
+  - Both runners' Git and PortableGit 2.45.0 are checked for real.
+  Covers FR-021.
+- [ ] T103 [US6] Windows layouts in `internal/gitmanager/toolchain.go`, with the Windows part in `toolchain_windows.go` and the POSIX layouts unchanged. Covers FR-021.
+- [ ] T104 [P] [US6] Tests `internal/gitmanager/configeval_windows_test.go`, written before T105 (G-02):
+  - The configuration order table of G-02. `GIT_CONFIG_NOSYSTEM` and `GIT_ATTR_NOSYSTEM` are honored independently.
+  - `HOME` resolution: `HOME`, else `HOMEDRIVE`+`HOMEPATH` when that is a directory, else `USERPROFILE`. A relative or UNC `HOME` refuses.
+  - `%APPDATA%\Git\{config,attributes,ignore}`: when only that one exists, it is read from 2.46 on and ignored on 2.45. When both it and `$HOME\.config\git\<name>` exist and `XDG_CONFIG_HOME` is unset, the inspection refuses with `attributes_incompatible`.
+  - The `core.excludesfile` and `core.attributesfile` defaults use the chosen directory.
+  - `includeIf "gitdir:"` refuses, while `gitdir/i:` and `onbranch:` are evaluated.
+  - A real-Git cross-check with sentinel files, as the T088 probe does, confirms each row against the runner's Git and PortableGit 2.45.0.
+  Covers FR-021.
+- [ ] T105 [US6] Configuration sources on Windows: `internal/gitmanager/config.go` (the order, and "absolute for the platform" in place of `'/'`); `inspect.go` (`ExcludesFilePath`, the attributes default, and `~/` expansion with the Windows `HOME`); `attributes.go` and `ignore.go` for the global files; and `internal/app/gitinit.go`, plus wherever else the 008 commands build the user environment, for the `HOME` resolution and the `APPDATA` value. Covers FR-021.
+- [ ] T106 [P] [US6] Tests for Git for Windows' defaults, written before T107 (G-03):
+  - `internal/gitprocess/invocation_windows_test.go`: `core.longpaths` is in the replayed keys and `core.fscache` is not.
+  - `internal/gitmanager/inspect_windows_test.go`: a `status` or diff whose standard error reports a path it could not open is an observation error. A real 261-character directory with `core.longpaths=false` refuses, and with `true` it plans.
+  - `internal/gitmanager/initrepo_windows_test.go`: the postconditions of `init` accept exactly `core.filemode=false`, `core.ignorecase=true` and `core.symlinks=false` written by Git, and refuse any other key.
+  - `core.autocrlf=true` with a CRLF file gives the conversion risk already modeled.
+  Covers FR-021.
+- [ ] T107 [US6] Defaults: `replayableKeys` in `internal/gitprocess/invocation.go` and `replayKeys` in `internal/gitmanager/inspect.go` gain `core.longpaths`. The standard-error rule goes in the status and diff readers. The init postconditions go in `internal/gitmanager/postconditions.go`, for Windows only. Covers FR-021.
+- [ ] T108 [P] [US6] Tests for inspection on NTFS, written before T109 (G-04 and 008's inspection):
+  - `internal/gitmanager/path_windows_test.go`: `ResolveProjectRoot`, `locateRepository`, `.git` files holding `gitdir: C:/…`, the ancestor repository, a junction or symbolic link where 008 refuses a symlink, and an 8.3 or case-variant spelling of the root.
+  - Ownership (G-04.1): the user's SID and, when elevated with Administrators enabled, `BUILTIN\Administrators` are accepted. `NT AUTHORITY\LOCAL SERVICE`, set with `icacls /setowner`, is `dubious_ownership`, reported and never repaired.
+  - `internal/gitmanager/inspect_windows_test.go`: lock state, sequencer state, `HEAD` (symbolic and detached), loose and packed refs, a held ref lock, the index (including a held one), and linked worktrees.
+  Covers FR-021.
+- [ ] T109 [US6] `internal/gitmanager/path_windows.go` and `inspect_windows.go`, the Windows siblings of `path_posix.go` and `inspect_posix.go`, built on `os.Root`, `winfs.OpenShared`, `winfs.IsReparseFile`, `winfs.SameFile` and `winfs.ValidName`. The owner check compares SIDs in place of `ownershipIncompatibilities`' UIDs (the model field generalizes from `OwnerUID` to an owner identity, and the POSIX value is unchanged). `path_other.go` excludes `windows`. Covers FR-021.
+- [ ] T110 [P] [US6] Tests for 008's mutations on NTFS, written before T111:
+  - `internal/gitmanager/fileops_windows_test.go`: `readNoFollow` refuses a reparse point; the directory flush.
+  - `index_windows_test.go`: the 13 `index.lock` ownership, race and replacement steps of 008 (008 T082), with the lock and the index held without delete sharing.
+  - `projectconfig_windows_test.go`, `source_windows_test.go` and `allowlist_windows_test.go`: the literal-file metadata identity is the file ID, size and last write time.
+  - `internal/gitmanager/planoutput_test.go` runs on Windows through `internal/planoutput`'s Windows writer.
+  Covers FR-021.
+- [ ] T111 [US6] `internal/gitmanager/fileops_windows.go`, `index_windows.go`, `projectconfig_windows.go`, `source_windows.go` and `allowlist_windows.go`. Renames go through `winfs.Rename` with the 2 s `winfs.RenameRetry` (G-05.4), and flushes use the gate store's `FlushFileBuffers` (R-04). The build constraint of `planoutput_posix.go` widens to `windows`. `index_other.go` excludes `windows`. Covers FR-021.
+- [ ] T112 [P] [US6] Tests for `internal/gitstore` on Windows, written before T113:
+  - `filesystem_windows_test.go`: `ObserveFilesystem` and `ProbePrimitives` accept local NTFS and refuse network, mapped and non-NTFS volumes, through `winfs.CheckVolume`.
+  - `lock_windows_test.go`: `AcquireApplyLock` excludes a second process, follows the project through a rename, and is keyed by volume serial and file ID.
+  - `store_windows_test.go`: `Open` refuses a state root that is not owner-only.
+  - `record_test.go`, `audit_test.go` and `authorization_test.go` run on Windows.
+  - Race tests with `-race -count=3` on `windows-latest` (G-05.5).
+  Covers FR-021.
+- [ ] T113 [US6] `internal/gitstore`:
+  - `filesystem_windows.go`.
+  - `lock_windows.go`: `LockFileEx` on a lock file under the state root, as the gate store's `lock_nt.go` does (T040–T041).
+  - `record_windows.go`: `os.Root`, flushed temporaries, and `winfs.Rename` with the retry.
+  - `store_windows.go`.
+  - The build constraints of `audit.go` and `authorization.go` widen to `windows`, and `unsupported_other.go` excludes `windows`.
+  Covers FR-021.
+- [ ] T114 [US6] Port the POSIX-only test files of `internal/gitmanager` and `internal/gitstore` (38 files tagged `(darwin && !ios) || (linux && !android)`):
+  - Widen each tag to `windows` where the behavior is platform-neutral.
+  - Give each POSIX-specific helper a Windows sibling. The `*-sentinel.sh` helpers become the T018 sentinel program, so T018 is done here.
+  - Skip the rest only with a reason from the plan's "Windows skip list" (T023), and list each skip under "Implementation record".
+  - Remove `internal/gitmanager|internal/gitstore` from the U1000 exception of `.github/workflows/ci.yml` (T039).
+  Covers FR-021.
+- [ ] T115 [P] [US6] The 008 matrices on Windows (G-05.1–3):
+  - Crash: `internal/gitmanager/faultmatrix_windows_test.go` and `internal/app/gitmanagement_crash_windows_test.go` (the Windows sibling of `gitmanagement_crash_test.go`), with `TerminateProcess` of the ai-dev process and its job at each durable step of 008 T110, and the same recovery assertions.
+  - Interruption: `internal/app/gitmanagement_interrupt_windows_test.go` (the Windows sibling of `gitmanagement_interrupt_test.go`), with `CTRL_BREAK_EVENT` to a process in its own console group and the console closed. The second interrupt forces the exit (R-11).
+  - I/O faults: `internal/gitmanager/iofault_windows_test.go`, with EIO, ENOSPC and EDQUOT through the existing seams, plus a sharing violation and access denied from a handle held without delete sharing at each rename of the store and on Git's ref and index. A Git row that fails this way is an ordinary Git failure.
+  Covers FR-021.
+- [ ] T116 [US6] Run and fix until green (or skip-listed) the 008 suites of `internal/app` and `cmd/ai-dev` on Windows (`init inspect`, `init plan`, `init apply`, `init reconcile`, the `init` wizard and the cockpit's Repository panel; `gitwindows_test.go`, which asserts the T082 refusal, keeps asserting it while `windowsGitEnabled` is false), with `windowsGitEnabled` set by their test helpers. Each fix is listed under "Implementation record". Covers FR-021.
+- [ ] T117 [US6] Independent review of T099–T115 before the phase PR is merged, as T060 did for phase 3. T093 then reviews the whole phase against 008's threat model. Record the implementing agent, the reviewing agent and, if both are from the same vendor, why (M1).
+- [ ] T090 [US6] CI job `git-minimum-windows` in `.github/workflows/ci.yml`: PortableGit 2.45.0 pinned by SHA-256, installed in a verified layout from the addendum, running the real-Git suites (`./internal/gitprocess ./internal/gitmanager ./internal/gitstore ./internal/app ./cmd/ai-dev`); the sentinel tests (T018) run on Windows. Besides 2.45.0, the job measures PortableGit 2.46.0 (pinned by SHA-256) for the `%APPDATA%\Git` rows of T103 (addendum Q2), and it runs the ownership cases of T107 as a local standard user created on the runner (addendum Q3). Covers FR-021.
 - [ ] T091 [US6] Evidence scenario 11 (the 008 quickstart with Git for Windows) in `windows-evidence.yml` and the evidence driver.
 
 ## Phase 10: Polish and release v0.9.0 (plan phase 8)
@@ -207,7 +287,7 @@
 - US2 (phase 3) needs phase 2. US3 (phase 4) needs T038 (terminal) and the harness of phase 2; it does not need US2's gate store, except for the cockpit's actions, which are exercised against fakes.
 - US4 (phase 5) needs phase 2; T072 needs T046 (launcher rule).
 - US1 (phase 6) needs nothing from US2–US4 to build archives, but its evidence workflow (T078) runs every scenario, so it is completed last among v0.8.0 stories. US5 (phase 7) needs T033 (cache) and T080 shares the swap with T076.
-- Phase 8 needs phases 3–7. Phase 9 needs the owner's approval of T088. Phase 10 needs phase 9.
+- Phase 8 needs phases 3–7. Phase 9 needs the owner's approval of T088. Within it, T099 comes first. T101, T103, T105 and T107 follow their tests and are independent of each other. T109 needs T099 and T101. T111 and T113 need T109. T114–T116 need T111 and T113. T090 needs T114. T117 and T091 come last. Phase 10 needs phase 9.
 - Priority note: US1 is P1 in the spec but ships in plan phase 5, because installing a Windows binary is only useful once the features it carries work; until then, the CI builds and tests the Windows binary.
 
 ## Parallel examples
@@ -216,6 +296,7 @@
 - Phase 3: T040, T042, T044, T050 together; T096 after T046; T045 after T044; T052 after T051; T054 and T056 together.
 - Phase 5: T066, T068, T071 together.
 - Phase 6–7: T074, T075 together; T079 alongside T075.
+- Phase 9: T098, T100, T102, T104 and T106 together; T108 after T099; T110 and T112 together; T115 alongside T116.
 
 ## Implementation strategy
 
@@ -226,6 +307,7 @@
 
 ## Implementation record
 
+- 2026-12-17 — T089: T098–T117 appended to phase 9 by hand, from the approved addendum (G-01–G-05). T090 gains the 2.46.0 measurement (Q2) and the standard-user ownership run (Q3). The new IDs start at T098 because T097 is phase 4's. Decisions taken here, not in the addendum: on Windows `ObservedPath` uses Git's path form (`C:/…`), and the T082 refusal stays until T092, with the Windows code reachable only through `windowsGitEnabled`. The two `not-yet: T089` skips now name the tasks that remove them: T101 for `internal/gitprocess/runner_test.go` and T092 for `cmd/ai-dev/init_inspect_test.go`, since a binary test cannot set `windowsGitEnabled`.
 - 2026-12-16 — T088 (PR #138): research addendum `research-git.md` approved by the owner on 2026-12-16, with the recommended answers to Q1 (x64 2.45.0+ emulated and native arm64 2.48.1+ both accepted on arm64), Q2 (refuse when both `%APPDATA%\Git` and `$HOME\.config\git` exist; T090 measures PortableGit 2.46.0) and Q3 (T090 adds a standard-user ownership test). Evidence: probe run 49912425668 (`scripts/windows-git-probe.ps1`, workflow `windows-git-probe.yml`), both runners, the runner's Git and PortableGit 2.45.0; earlier probe runs 49910388184, 49910822787, 49911106361, 49911636818 and 49912142408 fixed the probe itself. CI run 49913133387 (commit `adb9705`), every job green.
 - 2026-12-12 — Phase 6 (PR #133): T082–T087 done; v0.8.0 released on 2026-12-16 (T087). Evidence: CI run 49411619049 and windows-evidence run 49411619057 (commit `db70ce2`, the last), every job green; the owner checked scenarios 3, 6 and 9 of that run on 2026-12-15 (T085). Earlier runs: 49377002137 and 49377002110 (commit `87acf18`), 48932806083 and 48932806122 (commit `9fb0a6f`, the reviewed one), 49372488952 and 49372489150 (commit `9e27145`; CI failed in `TestUpdateInstalls` on both Windows runners, whose fake `gh` was not an `.exe` after R7, fixed in `87acf18`). Deviations, each with its reason:
   - T082: the detail is one constant, `gitmanager.WindowsDeferral`, returned by `ResolveStateRoot` for `windows` (every `init` command, the wizard and the cockpit's Repository panel resolve the state root first, before any Git runs), and by the fail-closed `ResolveProjectRoot`, `WritePlanOutput` and the Git state store's `unsupportedError` when built for Windows. `statepaths.go`'s consumers needed no change. The test, `internal/app/gitwindows_test.go`, runs on every host with `GOOS` set to `windows` (on Windows the composition is the real one) and checks that `inspect`, `plan`, `apply` and `reconcile`, text and JSON, give the same exit code and stream as on another unsupported platform and that the text differs only in the detail. `git commit validate` runs no Git and keeps no state, so it is not refused anywhere; the test checks that it validates on Windows. The cockpit test's `not-yet: T082` case now asserts the refusal on Windows. Evidence scenario 10 runs the test. `completion`'s summary now names PowerShell.

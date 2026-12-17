@@ -10,7 +10,7 @@ import (
 // planOutputParentCheck accepts a plan output's directory on Windows only
 // on a local NTFS volume of a fixed disk (Feature 020, research R-07).
 // Git Management's filesystem observation comes to Windows in v0.9.0
-// (T089); the plan outputs of `new` and `advise` need only the volume.
+// (T112–T113); the plan outputs of `new` and `advise` need only the volume.
 func planOutputParentCheck(func(string) (gitmanager.FilesystemObservation, error)) func(string) error {
 	return func(parent string) error {
 		if winfs.CheckVolume(parent) != nil {
