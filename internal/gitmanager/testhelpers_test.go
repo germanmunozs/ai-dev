@@ -667,6 +667,31 @@ func newIsolatedGitRepository(t *testing.T, git string) string {
 	return repository
 }
 
+// hostGits are the runner's Git and, when CI provides it, PortableGit
+// (AI_DEV_PORTABLE_GIT names its launcher).
+func hostGits(t *testing.T) []string {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("the runner has no Git: %v", err)
+	}
+	gits := []string{git}
+	if portable := os.Getenv("AI_DEV_PORTABLE_GIT"); portable != "" {
+		gits = append(gits, portable)
+	}
+	return gits
+}
+
+// gitExecPath is what git --exec-path reports in an isolated environment.
+func gitExecPath(t *testing.T, git string) string {
+	t.Helper()
+	observation := runIsolatedGit(t, git, t.TempDir(), hostileGitSentinels{}, "", nil, "--exec-path")
+	if observation.err != nil {
+		t.Fatalf("%s --exec-path: %v: %s", git, observation.err, observation.output)
+	}
+	return strings.TrimSuffix(observation.output, "\n")
+}
+
 func gitIdentityEnvironment() []string {
 	return []string{
 		"GIT_AUTHOR_NAME=Synthetic Author",

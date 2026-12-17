@@ -1,6 +1,9 @@
 package gitmanager
 
-import "strings"
+import (
+	"os"
+	"strings"
+)
 
 // toolchainLayout is where a frozen toolchain reads its own configuration
 // and attributes, lowest precedence first. Git compiles these paths in and
@@ -14,9 +17,24 @@ type toolchainLayout struct {
 	MustBeAbsent [][]byte
 }
 
+// presentUnverifiedFiles are the files of MustBeAbsent that exist.
+func (l toolchainLayout) presentUnverifiedFiles() [][]byte {
+	var present [][]byte
+	for _, file := range l.MustBeAbsent {
+		if _, err := os.Lstat(string(file)); err == nil {
+			present = append(present, file)
+		}
+	}
+	return present
+}
+
 // resolveToolchainLayout derives the layout from the frozen exec path
-// <prefix>/libexec/git-core.
+// <prefix>/libexec/git-core. An exec path on a drive is Git for Windows'
+// (toolchain_windows.go); the POSIX layouts follow.
 func resolveToolchainLayout(tool GitToolIdentity) (toolchainLayout, bool) {
+	if isDrivePath([]byte(tool.ExecPath)) {
+		return resolveWindowsLayout(tool)
+	}
 	if tool.ExecPath == "/usr/lib/git-core" {
 		// Debian and Ubuntu: prefix /usr with the exec path in lib, and
 		// sysconfdir /etc, as the /usr layout below.

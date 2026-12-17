@@ -164,10 +164,8 @@ func (s *inspection) evaluateConfig(layout toolchainLayout, budget *Budget) Conf
 	}
 	config := EvaluateConfig(in)
 	s.incompatibilities = append(s.incompatibilities, config.Incompatibilities...)
-	for _, file := range layout.MustBeAbsent {
-		if pathExists(string(file)) {
-			s.incompatible(ReasonAttributesIncompatible, "a toolchain file of unverified use is present")
-		}
+	for range layout.presentUnverifiedFiles() {
+		s.incompatible(ReasonAttributesIncompatible, "a toolchain file of unverified use is present")
 	}
 	s.obs.ConfigurationObservationState = config.State
 	if config.State == ObservationObserved {
