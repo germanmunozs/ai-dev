@@ -3,6 +3,7 @@ package gitprocess
 import (
 	"errors"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -133,7 +134,13 @@ func TestOperationMatrixRows(t *testing.T) {
 			if !reflect.DeepEqual(invocation.Args, row.args) {
 				t.Fatalf("argv\n got %q\nwant %q", invocation.Args, row.args)
 			}
-			if invocation.Executable != "/usr/bin/git" || invocation.Directory != testProject {
+			// A launcher is run itself, except on Windows, where every
+			// invocation runs the real Git (Feature 020, research-git.md G-01.2).
+			executable := "/usr/bin/git"
+			if runtime.GOOS == "windows" {
+				executable = "/opt/git/libexec/git-core/git"
+			}
+			if invocation.Executable != executable || invocation.Directory != testProject {
 				t.Fatalf("executable %q directory %q", invocation.Executable, invocation.Directory)
 			}
 			if string(invocation.Stdin) != string(row.params.Stdin) {

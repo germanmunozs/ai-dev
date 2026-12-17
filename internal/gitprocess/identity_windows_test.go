@@ -146,11 +146,25 @@ func windowsGits(t *testing.T) []string {
 	return gits
 }
 
+// installationRoot is the root of the Git for Windows installation git
+// belongs to, whether PATH names its launcher (<root>\cmd\git.exe) or its
+// real Git (<root>\<msys>\bin\git.exe), as on the runners.
+func installationRoot(git string) string {
+	dir := filepath.Dir(git)
+	parent := filepath.Dir(dir)
+	for _, msys := range msysNames {
+		if strings.EqualFold(filepath.Base(parent), msys) {
+			return filepath.Dir(parent)
+		}
+	}
+	return parent
+}
+
 func TestIdentifyWindowsLauncherRunsTheRealGit(t *testing.T) {
 	for _, git := range windowsGits(t) {
-		t.Run(filepath.Base(filepath.Dir(filepath.Dir(git))), func(t *testing.T) {
+		t.Run(filepath.Base(installationRoot(git)), func(t *testing.T) {
 			environment, directory := windowsEnvironment(t)
-			launcher := filepath.Join(filepath.Dir(filepath.Dir(git)), "cmd", "git.exe")
+			launcher := filepath.Join(installationRoot(git), "cmd", "git.exe")
 			if _, err := os.Stat(launcher); err != nil {
 				t.Fatalf("no cmd launcher beside %s: %v", git, err)
 			}
@@ -158,7 +172,7 @@ func TestIdentifyWindowsLauncherRunsTheRealGit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			root := gitForm(t, filepath.Dir(filepath.Dir(launcher)))
+			root := gitForm(t, installationRoot(git))
 			msys := strings.TrimSuffix(strings.TrimPrefix(tool.ExecPath, root+"/"), "/libexec/git-core")
 			switch msys {
 			case "mingw64", "ucrt64", "clangarm64":
@@ -206,7 +220,7 @@ func TestIdentifyWindowsRefusesUnverifiedLaunchers(t *testing.T) {
 	}
 	environment, directory := windowsEnvironment(t)
 	probe, err := Identify(context.Background(), gitmanager.InvocationModeLauncher,
-		filepath.Join(filepath.Dir(filepath.Dir(git)), "cmd", "git.exe"), nil, environment, directory)
+		filepath.Join(installationRoot(git), "cmd", "git.exe"), nil, environment, directory)
 	if err != nil {
 		t.Fatal(err)
 	}
