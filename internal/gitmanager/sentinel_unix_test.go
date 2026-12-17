@@ -12,7 +12,7 @@ import (
 )
 
 // The sentinel helpers are shell scripts that Git runs. They come to
-// Windows with Git Management (Feature 020, phase 9: T089, T090), built
+// Windows with Git Management (Feature 020, phase 9: T114, T090), built
 // as Go programs; until then Git Management refuses on Windows.
 
 func TestHostileGitSentinelsRecordRealGitInvocations(t *testing.T) {
