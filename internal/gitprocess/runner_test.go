@@ -29,7 +29,7 @@ type hostileFixture struct {
 func requireGit(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("not-yet: T101: Git runner tests need a supported POSIX platform")
+		t.Skip("not-yet: T114: the hostile fixture's sentinels are shell scripts until T114")
 	}
 	git, err := exec.LookPath("git")
 	if err != nil {

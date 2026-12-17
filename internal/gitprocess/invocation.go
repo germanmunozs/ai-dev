@@ -218,7 +218,7 @@ func Build(op Operation, ctx Context, p Parameters) (gitmanager.GitInvocation, e
 		// repository (review R-04).
 		environment = append(environment, "GIT_DIR="+string(ctx.Directory)+"/.git")
 	}
-	return newInvocation(op, ctx.Tool.InvocationPath, args, ctx.Directory, environment, p.Stdin)
+	return newInvocation(op, invocationExecutable(ctx.Tool), args, ctx.Directory, environment, p.Stdin)
 }
 
 // BuildIdentify returns one of the two toolchain identification rows. They
