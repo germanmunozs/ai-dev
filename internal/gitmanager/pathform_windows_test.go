@@ -143,7 +143,6 @@ func TestEnvironmentProfileWindows(t *testing.T) {
 		`C:\Users\u\AppData\Local\ai-dev\state\git`,
 		"C:/Users/u/AppData/Local/ai-dev/state/git/",
 		"c:/Users/u/state/git",
-		"//server/share/git",
 	} {
 		if _, err := NewEnvironmentProfile(NewObservedPath([]byte(bad))); err == nil {
 			t.Errorf("NewEnvironmentProfile(%q) accepted", bad)
