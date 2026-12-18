@@ -128,3 +128,7 @@ func readNoFollow(path string) ([]byte, fileStat, error) {
 	data, err := io.ReadAll(file)
 	return data, identity, err
 }
+
+// planOutputNameCheck is Windows' name rule for a plan file's name: one
+// Windows stores and lists exactly as given (research R-08).
+var planOutputNameCheck = winfs.ValidName

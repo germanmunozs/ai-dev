@@ -17,7 +17,12 @@ func TestWritePlanOutputWindows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := PlanOutputRequest{WorkingDir: filepath.FromSlash(project), Inspection: GitInspection{ProjectIdentity: root.Identity}}
+	// The parent check with a filesystem 008 classifies; NTFS comes with
+	// gitstore's Windows observer (T113).
+	supported := func(string) (FilesystemObservation, error) {
+		return FilesystemObservation{GOOS: "darwin", FilesystemType: "apfs", MountIdentity: "/ fsid=1:2", DeviceDecimal: "1", InodeDecimal: "2", Local: true}, nil
+	}
+	req := PlanOutputRequest{WorkingDir: filepath.FromSlash(project), Inspection: GitInspection{ProjectIdentity: root.Identity}, ObserveFilesystem: supported}
 	data := []byte(`{"plan":1}`)
 	outside := physicalTempDir(t)
 	req.Path = filepath.FromSlash(outside + "/plan.json")
@@ -37,6 +42,20 @@ func TestWritePlanOutputWindows(t *testing.T) {
 			t.Errorf("%s: %+v", path, rejection)
 		}
 	}
+	for name, path := range map[string]string{"reserved name": outside + "/CON.json", "trailing dot": outside + "/plan.json."} {
+		req.Path = filepath.FromSlash(path)
+		if _, rejection := WritePlanOutput(req, data); rejection == nil || rejection.Reason != ReasonUnsafeOutputPath {
+			t.Errorf("%s: %+v", name, rejection)
+		}
+	}
+	req.ObserveFilesystem = func(string) (FilesystemObservation, error) {
+		return FilesystemObservation{GOOS: "linux", FilesystemType: "tmpfs", MountIdentity: "tmp", DeviceDecimal: "1", InodeDecimal: "2", Local: true}, nil
+	}
+	req.Path = filepath.FromSlash(outside + "/unsupported.json")
+	if _, rejection := WritePlanOutput(req, data); rejection == nil || rejection.Reason != ReasonUnsafeOutputPath {
+		t.Errorf("unsupported filesystem: %+v", rejection)
+	}
+	req.ObserveFilesystem = supported
 	original := planOutputWrite
 	t.Cleanup(func() { planOutputWrite = original })
 	planOutputWrite = func(file *os.File, data []byte) error {

@@ -32,6 +32,7 @@ func WritePlanOutput(req PlanOutputRequest, data []byte) (string, *PlanRejection
 		Prohibited:  prohibitedAreas(req.Inspection),
 		CheckPath:   CheckPathBytes,
 		CheckParent: ProductionParentCheck(req.ObserveFilesystem),
+		CheckName:   planOutputNameCheck,
 		WriteData:   planOutputWrite,
 	}, data)
 	if rejection != nil {

@@ -68,3 +68,6 @@ func regularStat(st fileStat) bool { return st.Mode&syscall.S_IFMT == syscall.S_
 func sameInode(a, b syscall.Stat_t) bool {
 	return deviceNumber(&a) == deviceNumber(&b) && a.Ino == b.Ino
 }
+
+// planOutputNameCheck is not used off Windows.
+var planOutputNameCheck func(string) error
