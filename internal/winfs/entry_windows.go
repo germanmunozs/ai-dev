@@ -87,3 +87,21 @@ func CurrentOwners() ([]string, error) {
 	}
 	return owners, nil
 }
+
+// CreateExclusive creates path, which must not exist as any entry (a
+// symbolic link or junction there is an existing entry), for reading and
+// writing. Unlike os.OpenFile, the handle allows delete sharing, so the
+// file can be renamed or removed while it stays open, as on POSIX.
+func CreateExclusive(path string) (*os.File, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, &os.PathError{Op: "create", Path: path, Err: err}
+	}
+	h, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return nil, &os.PathError{Op: "create", Path: path, Err: err}
+	}
+	return os.NewFile(uintptr(h), path), nil
+}

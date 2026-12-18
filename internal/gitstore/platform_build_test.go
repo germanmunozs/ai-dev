@@ -13,14 +13,16 @@ import (
 // moves from the fallback to its own files task by task (Feature 020).
 func TestFeature008PlatformBuildSelection(t *testing.T) {
 	posix := map[string][]string{
-		"../gitmanager": {"allowlist_posix.go", "index_posix.go", "inspect_posix.go", "path_posix.go", "planoutput_posix.go",
-			"projectconfig_posix.go", "source_posix.go"},
+		"../gitmanager": {"allowlist_posix.go", "fileops_posix.go", "inspect_posix.go", "path_posix.go", "planoutput_posix.go",
+			"source_posix.go"},
 	}
+	// Built for Windows as well since Feature 020 phase 9.
+	alsoWindows := map[string]map[string]bool{"../gitmanager": {"planoutput_posix.go": true}}
 	fallback := map[string][]string{"../gitmanager": {"path_other.go", "index_other.go"}, "../gitprocess": {"identity_other.go"}}
 	// Feature 020 phase 9 brings 008 to Windows file by file: a fallback
 	// listed here is replaced by its Windows sibling on windows.
 	windowsSibling := map[string]map[string]string{
-		"../gitmanager": {"path_other.go": "path_windows.go"},
+		"../gitmanager": {"path_other.go": "path_windows.go", "index_other.go": "fileops_windows.go"},
 		"../gitprocess": {"identity_other.go": "identity_windows.go"},
 	}
 	perOS := map[string]map[string]string{
@@ -47,7 +49,7 @@ func TestFeature008PlatformBuildSelection(t *testing.T) {
 					selected[name] = true
 				}
 				for _, name := range posix[dir] {
-					if selected[name] != target.supported {
+					if selected[name] != (target.supported || target.goos == "windows" && alsoWindows[dir][name]) {
 						t.Errorf("%s/%s selected=%t on a supported=%t target", dir, name, selected[name], target.supported)
 					}
 				}
