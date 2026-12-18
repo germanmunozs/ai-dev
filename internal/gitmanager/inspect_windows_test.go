@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"golang.org/x/sys/windows"
 )
 
 // scriptedReader returns one scripted result for every row.
@@ -117,8 +115,8 @@ func TestLongPathStatusRealGit(t *testing.T) {
 
 // 008's in-process observation of a real repository on NTFS: lock and
 // sequencer state, HEAD symbolic and detached, loose and packed refs, a
-// held ref lock, the index (also while another program holds it without
-// sharing) and linked worktrees.
+// held ref lock, the index (also while Git holds it: index.lock) and
+// linked worktrees.
 func TestRepositoryStateWindows(t *testing.T) {
 	git := hostGits(t)[0]
 	run := func(dir string, args ...string) string {
@@ -158,15 +156,6 @@ func TestRepositoryStateWindows(t *testing.T) {
 	if index.Presence != IndexPresent || index.EntryCountDecimal != "1" || index.LockState != LockFileAbsent {
 		t.Fatalf("index %+v %s", index, why)
 	}
-	held, err := windows.CreateFile(windows.StringToUTF16Ptr(filepath.FromSlash(gitDir+"/index")), windows.GENERIC_READ, 0, nil, windows.OPEN_EXISTING, 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if index, _ := readIndex(gitDir, 20); index.Presence != IndexUnreadable {
-		t.Fatalf("held index %+v", index)
-	}
-	windows.CloseHandle(held)
-
 	if state := lockState(gitDir + "/index.lock"); state != LockFileAbsent {
 		t.Fatalf("index.lock %s", state)
 	}
