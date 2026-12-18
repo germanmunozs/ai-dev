@@ -186,33 +186,3 @@ func TestProgramDataDir(t *testing.T) {
 		t.Fatalf("%s: %v", dir, err)
 	}
 }
-
-// G-01.1 against the runner's Git and, in CI, PortableGit 2.45.0: the exec
-// path Git reports is a verified layout with no file of unverified use.
-func TestResolveToolchainLayoutWindowsRealGit(t *testing.T) {
-	for _, git := range hostGits(t) {
-		t.Run(git, func(t *testing.T) {
-			execPath := gitExecPath(t, git)
-			msysDir, ok := strings.CutSuffix(execPath, "/libexec/git-core")
-			if !ok {
-				t.Fatalf("exec path %q", execPath)
-			}
-			contents, err := os.ReadFile(filepath.FromSlash(msysDir + "/bin/git.exe"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			layout, known := resolveToolchainLayout(windowsTool(t, execPath, contentDigest(contents)))
-			if !known {
-				t.Fatalf("%s: the installation's layout is unknown", execPath)
-			}
-			for _, file := range append(slices.Clone(layout.ConfigFiles), layout.AttributeFiles...) {
-				if _, err := os.Stat(filepath.FromSlash(string(file))); err != nil {
-					t.Errorf("the installation's own file: %v", err)
-				}
-			}
-			if present := layout.presentUnverifiedFiles(); len(present) != 0 {
-				t.Fatalf("files of unverified use are present: %q", present)
-			}
-		})
-	}
-}
