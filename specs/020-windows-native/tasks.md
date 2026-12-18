@@ -207,14 +207,14 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
   - The tests run the runner's Git and PortableGit 2.45.0 in 008's controlled environment.
   Covers FR-021.
 - [X] T101 [US6] `internal/gitprocess`: `identity_windows.go` (`deviceInode` from `winfs`' volume serial and file ID), launcher resolution in `locate_windows.go`, and `process_windows.go` (the `internal/system` Job Object in place of `process_posix.go`'s process group). `identify.go` gets the Windows launcher mode with no `DEVELOPER_DIR` and the per-architecture minimum. `process_other.go` and `identity_other.go` exclude `windows`. Covers FR-021.
-- [ ] T102 [P] [US6] Tests `internal/gitmanager/toolchain_windows_test.go`, written before T103 (G-01.1):
+- [X] T102 [P] [US6] Tests `internal/gitmanager/toolchain_windows_test.go`, written before T103 (G-01.1):
   - Exec paths `<root>/<msys>/libexec/git-core`, one for each of `mingw64`, `ucrt64` and `clangarm64`, are accepted only when `<root>\<msys>\bin\git.exe` has the same content as `<exec path>\git.exe`.
   - `ConfigFiles` is `<root>/etc/gitconfig` and `AttributeFiles` is `<root>/etc/gitattributes`.
   - `MustBeAbsent` lists `<root>/<msys>/etc/gitconfig`, `<root>/<msys>/etc/gitattributes` and `%ProgramData%/Git/config`. Each one, when planted, refuses.
   - Any other exec path or msys name is refused with `git_capability_missing`.
   - Both runners' Git and PortableGit 2.45.0 are checked for real.
   Covers FR-021.
-- [ ] T103 [US6] Windows layouts in `internal/gitmanager/toolchain.go`, with the Windows part in `toolchain_windows.go` and the POSIX layouts unchanged. Covers FR-021.
+- [X] T103 [US6] Windows layouts in `internal/gitmanager/toolchain.go`, with the Windows part in `toolchain_windows.go` and the POSIX layouts unchanged. Covers FR-021.
 - [ ] T104 [P] [US6] Tests `internal/gitmanager/configeval_windows_test.go`, written before T105 (G-02):
   - The configuration order table of G-02. `GIT_CONFIG_NOSYSTEM` and `GIT_ATTR_NOSYSTEM` are honored independently.
   - `HOME` resolution: `HOME`, else `HOMEDRIVE`+`HOMEPATH` when that is a directory, else `USERPROFILE`. A relative or UNC `HOME` refuses.
@@ -307,6 +307,12 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-17 — Phase 9 (PR #140, draft): T102–T103 done. Evidence: CI run 50189216241 (commit `2ce8b53`), every job green. Earlier run: 50183045488 (commit `72a9b7f`: both Windows jobs green, but staticcheck found the real-Git helpers unused on Linux and macOS; fixed in `2ce8b53`). Deviations, each with its reason:
+  - An unknown Windows layout is refused with the reason an unknown layout gets today, `attributes_incompatible` from the inspection, not `git_capability_missing`: the addendum says "as today for an unknown layout", and today's reason is `attributes_incompatible`.
+  - `resolveToolchainLayout` sends an exec path on a drive (`X:/…`) to `resolveWindowsLayout` (`toolchain_windows.go`; `toolchain_other.go` knows none off Windows). The content check hashes `<root>/<msys>/bin/git.exe` and `<exec path>/git.exe` at inspection, and both must equal the frozen `EffectiveExecutableDigest`; the MSYS2 name must be spelled exactly as Git reports it. `%ProgramData%` comes from the known folder (`FOLDERID_ProgramData`), not from the environment.
+  - The check of `MustBeAbsent` moved from `inspect.go`'s `pathExists`, which is always false on Windows until T109, to `toolchainLayout.presentUnverifiedFiles` (`os.Lstat`), with the same result on POSIX: one incompatibility for each file present.
+  - "Each one, when planted, refuses" is tested on `presentUnverifiedFiles`, with `%ProgramData%` in a temporary directory; a full `Inspect` on Windows comes with T109–T113 and the matrices of T115.
+  - The real-Git test, `TestResolveToolchainLayoutRealGit` in `toolchain_test.go`, runs on every host (Apple Git, Debian, the `/usr/local` Git of `git-minimum`, Git for Windows), with `hostGits` and `gitExecPath` in `testhelpers_test.go`, the test file allowed to run processes. It checks PortableGit 2.45.0 when `AI_DEV_PORTABLE_GIT` names it, which T090 sets up.
 - 2026-12-17 — Phase 9 (PR #140, draft): T100–T101 done. Evidence: CI run 50158380433 (commit `031635f`), every job green. Earlier runs: 50149968749 (commit `7b868b4`: `TestFeature008PlatformBuildSelection` still expected Windows to use `identity_other.go`; fixed in `9b0c801`) and 50150775185 (commit `9b0c801`: the new tests looked for the launcher under `<msys>\cmd`, because PATH on the runners names the real Git, and `TestOperationMatrixRows` expected a launcher to run itself on Windows; fixed in `031635f`). Deviations, each with its reason:
   - No Job Object. On POSIX the runner only starts Git in its own process group and kills only Git on cancellation (`exec.CommandContext`), not its children. The Windows counterpart is `CREATE_NEW_PROCESS_GROUP`, so the person's Ctrl-C reaches ai-dev and not Git. A Job Object would do more than POSIX does.
   - `runner_test.go`'s hostile fixture stays POSIX-only: its sentinels are shell scripts. Its skip now names T114, which brings the T018 sentinel program; T100 adds Windows tests of its own (`identity_windows_test.go`, `process_windows_test.go`, `internal/winfs/identity_windows_test.go`).
