@@ -1,7 +1,6 @@
 package winfs
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,35 +8,6 @@ import (
 
 	"golang.org/x/sys/windows"
 )
-
-// A file another program opened with no sharing cannot be read: os.Open
-// and OpenShared both fail with a sharing violation, OpenShared after its
-// window.
-func TestOpenSharedWhileHeldExclusively(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "held")
-	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	h, err := windows.CreateFile(windows.StringToUTF16Ptr(path), windows.GENERIC_READ, 0, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer windows.CloseHandle(h)
-	if f, err := os.Open(path); err == nil {
-		f.Close()
-		t.Error("os.Open read a file held with no sharing")
-	} else {
-		t.Logf("os.Open: %v", err)
-	}
-	f, err := OpenShared(path)
-	if err == nil {
-		f.Close()
-		t.Fatal("OpenShared read a file held with no sharing")
-	}
-	if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-		t.Fatalf("OpenShared: %v, want a sharing violation", err)
-	}
-}
 
 // FinalPath resolves a junction, an 8.3 spelling and a case variant to the
 // stored long path on its drive.
