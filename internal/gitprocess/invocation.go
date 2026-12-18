@@ -124,7 +124,9 @@ func refuse(op Operation, reason gitmanager.Reason, detail string) error {
 // replayableKeys are the only configuration values that may be replayed:
 // each changes ordinary status, conversion or ignore results and none can
 // name a command. Anything else cannot be reproduced without risking
-// configured code, so the plan is refused.
+// configured code, so the plan is refused. core.longpaths matters only to
+// Git for Windows, which skips a path beyond 260 characters unless it is
+// true (Feature 020, research-git.md G-03.2).
 var replayableKeys = map[string]bool{
 	"core.attributesfile":         true,
 	"core.autocrlf":               true,
@@ -134,6 +136,7 @@ var replayableKeys = map[string]bool{
 	"core.excludesfile":           true,
 	"core.filemode":               true,
 	"core.ignorecase":             true,
+	"core.longpaths":              true,
 	"core.precomposeunicode":      true,
 	"core.safecrlf":               true,
 	"core.symlinks":               true,
@@ -534,6 +537,7 @@ func controlledEnvironment(op Operation, selectors map[string]string, environmen
 		"SSH_ASKPASS=",
 	}
 	entries = append(entries, environment.GitEnvironmentEntries()...)
+	entries = append(entries, platformEnvironment...)
 	for name, value := range selectors {
 		if name != "DEVELOPER_DIR" || strings.ContainsAny(value, "\x00\n") {
 			return nil, refuse(op, gitmanager.ReasonPlanInvalid, fmt.Sprintf("environment selector %q is not allowed", name))

@@ -63,3 +63,7 @@ func requireToolchainArchitecture(string, string) error { return nil }
 // invocationExecutable is what an invocation runs: the frozen invocation
 // path, launcher or not.
 func invocationExecutable(tool gitmanager.GitToolIdentity) string { return tool.InvocationPath }
+
+// platformEnvironment is added to the controlled environment. Off Windows
+// nothing is inherited, so Git's messages are untranslated already.
+var platformEnvironment []string

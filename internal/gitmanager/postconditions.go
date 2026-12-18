@@ -175,3 +175,19 @@ func preservedPaths(intent ImmutableIntent, observation RepositoryObservation) [
 	}
 	return conditions
 }
+
+// windowsInitPostconditions are the local settings git init writes on
+// Windows into a new repository on NTFS, under the controlled environment
+// (no system configuration): part of init's expected result there
+// (research-git.md G-03.5). A root in Git's drive form is a Windows root;
+// any other root gets none, so POSIX plans are unchanged.
+func windowsInitPostconditions(root []byte) []Condition {
+	if !isDrivePath(root) {
+		return nil
+	}
+	return []Condition{
+		{Kind: ConditionConfigValue, Subject: "core.filemode", Expected: "false"},
+		{Kind: ConditionConfigValue, Subject: "core.ignorecase", Expected: "true"},
+		{Kind: ConditionConfigValue, Subject: "core.symlinks", Expected: "false"},
+	}
+}

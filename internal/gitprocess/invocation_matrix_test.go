@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -172,7 +173,7 @@ func TestOperationMatrixRows(t *testing.T) {
 // editors or askpass programs, literal pathspecs, the frozen private
 // HOME/XDG leaves, and the frozen toolchain selectors.
 func commonEnvironment() []string {
-	return []string{
+	return append(slices.Clone(platformEnvironment), []string{
 		"DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer",
 		"GCM_INTERACTIVE=never",
 		"GIT_ASKPASS=",
@@ -189,7 +190,7 @@ func commonEnvironment() []string {
 		"PAGER=cat",
 		"SSH_ASKPASS=",
 		"XDG_CONFIG_HOME=" + testXDG,
-	}
+	}...)
 }
 
 func assertEnvironment(t *testing.T, got, want []string) {

@@ -167,3 +167,9 @@ func invocationExecutable(tool gitmanager.GitToolIdentity) string {
 	}
 	return tool.InvocationPath
 }
+
+// platformEnvironment is added to the controlled environment. Git for
+// Windows translates its messages to the system's language when no locale
+// is set; the C locale keeps them in English, so the readers can recognize
+// a path Git reports it could not open (research-git.md G-03.2).
+var platformEnvironment = []string{"LC_ALL=C"}

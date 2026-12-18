@@ -199,3 +199,23 @@ func (s *inspection) windowsReplayDefaults(has func(string) bool) []GitConfigRep
 	}
 	return replay
 }
+
+// windowsReplayKeys are replayed besides replayKeys on Windows:
+// core.longpaths decides whether Git for Windows sees paths beyond 260
+// characters (G-03.2). core.fscache is a cache and is not replayed.
+var windowsReplayKeys = []string{"core.longpaths"}
+
+// reportsUnopenedPath reports whether Git's standard error names a path it
+// could not open or read. Git still exits 0 from such a status, leaving out
+// what it could not see, so the observation is an error (G-03.2). Messages
+// are untranslated: the controlled environment sets LC_ALL=C on Windows.
+func reportsUnopenedPath(stderr []byte) bool {
+	for _, line := range strings.Split(string(stderr), "\n") {
+		for _, marker := range []string{"could not open", "unable to open", "unable to access", "unable to stat", "Filename too long"} {
+			if strings.Contains(line, marker) {
+				return true
+			}
+		}
+	}
+	return false
+}

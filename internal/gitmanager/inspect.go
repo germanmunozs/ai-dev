@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -380,7 +381,11 @@ var replayKeys = []string{
 
 func (s *inspection) replay(config ConfigEvaluation) []GitConfigReplay {
 	var replay []GitConfigReplay
-	for _, key := range replayKeys {
+	keys := replayKeys
+	if s.req.User.Windows {
+		keys = append(slices.Clone(replayKeys), windowsReplayKeys...)
+	}
+	for _, key := range keys {
 		for i := len(config.values) - 1; i >= 0; i-- {
 			record := config.values[i]
 			if record.line.key != key {
@@ -628,6 +633,11 @@ func (s *inspection) readStatus(request GitReadRequest, ignore *IgnoreEvaluator)
 	if err := CheckCapturedStream(result.StdoutObserved, ReasonRepositoryStateIncompatible); err != nil {
 		s.obs.WorktreeObservationState = ObservationError
 		s.incompatible(ReasonRepositoryStateIncompatible, "status output exceeds its bound")
+		return nil
+	}
+	if s.req.User.Windows && reportsUnopenedPath(result.Stderr) {
+		s.obs.WorktreeObservationState = ObservationError
+		s.incompatible(ReasonRepositoryStateIncompatible, "status could not open a path; beyond 260 characters Git for Windows needs core.longpaths")
 		return nil
 	}
 	entries, err := parseStatus(result.Stdout)

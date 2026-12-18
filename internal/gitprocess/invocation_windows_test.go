@@ -2,6 +2,7 @@ package gitprocess
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -82,5 +83,38 @@ func TestNewInvocationWindows(t *testing.T) {
 	}
 	if _, err := newInvocation(OpIdentifyVersion, "C:/Program Files/Git/mingw64/bin/git.exe", []string{"version"}, []byte(`C:\Users\u\project`), nil, nil); err == nil {
 		t.Error("a backslash working directory was accepted")
+	}
+}
+
+// T106 (research-git.md G-03): core.longpaths is replayed, so Git sees the
+// person's value; core.fscache, a cache with identical results, is not.
+func TestReplayableKeysWindows(t *testing.T) {
+	ctx := testContext(t)
+	ctx.Overrides = Overrides{Replay: []ConfigReplay{{Key: "core.longpaths", Value: "true"}}}
+	invocation, err := Build(OpStatus, ctx, Parameters{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(invocation.Args, "core.longpaths=true") {
+		t.Fatalf("argv %q does not replay core.longpaths", invocation.Args)
+	}
+	ctx.Overrides = Overrides{Replay: []ConfigReplay{{Key: "core.fscache", Value: "true"}}}
+	_, err = Build(OpStatus, ctx, Parameters{})
+	var buildErr *BuildError
+	if !errors.As(err, &buildErr) || buildErr.Reason != gitmanager.ReasonAttributesIncompatible {
+		t.Fatalf("core.fscache: %v, want attributes_incompatible", err)
+	}
+}
+
+// T106: the controlled environment sets the C locale on Windows, so Git
+// for Windows reports a path it could not open in English whatever the
+// system's language.
+func TestControlledEnvironmentLocaleWindows(t *testing.T) {
+	invocation, err := Build(OpStatus, testContext(t), Parameters{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(invocation.Environment, "LC_ALL=C") {
+		t.Fatalf("environment %q has no LC_ALL=C", invocation.Environment)
 	}
 }
