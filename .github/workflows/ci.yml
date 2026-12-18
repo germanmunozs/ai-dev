@@ -270,6 +270,8 @@ jobs:
         run: |
           gcc --version | head -1
           go test -race -count=1 -timeout 60m ./...
+          # Git Management's store races, three times (research-git.md G-05.5).
+          go test -race -count=3 -run '^TestRace' ./internal/gitstore
 
       - name: Fuzz
         run: |
