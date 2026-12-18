@@ -18,6 +18,11 @@ type UserContext struct {
 	Home                 []byte
 	XDGConfigHome        []byte
 	EnvironmentOverrides bool
+	// Windows selects Git for Windows' sources (WindowsUserContext); AppData
+	// and AttrNoSystem are read only then.
+	Windows      bool
+	AppData      []byte
+	AttrNoSystem []byte
 }
 
 // InspectRequest is everything one inspection observes from. It carries no
@@ -152,6 +157,7 @@ func (s *inspection) evaluateConfig(layout toolchainLayout, budget *Budget) Conf
 	in := ConfigInputs{
 		Home: s.req.User.Home, XDGConfigHome: s.req.User.XDGConfigHome, ToolchainSources: layout.ConfigFiles,
 		EnvironmentOverrides: s.req.User.EnvironmentOverrides, Budget: budget,
+		Windows: s.req.User.Windows, AppData: s.req.User.AppData, GitVersion: s.req.Tool.Version,
 	}
 	switch {
 	case s.ownsRepository():
@@ -185,6 +191,22 @@ func (s *inspection) evaluators(config ConfigEvaluation, layout toolchainLayout,
 	if s.ownsRepository() {
 		ignoreInputs.GitDir, attributeInputs.GitDir = s.location.GitDir, s.location.GitDir
 	}
+	if s.req.User.Windows {
+		s.windowsUserFiles(config, &ignoreInputs, &attributeInputs)
+	} else {
+		s.posixUserFiles(config, &ignoreInputs, &attributeInputs)
+	}
+	ignore := NewIgnoreEvaluator(ignoreInputs, budget)
+	attributes := NewAttributeEvaluator(attributeInputs, budget)
+	// The root sources apply to every path; deeper ones are read when a
+	// path below them is evaluated.
+	ignore.dirList(nil)
+	attributes.dirList(nil)
+	return ignore, attributes
+}
+
+// posixUserFiles resolves the global ignore and attribute files.
+func (s *inspection) posixUserFiles(config ConfigEvaluation, ignoreInputs *IgnoreInputs, attributeInputs *AttributeInputs) {
 	if excludes, ok := ExcludesFilePath(config, s.req.User.Home, s.req.User.XDGConfigHome); ok {
 		ignoreInputs.ExcludesFile = excludes
 	} else {
@@ -203,13 +225,6 @@ func (s *inspection) evaluators(config ConfigEvaluation, layout toolchainLayout,
 	} else if xdg := xdgConfigHome(s.req.User); xdg != "" {
 		attributeInputs.GlobalFile = []byte(xdg + "/git/attributes")
 	}
-	ignore := NewIgnoreEvaluator(ignoreInputs, budget)
-	attributes := NewAttributeEvaluator(attributeInputs, budget)
-	// The root sources apply to every path; deeper ones are read when a
-	// path below them is evaluated.
-	ignore.dirList(nil)
-	attributes.dirList(nil)
-	return ignore, attributes
 }
 
 func xdgConfigHome(user UserContext) string {
@@ -383,7 +398,9 @@ func (s *inspection) replay(config ConfigEvaluation) []GitConfigReplay {
 	}
 	// Defaults that live under the hidden HOME/XDG are replayed explicitly.
 	has := func(key string) bool { _, _, found := config.Last(key); return found }
-	if xdg := xdgConfigHome(s.req.User); xdg != "" {
+	if s.req.User.Windows {
+		replay = append(replay, s.windowsReplayDefaults(has)...)
+	} else if xdg := xdgConfigHome(s.req.User); xdg != "" {
 		if !has("core.excludesfile") && pathExists(xdg+"/git/ignore") {
 			replay = append(replay, GitConfigReplay{Key: "core.excludesfile", Value: xdg + "/git/ignore"})
 		}

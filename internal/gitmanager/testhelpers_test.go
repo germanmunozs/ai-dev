@@ -633,9 +633,14 @@ type commandObservation struct {
 
 func runIsolatedGit(t *testing.T, git, repository string, sentinels hostileGitSentinels, stdin string, extraEnv []string, args ...string) commandObservation {
 	t.Helper()
+	return runGit(git, repository, append(isolatedGitEnvironment(t), extraEnv...), stdin, args...)
+}
+
+// runGit runs git in dir with exactly env and returns its combined output.
+func runGit(git, dir string, env []string, stdin string, args ...string) commandObservation {
 	command := exec.Command(git, args...)
-	command.Dir = repository
-	command.Env = append(isolatedGitEnvironment(t), extraEnv...)
+	command.Dir = dir
+	command.Env = append([]string{}, env...)
 	command.Stdin = strings.NewReader(stdin)
 	output, err := command.CombinedOutput()
 	return commandObservation{output: string(output), err: err}
