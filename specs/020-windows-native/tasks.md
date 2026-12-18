@@ -244,14 +244,14 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
   - `internal/gitmanager/planoutput_test.go` runs on Windows through `internal/planoutput`'s Windows writer.
   Covers FR-021.
 - [X] T111 [US6] `internal/gitmanager/fileops_windows.go`, `index_windows.go`, `projectconfig_windows.go`, `source_windows.go` and `allowlist_windows.go`. Renames go through `winfs.Rename` with the 2 s `winfs.RenameRetry` (G-05.4), and flushes use the gate store's `FlushFileBuffers` (R-04). The build constraint of `planoutput_posix.go` widens to `windows`. `index_other.go` excludes `windows`. Covers FR-021.
-- [ ] T112 [P] [US6] Tests for `internal/gitstore` on Windows, written before T113:
+- [X] T112 [P] [US6] Tests for `internal/gitstore` on Windows, written before T113:
   - `filesystem_windows_test.go`: `ObserveFilesystem` and `ProbePrimitives` accept local NTFS and refuse network, mapped and non-NTFS volumes, through `winfs.CheckVolume`.
   - `lock_windows_test.go`: `AcquireApplyLock` excludes a second process, follows the project through a rename, and is keyed by volume serial and file ID.
   - `store_windows_test.go`: `Open` refuses a state root that is not owner-only.
   - `record_test.go`, `audit_test.go` and `authorization_test.go` run on Windows.
   - Race tests with `-race -count=3` on `windows-latest` (G-05.5).
   Covers FR-021.
-- [ ] T113 [US6] `internal/gitstore`:
+- [X] T113 [US6] `internal/gitstore`:
   - `filesystem_windows.go`.
   - `lock_windows.go`: `LockFileEx` on a lock file under the state root, as the gate store's `lock_nt.go` does (T040–T041).
   - `record_windows.go`: `os.Root`, flushed temporaries, and `winfs.Rename` with the retry.
@@ -307,6 +307,24 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-18 — Phase 9 (PR #140, draft): T112–T113 done. Evidence: CI run 50370987039 (commit `bd61105`), every job green on its second attempt.
+  - The first attempt failed only on `windows-11-arm`, in `TestConcurrentReplaceAndSharedRead` (`internal/winfs`, phase 1, unchanged since `13696a0`). One `OpenShared` reader saw the record missing for an instant while other goroutines replaced it with POSIX-semantics renames. The rerun of that job passed.
+  - Recorded as an intermittent pre-existing finding. Its effect on 008's store is a failed read that is reported, never a wrong or partial record, since the reader sees "not found" rather than other bytes.
+
+  Deviations, each with its reason:
+  - Shared code instead of copies, as in T109–T111. The apply lock, record publication and replacement, and `Open` moved unchanged to `lock_native.go`, `record_native.go` and `store_native.go`, built for macOS, Linux and Windows. The primitives are per platform: `lockExclusive`, `openLockFile`, `proveProject`, `defaultRecordOps`, `readBounded`, `ensurePrivateDirectory`, `unlockRecordDirectory`, `privateRecordFile` and `prepareStateRoot`. A function-by-function comparison shows that only the calls to these primitives changed, and on POSIX each one is the previous code. `TestPlatformSelection` now lists the POSIX, Windows and shared files.
+  - Production filesystem. `gitmanager.productionFilesystems` gains `windows: ntfs`. `ObserveFilesystem` reports the filesystem name in lower case, the volume GUID path, the volume serial number and file ID, and whether the volume is a fixed disk (`winfs.DescribeVolume`). A UNC path is an error, and a mapped share has no volume GUID path, so it is not local.
+  - `DirectorySync` is proven on Windows as "local NTFS on a fixed disk". A directory cannot be flushed there, and NTFS journals its entries, as the gate store relies on (R-04).
+  - The apply lock is `LockFileEx` on the persistent lock file (`winfs.LockFile`), as the task says. An existing lock file must be a regular file with one link (`winfs.LinkCount`), owned by the user or, when elevated, by Administrators. File modes have no meaning on Windows, and the state root's owner-only DACL keeps it private.
+  - Record replacements hold the directory through `winfs.LockDirectory`, the gate store's lock, which keeps its lock files in `%LOCALAPPDATA%\ai-dev\state\locks`. It fails at once instead of blocking, so a replacement retries it for up to 30 s. POSIX `flock` waits without a bound; the critical section is one read, write and flush.
+  - Privacy on Windows is the state root's owner-only DACL, which `Open` validates (`winfs.ValidateOwnerOnly`) and everything below inherits. `privateRecordFile` checks only that a record is a regular file, and `ensurePrivateDirectory` checks the directory's type and owner.
+  - The state root must be spelled as stored (`winfs.FinalPath`), the 8.3 and case check that T098 moved here.
+  - Tests:
+    - `record_test.go`, `audit_test.go`, `authorization_test.go` and the race tests (`race_posix_test.go`, renamed `race_test.go`) run on Windows. Their mode checks go through `hasPrivateMode`, which is the POSIX permission check and always true on Windows.
+    - The `0644` refusals are POSIX-only: `TestReadRefusesUnsafeRecords` leaves out `open.json` on Windows, and the audit case `non-private event` skips there as `posix-mechanism`.
+    - `TestEnsurePrivateDirectory` uses `umask` and moved to `record_posix_test.go`, with `TestEnsurePrivateDirectoryWindows` beside it. The lock helpers moved to `lock_helpers_test.go`.
+    - "Excludes a second process" is tested with a second store's handle in the same process. Feature 008 tests may not start processes, and `LockFileEx` excludes by handle, so another process is excluded the same way.
+    - The Windows CI race step also runs `go test -race -count=3 -run '^TestRace' ./internal/gitstore` (G-05.5).
 - 2026-12-18 — Phase 9 (PR #140, draft): T110–T111 done. Evidence: CI run 50361351494 (commit `1e64159`), every job green. Earlier run 50354491084 (commit `91f7d02`) found a real defect: planoutput's Windows writer requires `CheckName`, which `WritePlanOutput` did not give, so every 008 plan output on Windows was refused. It now passes `winfs.ValidName` there, and nothing off Windows, as before; fixed in `1e64159`. Deviations, each with its reason:
   - Shared code instead of copies, as in T109. The `index.lock` protocol, the prepared index, the project configuration writes, the `fileOps` seam and the source reader moved unchanged to `index_native.go`, `projectconfig_native.go`, `fileops_native.go` and `source_native.go`. `fileStat` is `syscall.Stat_t` on POSIX, so the POSIX fault tests that replace single `fileOps` steps are unchanged. The open flags (`noFollowFlags`, `readNoFollowFlags`, `directoryNoFollowFlags`) keep their previous POSIX values. A function-by-function comparison shows only these primitives changed. So the task's `index_windows.go` and `projectconfig_windows.go` are not separate files: their Windows part is in `fileops_windows.go`. `index_posix.go` and `projectconfig_posix.go` are gone, and `TestFeature008PlatformBuildSelection` and the traceability table (`traceability_test.go`) name the new files. `specs/008-git-management` keeps the old names as history.
   - Delete sharing. `winfs` gains `CreateExclusive`, which creates with `CREATE_NEW` and delete sharing. `os.OpenFile` gives no delete sharing, and without it this attempt could not rename `index.lock` to `index`, or remove its own lock or temporary, while it holds them open, as the POSIX protocol does.
