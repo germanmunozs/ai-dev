@@ -19,7 +19,10 @@ func TestFeature008PlatformBuildSelection(t *testing.T) {
 	fallback := map[string][]string{"../gitmanager": {"path_other.go", "index_other.go"}, "../gitprocess": {"identity_other.go"}}
 	// Feature 020 phase 9 brings 008 to Windows file by file: a fallback
 	// listed here is replaced by its Windows sibling on windows.
-	windowsSibling := map[string]map[string]string{"../gitprocess": {"identity_other.go": "identity_windows.go"}}
+	windowsSibling := map[string]map[string]string{
+		"../gitmanager": {"path_other.go": "path_windows.go"},
+		"../gitprocess": {"identity_other.go": "identity_windows.go"},
+	}
 	perOS := map[string]map[string]string{
 		"darwin": {"../gitmanager": "path_darwin.go", "../gitprocess": "identity_darwin.go"},
 		"linux":  {"../gitmanager": "path_linux.go", "../gitprocess": "identity_linux.go"},

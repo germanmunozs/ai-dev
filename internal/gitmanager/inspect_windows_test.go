@@ -4,8 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 // scriptedReader returns one scripted result for every row.
@@ -110,4 +113,132 @@ func TestLongPathStatusRealGit(t *testing.T) {
 			})
 		})
 	}
+}
+
+// 008's in-process observation of a real repository on NTFS: lock and
+// sequencer state, HEAD symbolic and detached, loose and packed refs, a
+// held ref lock, the index (also while another program holds it without
+// sharing) and linked worktrees.
+func TestRepositoryStateWindows(t *testing.T) {
+	git := hostGits(t)[0]
+	run := func(dir string, args ...string) string {
+		t.Helper()
+		observation := runIsolatedGit(t, git, dir, hostileGitSentinels{}, "", gitIdentityEnvironment(), args...)
+		if observation.err != nil {
+			t.Fatalf("git %q: %v: %s", args, observation.err, observation.output)
+		}
+		return strings.TrimSpace(observation.output)
+	}
+	root := physicalTempDir(t)
+	run(root, "init", "-q", "--initial-branch=main", "--", root)
+	writeTestFile(t, filepath.FromSlash(root+"/file.txt"), []byte("content\n"))
+	run(root, "add", "--", "file.txt")
+	run(root, "commit", "-q", "-m", "initial")
+	gitDir := root + "/.git"
+	head := run(root, "rev-parse", "HEAD")
+
+	if symbolic, detached, ok := readHead(gitDir); !ok || string(symbolic) != "refs/heads/main" || detached != "" {
+		t.Fatalf("HEAD %q %q %v", symbolic, detached, ok)
+	}
+	if branch := headBranch(gitDir); string(branch) != "main" {
+		t.Fatalf("branch %q", branch)
+	}
+	if oid, ok := resolveRef(gitDir, gitDir, []byte("refs/heads/main")); !ok || oid != head {
+		t.Fatalf("loose ref %q %v, want %s", oid, ok, head)
+	}
+	run(root, "pack-refs", "--all")
+	if _, err := os.Stat(filepath.FromSlash(gitDir + "/refs/heads/main")); !os.IsNotExist(err) {
+		t.Fatalf("the loose ref is still there: %v", err)
+	}
+	if oid, ok := resolveRef(gitDir, gitDir, []byte("refs/heads/main")); !ok || oid != head {
+		t.Fatalf("packed ref %q %v, want %s", oid, ok, head)
+	}
+
+	index, why := readIndex(gitDir, 20)
+	if index.Presence != IndexPresent || index.EntryCountDecimal != "1" || index.LockState != LockFileAbsent {
+		t.Fatalf("index %+v %s", index, why)
+	}
+	held, err := windows.CreateFile(windows.StringToUTF16Ptr(filepath.FromSlash(gitDir+"/index")), windows.GENERIC_READ, 0, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if index, _ := readIndex(gitDir, 20); index.Presence != IndexUnreadable {
+		t.Fatalf("held index %+v", index)
+	}
+	windows.CloseHandle(held)
+
+	if state := lockState(gitDir + "/index.lock"); state != LockFileAbsent {
+		t.Fatalf("index.lock %s", state)
+	}
+	if locks, ok := referenceLocks(gitDir, gitDir); !ok || len(locks) != 0 {
+		t.Fatalf("reference locks %q %v", locks, ok)
+	}
+	for _, lock := range []string{"index.lock", "HEAD.lock", "refs/heads/main.lock"} {
+		writeTestFile(t, filepath.FromSlash(gitDir+"/"+lock), nil)
+	}
+	if index, _ := readIndex(gitDir, 20); index.LockState != LockFilePresent {
+		t.Fatalf("index lock %+v", index)
+	}
+	if locks, ok := referenceLocks(gitDir, gitDir); !ok || !slices.Equal(locks, []string{"HEAD.lock", "refs/heads/main.lock"}) {
+		t.Fatalf("reference locks %q %v", locks, ok)
+	}
+	for _, lock := range []string{"index.lock", "HEAD.lock", "refs/heads/main.lock"} {
+		if err := os.Remove(filepath.FromSlash(gitDir + "/" + lock)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	makeJunction(t, gitDir+"/refs/heads/linked", root)
+	if _, ok := referenceLocks(gitDir, gitDir); ok {
+		t.Fatal("a junction under refs left the reference locks observed")
+	}
+	if err := os.Remove(filepath.FromSlash(gitDir + "/refs/heads/linked")); err != nil {
+		t.Fatal(err)
+	}
+
+	if state := sequencerState(gitDir); state != SequencerNone {
+		t.Fatalf("sequencer %s", state)
+	}
+	writeTestFile(t, filepath.FromSlash(gitDir+"/MERGE_HEAD"), []byte(head+"\n"))
+	if state := sequencerState(gitDir); state != SequencerMerge {
+		t.Fatalf("sequencer %s, want merge", state)
+	}
+	if err := os.Remove(filepath.FromSlash(gitDir + "/MERGE_HEAD")); err != nil {
+		t.Fatal(err)
+	}
+
+	worktree := physicalTempDir(t) + "/side"
+	run(root, "worktree", "add", "-q", "-b", "side", worktree)
+	worktrees, ok := linkedWorktrees(gitDir)
+	if !ok || len(worktrees) != 1 {
+		t.Fatalf("worktrees %+v %v", worktrees, ok)
+	}
+	same, err := windowsSameFile(string(worktrees[0].WorktreePath.Bytes()), worktree)
+	if err != nil || !same || worktrees[0].Availability != WorktreeAvailable || worktrees[0].Head.State != HeadStateAttached {
+		t.Fatalf("worktree %+v (same %v: %v)", worktrees[0], same, err)
+	}
+
+	run(root, "checkout", "-q", "--detach")
+	if symbolic, detached, ok := readHead(gitDir); !ok || symbolic != nil || detached != head {
+		t.Fatalf("detached HEAD %q %q %v", symbolic, detached, ok)
+	}
+	if branch := headBranch(gitDir); branch != nil {
+		t.Fatalf("detached branch %q", branch)
+	}
+
+	observed, ok := observePathIdentity(root + "/file.txt")
+	if !ok || observed.ContentDigest != contentDigest([]byte("content\n")) {
+		t.Fatalf("path identity %+v %v", observed, ok)
+	}
+}
+
+func windowsSameFile(a, b string) (bool, error) {
+	ia, err := os.Stat(filepath.FromSlash(a))
+	if err != nil {
+		return false, err
+	}
+	ib, err := os.Stat(filepath.FromSlash(b))
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(ia, ib), nil
 }

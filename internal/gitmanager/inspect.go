@@ -145,13 +145,14 @@ func (s *inspection) classifyKind() {
 }
 
 func (s *inspection) checkOwnership(root ProjectRoot) {
-	gitOwner, hasGitDir := uint32(0), false
+	var gitOwner OwnerIdentity
+	hasGitDir := false
 	if s.ownsRepository() {
 		if owner, err := fileOwner(string(s.location.GitDir)); err == nil {
 			gitOwner, hasGitDir = owner, true
 		}
 	}
-	s.incompatibilities = append(s.incompatibilities, ownershipIncompatibilities(root.OwnerUID, gitOwner, currentEUID(), hasGitDir)...)
+	s.incompatibilities = append(s.incompatibilities, ownershipIncompatibilities(root.Owner, gitOwner, currentOwners(), hasGitDir)...)
 }
 
 func (s *inspection) evaluateConfig(layout toolchainLayout, budget *Budget) ConfigEvaluation {

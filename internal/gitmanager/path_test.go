@@ -167,14 +167,15 @@ func TestNonUTF8ProjectPathIsReversible(t *testing.T) {
 }
 
 func TestOwnershipIncompatibility(t *testing.T) {
-	if got := ownershipIncompatibilities(1000, 1000, 1000, true); len(got) != 0 {
+	current := []OwnerIdentity{"1000"}
+	if got := ownershipIncompatibilities("1000", "1000", current, true); len(got) != 0 {
 		t.Fatalf("owned project reported %v", got)
 	}
 	for _, test := range []struct {
-		root, gitDir uint32
+		root, gitDir OwnerIdentity
 		hasGitDir    bool
-	}{{0, 1000, true}, {1000, 0, true}, {0, 0, false}} {
-		got := ownershipIncompatibilities(test.root, test.gitDir, 1000, test.hasGitDir)
+	}{{"0", "1000", true}, {"1000", "0", true}, {"0", "0", false}} {
+		got := ownershipIncompatibilities(test.root, test.gitDir, current, test.hasGitDir)
 		if len(got) == 0 || got[0].Reason != ReasonDubiousOwnership {
 			t.Fatalf("%+v: %v", test, got)
 		}
