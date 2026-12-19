@@ -3,7 +3,6 @@ package gitmanager
 import (
 	"bytes"
 	"context"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -460,7 +459,7 @@ func (s *inspection) crossCheckDiscovery(request GitReadRequest) {
 		return
 	}
 	physical := func(p string) string {
-		if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		if resolved, err := physicalPath(p); err == nil {
 			return resolved
 		}
 		return p

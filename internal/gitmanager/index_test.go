@@ -125,7 +125,7 @@ func TestIndexLockProtocol(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustWrite(t, lockPath+".other", "replacement")
-	if err := os.Rename(lockPath+".other", lockPath); err != nil {
+	if err := osFiles.rename(lockPath+".other", lockPath); err != nil {
 		t.Fatal(err)
 	}
 	if err := lock.install(gitDir, []byte("prepared")); !errors.Is(err, ErrOwnedResourceReplaced) {

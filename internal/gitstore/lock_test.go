@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -217,6 +218,9 @@ func TestApplyLockRefusesUnsafeLockFiles(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "shared mode" && runtime.GOOS == "windows" {
+				t.Skip("posix-mechanism: file modes have no meaning on Windows, where the state root's DACL keeps the lock file private")
+			}
 			store, statePath := openTestStore(t)
 			project := testProject(t, privateTempDir(t))
 			file := lockFile(statePath, project)

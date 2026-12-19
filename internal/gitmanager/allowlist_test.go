@@ -65,7 +65,13 @@ func TestInitialCommitAllowlist(t *testing.T) {
 		readme.Ignored || readme.ApprovalKind != ApprovalKindNormal {
 		t.Fatalf("README %+v", readme)
 	}
-	if files["bin/run.sh"].Mode != "100755" {
+	// NTFS has no executable bit; Git for Windows, with core.filemode=false,
+	// records such a file as 100644 too.
+	executable := "100755"
+	if runtime.GOOS == "windows" {
+		executable = "100644"
+	}
+	if files["bin/run.sh"].Mode != executable {
 		t.Fatalf("executable mode %+v", files["bin/run.sh"])
 	}
 	if log := files["trace.log"]; !log.Ignored || log.ApprovalKind != ApprovalKindIgnored {

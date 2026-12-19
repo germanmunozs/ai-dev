@@ -75,6 +75,7 @@ func newIntegration(t *testing.T) *integration {
 	if err != nil {
 		t.Fatal(err)
 	}
+	base = filepath.ToSlash(base) // Git's form on Windows
 	project, home := testPath(base, "project"), testPath(base, "home")
 	for _, dir := range []string{project, home} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

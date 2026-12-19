@@ -36,6 +36,7 @@ func newRealGit(t *testing.T) *realGit {
 	if err != nil {
 		t.Fatal(err)
 	}
+	base = filepath.ToSlash(base) // Git's form on Windows
 	g := &realGit{t: t, project: testPath(base, "project"), home: testPath(base, "home"),
 		state: testPath(base, "state", "git"), reader: gitprocess.Reader{Runner: gitprocess.Runner{}}}
 	for _, dir := range []string{g.project, g.home} {

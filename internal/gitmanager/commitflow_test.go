@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -42,6 +43,9 @@ func TestCommitBarrierStopsBeforeTheFirstBlob(t *testing.T) {
 	mustWrite(t, testPath(f.root, "a.txt"), "b\n")
 	if outcome := f.d.Execute(context.Background(), permit, f.plan, commit); outcome != OperationFailed || len(f.runner.runs) != 0 {
 		t.Fatalf("outcome %v after %d runs", outcome, len(f.runner.runs))
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("posix-mechanism: NTFS has no executable bit, so the file's Git mode cannot change")
 	}
 	if err := os.Chmod(testPath(f.root, "a.txt"), 0o755); err != nil {
 		t.Fatal(err)

@@ -35,7 +35,8 @@ func requireGit(t *testing.T) string {
 	if err != nil {
 		t.Skip("git not installed")
 	}
-	return git
+	// Git's form on Windows (C:/…), as Identify reports it.
+	return filepath.ToSlash(git)
 }
 
 func physicalTempDir(t *testing.T) string {
@@ -354,7 +355,12 @@ func TestRunnerRequiresAbsentEnvironmentLeaves(t *testing.T) {
 	home := string(f.ctx.Environment.Home.Bytes())
 
 	// A process that creates the leaf is caught after it exits.
-	creates := gitmanager.GitInvocation{Executable: "/bin/mkdir", Args: []string{home}, Directory: f.project,
+	mkdir, args := "/bin/mkdir", []string{home}
+	if runtime.GOOS == "windows" {
+		mkdir = filepath.ToSlash(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
+		args = []string{"/c", "mkdir", filepath.FromSlash(home)}
+	}
+	creates := gitmanager.GitInvocation{Executable: mkdir, Args: args, Directory: f.project,
 		Environment: f.ctx.Environment.GitEnvironmentEntries(), StdoutLimit: 16, StderrLimit: 16}
 	if _, err := (Runner{}).Run(context.Background(), creates); !errors.Is(err, ErrEnvironmentLeafPresent) {
 		t.Fatalf("leaf created during the run not detected: %v", err)
@@ -400,6 +406,9 @@ func TestRunnerRejectsMalformedInvocations(t *testing.T) {
 }
 
 func TestRunnerHonorsCancellation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("posix-mechanism: /bin/sleep; process_windows_test.go covers cancellation on Windows")
+	}
 	f := newHostileFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()

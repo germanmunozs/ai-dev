@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -72,7 +73,7 @@ func newConfigFixture(t *testing.T) *configFixture {
 	mustMkdir(t, gitDir)
 	return &configFixture{t: t, home: home, gitDir: gitDir, inputs: ConfigInputs{
 		Home: []byte(home), ToolchainSources: [][]byte{[]byte(testPath(base, "toolchain", "gitconfig"))},
-		GitDir: []byte(gitDir), CommonDir: []byte(gitDir),
+		GitDir: []byte(gitDir), CommonDir: []byte(gitDir), Windows: runtime.GOOS == "windows",
 	}}
 }
 
