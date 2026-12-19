@@ -106,11 +106,17 @@ func inspectWithEnvironment(ctx context.Context, deps GitManagementDependencies,
 		return fail(err)
 	}
 	user := gitmanager.UserContext{}
-	if home, ok := deps.LookupEnv("HOME"); ok {
-		user.Home = []byte(home)
-	}
-	if xdg, ok := deps.LookupEnv("XDG_CONFIG_HOME"); ok && xdg != "" {
-		user.XDGConfigHome = []byte(xdg)
+	if deps.GOOS == "windows" {
+		// Git for Windows resolves HOME itself and also reads APPDATA
+		// (research-git.md G-02).
+		user = gitmanager.WindowsUserContext(deps.LookupEnv, isDirectory)
+	} else {
+		if home, ok := deps.LookupEnv("HOME"); ok {
+			user.Home = []byte(home)
+		}
+		if xdg, ok := deps.LookupEnv("XDG_CONFIG_HOME"); ok && xdg != "" {
+			user.XDGConfigHome = []byte(xdg)
+		}
 	}
 	for _, entry := range deps.Environ() {
 		if strings.HasPrefix(entry, "GIT_CONFIG") {
@@ -163,4 +169,9 @@ func exitOnSecondInterrupt(ctx context.Context, done <-chan struct{}, stderr io.
 		os.Exit(130)
 	case <-done:
 	}
+}
+
+func isDirectory(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.IsDir()
 }

@@ -3,7 +3,10 @@ package gitprocess
 import (
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
+
+	"github.com/germanmunozs/ai-dev/internal/gitmanager"
 )
 
 // gitNames are "git" with each extension of PATHEXT, in its order, as
@@ -26,3 +29,20 @@ func gitNames() []string {
 
 // executable: Windows has no execute bit; the extension decides.
 func executable(fs.FileInfo) bool { return true }
+
+// invocationMode: Git for Windows' cmd\git.exe and bin\git.exe are
+// launchers; <root>\<msys>\bin\git.exe, the real Git, and anything else
+// run directly (research-git.md G-01.2). Identify verifies the choice.
+func invocationMode(candidate string) gitmanager.InvocationMode {
+	dir := filepath.Dir(candidate)
+	base, parent := strings.ToLower(filepath.Base(dir)), strings.ToLower(filepath.Base(filepath.Dir(dir)))
+	for _, msys := range msysNames {
+		if parent == msys {
+			return gitmanager.InvocationModeDirect
+		}
+	}
+	if base == "cmd" || base == "bin" {
+		return gitmanager.InvocationModeLauncher
+	}
+	return gitmanager.InvocationModeDirect
+}

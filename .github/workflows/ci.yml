@@ -270,6 +270,8 @@ jobs:
         run: |
           gcc --version | head -1
           go test -race -count=1 -timeout 60m ./...
+          # Git Management's store races, three times (research-git.md G-05.5).
+          go test -race -count=3 -run '^TestRace' ./internal/gitstore
 
       - name: Fuzz
         run: |
@@ -307,12 +309,7 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           "$RUNNER_TEMP/bin/staticcheck" ./...
           GOOS=darwin "$RUNNER_TEMP/bin/staticcheck" ./...
-          # On Windows, the POSIX-only helpers of Git Management are unused
-          # until Feature 020 brings those packages there (T089); U1000 is
-          # off for them alone. Plan outputs came to Windows with T072.
-          deferred='internal/gitmanager|internal/gitstore'
-          GOOS=windows "$RUNNER_TEMP/bin/staticcheck" $(GOOS=windows go list ./... | grep -Ev "/($deferred)$")
-          GOOS=windows "$RUNNER_TEMP/bin/staticcheck" -checks 'inherit,-U1000' $(GOOS=windows go list ./... | grep -E "/($deferred)$")
+          GOOS=windows "$RUNNER_TEMP/bin/staticcheck" ./...
 
       # The project's own shell scripts; .specify/scripts are Spec Kit's.
       # The runner image provides ShellCheck. Info-level notes are not

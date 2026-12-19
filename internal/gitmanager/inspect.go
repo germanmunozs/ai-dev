@@ -3,7 +3,7 @@ package gitmanager
 import (
 	"bytes"
 	"context"
-	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -18,6 +18,11 @@ type UserContext struct {
 	Home                 []byte
 	XDGConfigHome        []byte
 	EnvironmentOverrides bool
+	// Windows selects Git for Windows' sources (WindowsUserContext); AppData
+	// and AttrNoSystem are read only then.
+	Windows      bool
+	AppData      []byte
+	AttrNoSystem []byte
 }
 
 // InspectRequest is everything one inspection observes from. It carries no
@@ -55,6 +60,9 @@ type inspection struct {
 	obs               RepositoryObservationInput
 	remotes           []RemoteRedacted
 	remotesState      ObservationState
+	// candidateCR reports that a commit candidate holds a CR byte or could
+	// not be read to prove it holds none.
+	candidateCR bool
 }
 
 func (s *inspection) warn(text string) { s.warnings = append(s.warnings, text) }
@@ -139,19 +147,21 @@ func (s *inspection) classifyKind() {
 }
 
 func (s *inspection) checkOwnership(root ProjectRoot) {
-	gitOwner, hasGitDir := uint32(0), false
+	var gitOwner OwnerIdentity
+	hasGitDir := false
 	if s.ownsRepository() {
 		if owner, err := fileOwner(string(s.location.GitDir)); err == nil {
 			gitOwner, hasGitDir = owner, true
 		}
 	}
-	s.incompatibilities = append(s.incompatibilities, ownershipIncompatibilities(root.OwnerUID, gitOwner, currentEUID(), hasGitDir)...)
+	s.incompatibilities = append(s.incompatibilities, ownershipIncompatibilities(root.Owner, gitOwner, currentOwners(), hasGitDir)...)
 }
 
 func (s *inspection) evaluateConfig(layout toolchainLayout, budget *Budget) ConfigEvaluation {
 	in := ConfigInputs{
 		Home: s.req.User.Home, XDGConfigHome: s.req.User.XDGConfigHome, ToolchainSources: layout.ConfigFiles,
 		EnvironmentOverrides: s.req.User.EnvironmentOverrides, Budget: budget,
+		Windows: s.req.User.Windows, AppData: s.req.User.AppData, GitVersion: s.req.Tool.Version,
 	}
 	switch {
 	case s.ownsRepository():
@@ -164,10 +174,8 @@ func (s *inspection) evaluateConfig(layout toolchainLayout, budget *Budget) Conf
 	}
 	config := EvaluateConfig(in)
 	s.incompatibilities = append(s.incompatibilities, config.Incompatibilities...)
-	for _, file := range layout.MustBeAbsent {
-		if pathExists(string(file)) {
-			s.incompatible(ReasonAttributesIncompatible, "a toolchain file of unverified use is present")
-		}
+	for range layout.presentUnverifiedFiles() {
+		s.incompatible(ReasonAttributesIncompatible, "a toolchain file of unverified use is present")
 	}
 	s.obs.ConfigurationObservationState = config.State
 	if config.State == ObservationObserved {
@@ -187,6 +195,22 @@ func (s *inspection) evaluators(config ConfigEvaluation, layout toolchainLayout,
 	if s.ownsRepository() {
 		ignoreInputs.GitDir, attributeInputs.GitDir = s.location.GitDir, s.location.GitDir
 	}
+	if s.req.User.Windows {
+		s.windowsUserFiles(config, &ignoreInputs, &attributeInputs)
+	} else {
+		s.posixUserFiles(config, &ignoreInputs, &attributeInputs)
+	}
+	ignore := NewIgnoreEvaluator(ignoreInputs, budget)
+	attributes := NewAttributeEvaluator(attributeInputs, budget)
+	// The root sources apply to every path; deeper ones are read when a
+	// path below them is evaluated.
+	ignore.dirList(nil)
+	attributes.dirList(nil)
+	return ignore, attributes
+}
+
+// posixUserFiles resolves the global ignore and attribute files.
+func (s *inspection) posixUserFiles(config ConfigEvaluation, ignoreInputs *IgnoreInputs, attributeInputs *AttributeInputs) {
 	if excludes, ok := ExcludesFilePath(config, s.req.User.Home, s.req.User.XDGConfigHome); ok {
 		ignoreInputs.ExcludesFile = excludes
 	} else {
@@ -205,13 +229,6 @@ func (s *inspection) evaluators(config ConfigEvaluation, layout toolchainLayout,
 	} else if xdg := xdgConfigHome(s.req.User); xdg != "" {
 		attributeInputs.GlobalFile = []byte(xdg + "/git/attributes")
 	}
-	ignore := NewIgnoreEvaluator(ignoreInputs, budget)
-	attributes := NewAttributeEvaluator(attributeInputs, budget)
-	// The root sources apply to every path; deeper ones are read when a
-	// path below them is evaluated.
-	ignore.dirList(nil)
-	attributes.dirList(nil)
-	return ignore, attributes
 }
 
 func xdgConfigHome(user UserContext) string {
@@ -367,7 +384,11 @@ var replayKeys = []string{
 
 func (s *inspection) replay(config ConfigEvaluation) []GitConfigReplay {
 	var replay []GitConfigReplay
-	for _, key := range replayKeys {
+	keys := replayKeys
+	if s.req.User.Windows {
+		keys = append(slices.Clone(replayKeys), windowsReplayKeys...)
+	}
+	for _, key := range keys {
 		for i := len(config.values) - 1; i >= 0; i-- {
 			record := config.values[i]
 			if record.line.key != key {
@@ -385,7 +406,9 @@ func (s *inspection) replay(config ConfigEvaluation) []GitConfigReplay {
 	}
 	// Defaults that live under the hidden HOME/XDG are replayed explicitly.
 	has := func(key string) bool { _, _, found := config.Last(key); return found }
-	if xdg := xdgConfigHome(s.req.User); xdg != "" {
+	if s.req.User.Windows {
+		replay = append(replay, s.windowsReplayDefaults(has)...)
+	} else if xdg := xdgConfigHome(s.req.User); xdg != "" {
 		if !has("core.excludesfile") && pathExists(xdg+"/git/ignore") {
 			replay = append(replay, GitConfigReplay{Key: "core.excludesfile", Value: xdg + "/git/ignore"})
 		}
@@ -439,7 +462,7 @@ func (s *inspection) crossCheckDiscovery(request GitReadRequest) {
 		return
 	}
 	physical := func(p string) string {
-		if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		if resolved, err := physicalPath(p); err == nil {
 			return resolved
 		}
 		return p
@@ -615,6 +638,11 @@ func (s *inspection) readStatus(request GitReadRequest, ignore *IgnoreEvaluator)
 		s.incompatible(ReasonRepositoryStateIncompatible, "status output exceeds its bound")
 		return nil
 	}
+	if s.req.User.Windows && reportsUnopenedPath(result.Stderr) {
+		s.obs.WorktreeObservationState = ObservationError
+		s.incompatible(ReasonRepositoryStateIncompatible, "status could not open a path; beyond 260 characters Git for Windows needs core.longpaths")
+		return nil
+	}
 	entries, err := parseStatus(result.Stdout)
 	if err != nil {
 		s.obs.WorktreeObservationState = ObservationError
@@ -709,7 +737,7 @@ func (s *inspection) observeSources(config ConfigEvaluation, ignore *IgnoreEvalu
 		s.incompatible(ReasonAttributesIncompatible, "an attribute or ignore source cannot be evaluated exactly")
 		s.obs.IgnoreEvaluations, s.obs.IgnoreEvaluationsObservationState = nil, ObservationError
 	}
-	s.obs.ConversionSettings = conversionSettings(config, attributes)
+	s.obs.ConversionSettings = conversionSettings(config, attributes, len(s.req.Candidates) > 0 && !s.candidateCR)
 	var local *InspectedSourceIdentity
 	for i := range config.Sources {
 		if config.Sources[i].Scope == "local" && config.Sources[i].ReadState == SourceReadRead {
@@ -742,7 +770,14 @@ func sourceState(n int, usable bool) ObservationState {
 
 // conversionSettings summarizes every configured conversion mechanism and
 // every loaded attribute rule that may convert content (F008-FR-030, 148).
-func conversionSettings(config ConfigEvaluation, attributes *AttributeEvaluator) ConversionSettings {
+//
+// core.autocrlf counts by its effective value, the last one, as Git reads
+// it. When it is true or input and no attribute rule may transform content,
+// Git changes no byte of a file without a CR, so the bytes are proven
+// unchanged when every commit candidate holds none (crFreeCandidates); a
+// candidate with a CR leaves them unproven (Feature 020, owner decision of
+// 2026-12-19, an explicit exception to FR-023).
+func conversionSettings(config ConfigEvaluation, attributes *AttributeEvaluator, crFreeCandidates bool) ConversionSettings {
 	in := ConversionSettingsInput{}
 	drivers := map[string]bool{}
 	external := map[string]bool{}
@@ -773,9 +808,10 @@ func conversionSettings(config ConfigEvaluation, attributes *AttributeEvaluator)
 			Key: key, ConfiguredValueRedacted: value, EffectiveValueRedacted: value, SourceScope: string(record.scope),
 			SourceDigest: record.source.ContentDigest, InterpretationState: "parsed",
 		})
-		if key == "core.autocrlf" && (configTrue(record.line.value) || strings.EqualFold(record.line.value, "input") || !record.line.hasValue) {
-			mayTransform = true
-		}
+	}
+	autocrlf := false
+	if value, hasValue, found := config.Last("core.autocrlf"); found {
+		autocrlf = !hasValue || configTrue(value) || strings.EqualFold(value, "input")
 	}
 	for driver := range drivers {
 		in.FilterDrivers = append(in.FilterDrivers, driver)
@@ -814,7 +850,7 @@ func conversionSettings(config ConfigEvaluation, attributes *AttributeEvaluator)
 		in.ObservationState, in.Risk, in.IncompatibilityReason = ObservationError, ConversionRiskIncompatible, ReasonAttributesIncompatible
 	case referencesExternal:
 		in.ObservationState, in.Risk, in.ExternalCodeRequired = ObservationObserved, ConversionRiskExternalCode, true
-	case mayTransform:
+	case mayTransform || autocrlf && !crFreeCandidates:
 		in.ObservationState, in.Risk = ObservationObserved, ConversionRiskMayTransform
 	case relevant == 0:
 		in.ObservationState, in.Risk, in.ByteIdentityProven = ObservationObservedEmpty, ConversionRiskNone, true
@@ -847,6 +883,9 @@ func (s *inspection) observeCandidates(ignore *IgnoreEvaluator, attributes *Attr
 			}
 		}
 		attributes.Attributes(candidate)
+		if hasCR, ok := regularFileHasCR(s.root + "/" + path); !ok || hasCR {
+			s.candidateCR = true
+		}
 		if !ignore.Usable() {
 			continue
 		}

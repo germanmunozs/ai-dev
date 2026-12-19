@@ -1,40 +1,18 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitstore
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/germanmunozs/ai-dev/internal/gitmanager"
 )
-
-func lockFile(statePath string, project gitmanager.PhysicalProjectIdentity) string {
-	sum := sha256.Sum256([]byte("ai-dev-lock-v1\x00" + project.DeviceDecimal() + "\x00" + project.InodeDecimal()))
-	return filepath.Join(statePath, "locks", "by-device-inode", fmt.Sprintf("%x", sum), "apply.lock")
-}
-
-func mustAcquire(t *testing.T, store *Store, project gitmanager.PhysicalProjectIdentity, owner gitmanager.ApplyID) gitmanager.ApplyLock {
-	t.Helper()
-	lock, err := store.AcquireApplyLock(context.Background(), project, owner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return lock
-}
-
-func expectLockConflict(t *testing.T, err error) {
-	t.Helper()
-	if !errors.Is(err, gitmanager.ErrApplyLockHeld) {
-		t.Fatalf("got %v, want lock conflict", err)
-	}
-}
 
 // The persistent file is the exclusion resource: an active holder refuses
 // a second acquisition, and once released the same file is reused and
@@ -48,7 +26,7 @@ func TestApplyLockActiveHolderAndFreeReuse(t *testing.T) {
 	expectLockConflict(t, err)
 	file := lockFile(statePath, project)
 	info, err := os.Lstat(file)
-	if err != nil || info.Mode().Perm() != 0o600 || !info.Mode().IsRegular() {
+	if err != nil || !hasPrivateMode(info, 0o600) || !info.Mode().IsRegular() {
 		t.Fatalf("lock file %v %v", info, err)
 	}
 	// The namespace is exactly locks/by-device-inode/<sha256 hex>; no part
@@ -181,7 +159,7 @@ func TestApplyLockDiagnostics(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), string(testApplyID)) || strings.Contains(string(data), string(project.ReversiblePathBytes())) {
 		t.Fatalf("holder record %q %v", data, err)
 	}
-	if info, _ := os.Lstat(holder); info.Mode().Perm() != 0o600 {
+	if info, _ := os.Lstat(holder); !hasPrivateMode(info, 0o600) {
 		t.Fatalf("holder mode %v", info.Mode())
 	}
 	lock.Release(ctx)
@@ -240,6 +218,9 @@ func TestApplyLockRefusesUnsafeLockFiles(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "shared mode" && runtime.GOOS == "windows" {
+				t.Skip("posix-mechanism: file modes have no meaning on Windows, where the state root's DACL keeps the lock file private")
+			}
 			store, statePath := openTestStore(t)
 			project := testProject(t, privateTempDir(t))
 			file := lockFile(statePath, project)

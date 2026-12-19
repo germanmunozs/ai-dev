@@ -240,6 +240,12 @@ type ConfigInputs struct {
 	// Budget is the aggregate source budget shared with the attribute and
 	// ignore evaluators; nil gives the evaluation its own.
 	Budget *Budget
+	// Windows evaluates Git for Windows' order (configwindows.go): HOME in
+	// Git's form, the XDG file chosen with APPDATA and the frozen Git's
+	// version, and Windows paths in includes.
+	Windows    bool
+	AppData    []byte
+	GitVersion string
 }
 
 // ConfigEvaluation is the effective configuration in precedence order.
@@ -302,7 +308,9 @@ func EvaluateConfig(in ConfigInputs) ConfigEvaluation {
 	for _, source := range in.ToolchainSources {
 		e.readFile(ConfigScopeSystem, "system", source, 0)
 	}
-	if len(in.Home) == 0 || in.Home[0] != '/' {
+	if in.Windows {
+		e.readWindowsUserSources()
+	} else if len(in.Home) == 0 || in.Home[0] != '/' {
 		e.incompatible(ReasonAttributesIncompatible, "HOME is not an absolute path")
 	} else {
 		xdg := string(in.XDGConfigHome)
@@ -335,6 +343,21 @@ func EvaluateConfig(in ConfigInputs) ConfigEvaluation {
 		e.out.Entries = nil
 	}
 	return e.out
+}
+
+// readWindowsUserSources reads Git for Windows' XDG and global files
+// (research-git.md G-02).
+func (e *configEvaluator) readWindowsUserSources() {
+	if !isDrivePath(e.in.Home) {
+		e.incompatible(ReasonAttributesIncompatible, "HOME is not an absolute path on a drive")
+		return
+	}
+	if file, ok := windowsXDGFile(e.in.Home, e.in.XDGConfigHome, e.in.AppData, e.in.GitVersion, "config"); ok {
+		e.readFile(ConfigScopeXDG, "xdg", file, 0)
+	} else {
+		e.incompatible(ReasonAttributesIncompatible, "the XDG configuration file cannot be chosen as Git for Windows chooses it")
+	}
+	e.readFile(ConfigScopeGlobal, "global", []byte(string(e.in.Home)+"/.gitconfig"), 0)
 }
 
 func configTrue(value string) bool {
@@ -441,6 +464,9 @@ func (e *configEvaluator) includeTarget(line configLine, from []byte) ([]byte, b
 }
 
 func (e *configEvaluator) expandIncludePath(value string, from []byte) ([]byte, bool) {
+	if e.in.Windows {
+		return e.expandWindowsIncludePath(value, from)
+	}
 	switch {
 	case strings.HasPrefix(value, "~/"):
 		return []byte(string(e.in.Home) + value[1:]), len(e.in.Home) > 0
@@ -448,6 +474,23 @@ func (e *configEvaluator) expandIncludePath(value string, from []byte) ([]byte, 
 		return nil, false
 	case strings.HasPrefix(value, "/"):
 		return []byte(value), true
+	default:
+		return []byte(path.Dir(string(from)) + "/" + value), true
+	}
+}
+
+// expandWindowsIncludePath is expandIncludePath for Git for Windows: "~/"
+// from HOME, an absolute path on a drive, or a path relative to the
+// including file. A drive-relative, rooted ("/…") or UNC path is refused.
+func (e *configEvaluator) expandWindowsIncludePath(value string, from []byte) ([]byte, bool) {
+	value = strings.ReplaceAll(value, `\`, "/")
+	switch {
+	case strings.HasPrefix(value, "~/"):
+		return windowsConfiguredPath(value, e.in.Home)
+	case strings.HasPrefix(value, "~"), strings.HasPrefix(value, "/"):
+		return nil, false
+	case len(value) >= 2 && value[1] == ':':
+		return windowsConfiguredPath(value, e.in.Home)
 	default:
 		return []byte(path.Dir(string(from)) + "/" + value), true
 	}
@@ -465,10 +508,16 @@ func (e *configEvaluator) includeCondition(condition string, from []byte) (match
 			flags |= wildmatchCasefold
 			pattern = strings.TrimPrefix(condition, "gitdir/i:")
 		}
+		if e.in.Windows && (flags&wildmatchCasefold == 0 || strings.Contains(pattern, `\`)) {
+			// Case-sensitive gitdir: on Windows, and backslashes in the
+			// pattern, were not measured (research-git.md G-02.4).
+			return false, false
+		}
 		if len(e.in.GitDir) == 0 {
 			return false, true
 		}
 		switch {
+		case e.in.Windows && isDrivePath([]byte(pattern)):
 		case strings.HasPrefix(pattern, "~/"):
 			pattern = string(e.in.Home) + pattern[1:]
 		case strings.HasPrefix(pattern, "./"):

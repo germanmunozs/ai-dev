@@ -23,6 +23,12 @@ func TestClassifyFilesystemProductionProfiles(t *testing.T) {
 	}{
 		{"local APFS on macOS", observation("darwin", "apfs"), fullPrimitives(), true},
 		{"local ext4 on Linux", observation("linux", "ext4"), fullPrimitives(), true},
+		{"local NTFS on Windows", observation("windows", "ntfs"), fullPrimitives(), true},
+		{"NTFS on Linux", observation("linux", "ntfs"), fullPrimitives(), false},
+		{"FAT32 on Windows", observation("windows", "fat32"), fullPrimitives(), false},
+		{"exFAT on Windows", observation("windows", "exfat"), fullPrimitives(), false},
+		{"ReFS on Windows", observation("windows", "refs"), fullPrimitives(), false},
+		{"remote NTFS", func() FilesystemObservation { o := observation("windows", "ntfs"); o.Local = false; return o }(), fullPrimitives(), false},
 		{"APFS on Linux", observation("linux", "apfs"), fullPrimitives(), false},
 		{"ext4 on macOS", observation("darwin", "ext4"), fullPrimitives(), false},
 		{"HFS+", observation("darwin", "hfs"), fullPrimitives(), false},
