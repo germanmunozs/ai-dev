@@ -395,3 +395,54 @@ func TestReadIndexFromGit(t *testing.T) {
 		t.Fatalf("missing %+v", in)
 	}
 }
+
+// core.autocrlf counts by its effective value, and with true it proves the
+// committed bytes unchanged only when no candidate holds a CR (Feature 020,
+// owner decision of 2026-12-19).
+func TestConversionSettingsEffectiveAutoCRLF(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		system     string
+		global     string
+		candidates map[string]string
+		proven     bool
+	}{
+		{"system true overridden by global false", "true", "false", map[string]string{"a.txt": "a\r\n"}, true},
+		{"true with LF candidates", "true", "", map[string]string{"a.txt": "a\n", "b.txt": "b"}, true},
+		{"input with LF candidates", "", "input", map[string]string{"a.txt": "a\n"}, true},
+		{"true with a CRLF candidate", "true", "", map[string]string{"a.txt": "a\n", "b.txt": "b\r\n"}, false},
+		{"true with a lone CR", "", "true", map[string]string{"a.txt": "a\rb"}, false},
+		{"true without candidates", "true", "", nil, false},
+		{"false", "false", "", map[string]string{"a.txt": "a\r\n"}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newInspectFixture(t)
+			toolchain := string(must(f.deps.layout(f.request.Tool)).ConfigFiles[0])
+			if test.system != "" {
+				mustWrite(t, toolchain, "[core]\n\tautocrlf = "+test.system+"\n")
+			}
+			if test.global != "" {
+				mustWrite(t, testPath(f.home, ".gitconfig"), "[core]\n\tautocrlf = "+test.global+"\n")
+			}
+			var includes []string
+			for name, content := range test.candidates {
+				mustWrite(t, testPath(f.root, name), content)
+				includes = append(includes, name)
+			}
+			if len(includes) > 0 {
+				f.request.Candidates = CommitCandidates(includes)
+			}
+			conversion := f.inspect().Observation.ConversionSettings
+			if conversion.ByteIdentityProven != test.proven {
+				t.Fatalf("byte identity proven %v, want %v (risk %s)", conversion.ByteIdentityProven, test.proven, conversion.Risk)
+			}
+		})
+	}
+}
+
+func must(layout toolchainLayout, known bool) toolchainLayout {
+	if !known {
+		panic("unknown layout")
+	}
+	return layout
+}

@@ -358,3 +358,31 @@ func referenceLocks(gitDir, commonDir string) (locks []string, ok bool) {
 	}
 	return locks, true
 }
+
+// regularFileHasCR reports whether path holds a CR byte. An absent path or
+// a directory holds none, since it is not committed as a file; ok is false
+// when that cannot be proven: anything else, a file that cannot be read, or
+// one over the authorized-file bound.
+func regularFileHasCR(path string) (hasCR, ok bool) {
+	info, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, true
+	case err != nil:
+		return false, false
+	case info.IsDir():
+		return false, true
+	case !info.Mode().IsRegular() || info.Size() > LimitAuthorizedFileBytes.Max():
+		return false, false
+	}
+	file, err := openNoFollow(path)
+	if err != nil {
+		return false, false
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, LimitAuthorizedFileBytes.Max()+1))
+	if err != nil || int64(len(data)) > LimitAuthorizedFileBytes.Max() {
+		return false, false
+	}
+	return bytes.IndexByte(data, '\r') >= 0, true
+}

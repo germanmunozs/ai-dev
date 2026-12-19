@@ -60,6 +60,9 @@ type inspection struct {
 	obs               RepositoryObservationInput
 	remotes           []RemoteRedacted
 	remotesState      ObservationState
+	// candidateCR reports that a commit candidate holds a CR byte or could
+	// not be read to prove it holds none.
+	candidateCR bool
 }
 
 func (s *inspection) warn(text string) { s.warnings = append(s.warnings, text) }
@@ -734,7 +737,7 @@ func (s *inspection) observeSources(config ConfigEvaluation, ignore *IgnoreEvalu
 		s.incompatible(ReasonAttributesIncompatible, "an attribute or ignore source cannot be evaluated exactly")
 		s.obs.IgnoreEvaluations, s.obs.IgnoreEvaluationsObservationState = nil, ObservationError
 	}
-	s.obs.ConversionSettings = conversionSettings(config, attributes)
+	s.obs.ConversionSettings = conversionSettings(config, attributes, len(s.req.Candidates) > 0 && !s.candidateCR)
 	var local *InspectedSourceIdentity
 	for i := range config.Sources {
 		if config.Sources[i].Scope == "local" && config.Sources[i].ReadState == SourceReadRead {
@@ -767,7 +770,14 @@ func sourceState(n int, usable bool) ObservationState {
 
 // conversionSettings summarizes every configured conversion mechanism and
 // every loaded attribute rule that may convert content (F008-FR-030, 148).
-func conversionSettings(config ConfigEvaluation, attributes *AttributeEvaluator) ConversionSettings {
+//
+// core.autocrlf counts by its effective value, the last one, as Git reads
+// it. When it is true or input and no attribute rule may transform content,
+// Git changes no byte of a file without a CR, so the bytes are proven
+// unchanged when every commit candidate holds none (crFreeCandidates); a
+// candidate with a CR leaves them unproven (Feature 020, owner decision of
+// 2026-12-19, an explicit exception to FR-023).
+func conversionSettings(config ConfigEvaluation, attributes *AttributeEvaluator, crFreeCandidates bool) ConversionSettings {
 	in := ConversionSettingsInput{}
 	drivers := map[string]bool{}
 	external := map[string]bool{}
@@ -798,9 +808,10 @@ func conversionSettings(config ConfigEvaluation, attributes *AttributeEvaluator)
 			Key: key, ConfiguredValueRedacted: value, EffectiveValueRedacted: value, SourceScope: string(record.scope),
 			SourceDigest: record.source.ContentDigest, InterpretationState: "parsed",
 		})
-		if key == "core.autocrlf" && (configTrue(record.line.value) || strings.EqualFold(record.line.value, "input") || !record.line.hasValue) {
-			mayTransform = true
-		}
+	}
+	autocrlf := false
+	if value, hasValue, found := config.Last("core.autocrlf"); found {
+		autocrlf = !hasValue || configTrue(value) || strings.EqualFold(value, "input")
 	}
 	for driver := range drivers {
 		in.FilterDrivers = append(in.FilterDrivers, driver)
@@ -839,7 +850,7 @@ func conversionSettings(config ConfigEvaluation, attributes *AttributeEvaluator)
 		in.ObservationState, in.Risk, in.IncompatibilityReason = ObservationError, ConversionRiskIncompatible, ReasonAttributesIncompatible
 	case referencesExternal:
 		in.ObservationState, in.Risk, in.ExternalCodeRequired = ObservationObserved, ConversionRiskExternalCode, true
-	case mayTransform:
+	case mayTransform || autocrlf && !crFreeCandidates:
 		in.ObservationState, in.Risk = ObservationObserved, ConversionRiskMayTransform
 	case relevant == 0:
 		in.ObservationState, in.Risk, in.ByteIdentityProven = ObservationObservedEmpty, ConversionRiskNone, true
@@ -872,6 +883,9 @@ func (s *inspection) observeCandidates(ignore *IgnoreEvaluator, attributes *Attr
 			}
 		}
 		attributes.Attributes(candidate)
+		if hasCR, ok := regularFileHasCR(s.root + "/" + path); !ok || hasCR {
+			s.candidateCR = true
+		}
 		if !ignore.Usable() {
 			continue
 		}

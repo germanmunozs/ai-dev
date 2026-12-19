@@ -150,8 +150,17 @@ func TestDeterministicInitializationUnderHostileAmbientConfiguration(t *testing.
 	}
 	for _, path := range []string{".ai-dev", gitmanager.ProjectConfigPath} {
 		want := map[string]os.FileMode{".ai-dev": os.ModeDir | 0o755, gitmanager.ProjectConfigPath: 0o644}[path]
-		if info, err := os.Lstat(testPath(g.project, path)); err != nil || info.Mode() != want {
-			t.Fatalf("%s mode %v %v", path, info.Mode(), err)
+		info, err := os.Lstat(testPath(g.project, path))
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		got := info.Mode()
+		if runtime.GOOS == "windows" {
+			// Windows has no permission bits; only the type is compared.
+			got, want = got.Type(), want.Type()
+		}
+		if got != want {
+			t.Fatalf("%s mode %v, want %v", path, info.Mode(), want)
 		}
 	}
 	if entries, _ := os.ReadDir(testPath(g.project, ".ai-dev")); len(entries) != 1 {

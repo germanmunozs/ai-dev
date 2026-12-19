@@ -29,6 +29,7 @@ func currentOwners() []OwnerIdentity                  { return nil }
 func pathExists(string) bool                          { return false }
 func physicalPath(string) (string, error)             { return "", errUnsupportedPlatform }
 func pathModeHolds(fs.FileMode, string) bool          { return false }
+func regularFileHasCR(string) (bool, bool)            { return false, false }
 func pathPresence(string) (bool, bool)                { return false, false }
 func fileOwner(string) (OwnerIdentity, error)         { return "", errUnsupportedPlatform }
 func headBranch(string) []byte                        { return nil }
