@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"os"
 	"os/exec"
 	"path"
@@ -357,8 +358,13 @@ func TestRunnerRequiresAbsentEnvironmentLeaves(t *testing.T) {
 	// A process that creates the leaf is caught after it exits.
 	mkdir, args := "/bin/mkdir", []string{home}
 	if runtime.GOOS == "windows" {
-		mkdir = filepath.ToSlash(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
-		args = []string{"/c", "mkdir", filepath.FromSlash(home)}
+		// The test binary creates the leaf: cmd.exe would read the forward
+		// slashes of its own path, which the runner requires, as switches.
+		self, err := filepath.Abs(os.Args[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		mkdir, args = filepath.ToSlash(self), []string{"-test.run=^TestRunnerMkdirHelper$", "--", "mkdir", home}
 	}
 	creates := gitmanager.GitInvocation{Executable: mkdir, Args: args, Directory: f.project,
 		Environment: f.ctx.Environment.GitEnvironmentEntries(), StdoutLimit: 4096, StderrLimit: 4096}
@@ -750,5 +756,16 @@ func TestIdentifyAcceptsIdenticalCopyAndRefusesLauncher(t *testing.T) {
 	if _, err := Identify(context.Background(), gitmanager.InvocationModeDirect, launcher, nil, environment, []byte(base)); err == nil ||
 		!strings.Contains(err.Error(), "launcher") {
 		t.Fatalf("a launcher script was accepted as Git: %v", err)
+	}
+}
+
+// TestRunnerMkdirHelper is the program TestRunnerRequiresAbsentEnvironmentLeaves
+// runs on Windows to create a leaf: invoked with "-- mkdir <path>", it
+// creates the directory; run as a test, it does nothing.
+func TestRunnerMkdirHelper(t *testing.T) {
+	if args := flag.Args(); len(args) == 2 && args[0] == "mkdir" {
+		if err := os.Mkdir(args[1], 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
