@@ -52,7 +52,7 @@
 ### Test harness (research R-20)
 
 - [X] T017 [P] Create `internal/testutil/fakeagent/main.go` (a Go program, built by tests): modes selected by its first argument reproduce `internal/system/testdata/streaming-agent.sh`, `exit-agent.sh` and `stdin-agent.sh` exactly (same markers, files, exit codes, signals → on Windows, CTRL_BREAK), plus `record` (write its argv as JSON to `$AI_DEV_FAKE_RECORD`) and `spawn` (start a grandchild of itself and write both pids). Add `internal/testutil/fakeagent/build.go` with `Build(t) string` that builds it once per test binary into a temporary directory and returns the path (with `.exe` on Windows).
-- [ ] T018 [P] Create `internal/testutil/sentinel/` (Go program + `Build`): replaces the `*-sentinel.sh` helpers of `internal/gitmanager/testhelpers_test.go`, appending a marker line to the file named by its environment, so the sentinel tests run on Windows (they are used from phase 9; until then they build and their unit test passes). **Deferred to phase 9 (T089, T090)**: the Git sentinel tests are unix-tagged until Git Management comes to Windows.
+- [X] T018 [P] Create `internal/testutil/sentinel/` (Go program + `Build`): replaces the `*-sentinel.sh` helpers of `internal/gitmanager/testhelpers_test.go`, appending a marker line to the file named by its environment, so the sentinel tests run on Windows (they are used from phase 9; until then they build and their unit test passes). **Deferred to phase 9 (T089, T090)**: the Git sentinel tests are unix-tagged until Git Management comes to Windows.
 - [X] T019 [P] Create `internal/testutil/fakenvim/` (Go program + `Build`): replaces the shell `nvim` stand-ins of `internal/testutil/nvim/nvim_test.go`, `cmd/ai-dev/nvimplugin_test.go` and `cmd/ai-dev/nvimfixtures_test.go` (prints the `--version` line given in its environment).
 - [X] T020 Add `exeName(name string) string` (appends `.exe` when `runtime.GOOS == "windows"`) to the binary-building helper `buildCommand` in `cmd/ai-dev/main_test.go` and every other `go build -o` helper found by `grep -rln '"build", "-o"\|go", "build"' --include='*_test.go' cmd internal`; the `cmd/ai-dev` failures with exit -1 of the baseline pass or fail for their own reason.
 - [X] T021 Replace the shell-script fixtures of `internal/system` (`testdata/*.sh`), `internal/app/cockpit_pty_test.go`, `internal/app/setup_wizard_pty_test.go`, `internal/report/guide_test.go`, `internal/system/executor_test.go`, `internal/gitprocess/locate_test.go`, `internal/update/install_test.go`, `cmd/ai-dev/{main,setup,agentcatalog,workflowguide,nvimfixtures,nvimplugin}_test.go` with `fakeagent`, `fakenvim` or a Go-built program; delete `internal/system/testdata/*.sh`. Tests that exercise `install.sh`, `install-dev.sh` or POSIX shells themselves keep their scripts and are unix-tagged. `requirePOSIXShell` is removed where no shell remains.
@@ -258,7 +258,7 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
   - `store_windows.go`.
   - The build constraints of `audit.go` and `authorization.go` widen to `windows`, and `unsupported_other.go` excludes `windows`.
   Covers FR-021.
-- [ ] T114 [US6] Port the POSIX-only test files of `internal/gitmanager` and `internal/gitstore` (38 files tagged `(darwin && !ios) || (linux && !android)`):
+- [X] T114 [US6] Port the POSIX-only test files of `internal/gitmanager` and `internal/gitstore` (38 files tagged `(darwin && !ios) || (linux && !android)`):
   - Widen each tag to `windows` where the behavior is platform-neutral.
   - Give each POSIX-specific helper a Windows sibling. The `*-sentinel.sh` helpers become the T018 sentinel program, so T018 is done here.
   - Skip the rest only with a reason from the plan's "Windows skip list" (T023), and list each skip under "Implementation record".
@@ -307,6 +307,36 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-19 — Phase 9 (PR #140, draft): T114 and T018 done. Evidence: CI run 50490858104 (commit `ffa149f`), every job green on its second attempt. The first attempt failed only on `windows-latest`, in `TestNvimLuaViews` (`views_perf_test.lua`: the features view completed in 6.4 s against a 2 s bound), a timing flake of Feature 019's plugin test, unrelated to this change. The rerun of that job passed. Earlier runs: 50439175958, 50442944925, 50446726827, 50448409466, 50452112981 and 50487767581 (commits `ab1be87` to `9ca66d6`), each fixed by the next commit.
+  - Production defects that the ported suites found on Windows, all fixed:
+    1. `crossCheckDiscovery` normalized Git's reported paths with `filepath.EvalSymlinks`, which returns backslashes on Windows, so every inspection of an existing repository there was "Git and the inspector disagree" (T109). It uses `physicalPath`.
+    2. The reflog, loose-object and project-path conditions required a path starting with `/`, so they were unverifiable on Windows. They use `IsHostAbsolutePath`.
+    3. The `.ai-dev` postconditions expect modes 040755 and 100644, which Windows never reports, so writing the project configuration always failed there (T111). Path modes go through `pathModeHolds`: the exact comparison on POSIX, the file type on Windows.
+    4. `validateBranchName` ran Git in `/`, which the runner refuses on Windows, so every branch name was invalid there and no initialization could be planned. It runs at `filesystemRoot` (`/`, or the state root's drive root).
+  - Owner decision of 2026-12-19 (an explicit exception to FR-023, as Q2). Git for Windows' system configuration sets `core.autocrlf=true`, and 008 counted any such record, even one a later scope overrode, so no initial commit could be planned with a default installation.
+    - `core.autocrlf` now counts by its effective value.
+    - With `true` or `input`, and no attribute rule that may transform content, the committed bytes are proven unchanged when every commit candidate holds no CR byte. A CR, an unreadable candidate or no candidates leave them unproven, as before.
+    - On macOS and Linux this accepts only those safe cases that were refused before. `TestConversionSettingsEffectiveAutoCRLF` covers it. CHANGELOG records it with v0.9.0 (T094).
+  - The sentinel program (T018, `internal/testutil/sentinel`) reads its mechanism, marker, witness and response from `<executable>.sentinel` beside it, not from its environment as the task said: 008 runs Git with an environment it controls, so a sentinel that depended on inherited variables could not report that it ran. It replaces the `*-sentinel.sh` helpers of `gitmanager` and the scripts of `gitprocess`' hostile fixture, whose `not-yet: T114` skip is gone. `sentinelScript` remains only for the POSIX pseudo-terminal pager tests. `sentinel_unix_test.go` keeps its name, which the 008 boundary test allows to start processes.
+  - Porting:
+    - Every POSIX-only 008 test file now also builds for Windows, except `sentinel_pty_posix_test.go`: pseudo-terminals are a POSIX mechanism. `reconcile_posix_test.go` held none and is `reconcile_plan_test.go`; `gitstore`'s `lock_posix_test.go` is `lock_test.go`.
+    - Fixtures build paths in Git's form (`testPath`, `testParent` and `testBase`, which are `path.Join`, `Dir` and `Base`, the same as `filepath` on POSIX) and set `UserContext.Windows` on Windows.
+    - Platform helpers have Windows siblings: `physicalTempDir`, `statIdentity`, `makeFifo`, `setUmask`, `hasMode`, `hasPerm` and `hasPrivateMode`.
+    - Two integration fixtures no longer skip silently on Windows:
+      - the real-Git integration identified Git in `/`, so it skipped as "Git cannot be identified"; it uses its own directory;
+      - the apply-store integration used a fake POSIX toolchain; it identifies the runner's Git on Windows.
+  - Windows skips (T023 reasons), each in its test:
+    - `posix-mechanism`: the FIFO allowlist case; permission bits that deny access (`TestLocateRepositoryInaccessible`); an executable-bit change (`commitflow_test.go`); case-sensitive `includeIf "gitdir:"`, refused on Windows by G-02.4 (`TestEvaluateConfigIncludes`; `configeval_windows_test.go` covers Windows); the pager sentinel, which needs a terminal; `/bin/sleep` cancellation (`process_windows_test.go` covers it); the lock file's shared mode; and the audit case `non-private event` (T112).
+    - `ntfs-name`: a name that is not valid UTF-8 (`TestNonUTF8ProjectPathIsReversible`).
+    - `posix-shell`: a launcher script (`TestIdentifyAcceptsIdenticalCopyAndRefusesLauncher`; `identity_windows_test.go` covers Windows launchers).
+    - `not-yet: T116`: the "plans" half of `TestLongPathStatusRealGit` (T106).
+    - Not skips but POSIX-only assertions inside a test, with a comment: the `chmod 0` unreadable source (`TestEvaluateConfigFailsClosed`); the `0644` record in `TestReadRefusesUnsafeRecords` (T112); and the executable mode expected for `bin/run.sh`, which is 100644 on Windows, as Git for Windows records it with `core.filemode=false`.
+    - The non-verbose CI log does not list skips by name.
+  - Other test changes:
+    - The leaf-creating program in `TestRunnerRequiresAbsentEnvironmentLeaves` is the test binary (`TestRunnerMkdirHelper`) on Windows, since `cmd.exe` reads the forward slashes of its own path, which the runner requires, as switches.
+    - Replacing a file this attempt holds goes through `osFiles.rename` (`winfs.Rename`).
+  - CI: staticcheck runs on Windows with no U1000 exception.
+  - Found and left to the owner: an attribute or ignore source that cannot be evaluated (for example `.gitattributes` as a directory) makes `Inspect` fail with "invalid git management model: attribute sources observation state" instead of reporting `attributes_incompatible`. It fails closed with the wrong reason, on every platform, since before Feature 020; fixing it would change POSIX behavior (FR-023).
 - 2026-12-18 — Phase 9 (PR #140, draft): T112–T113 done. Evidence: CI run 50370987039 (commit `bd61105`), every job green on its second attempt.
   - The first attempt failed only on `windows-11-arm`, in `TestConcurrentReplaceAndSharedRead` (`internal/winfs`, phase 1, unchanged since `13696a0`). One `OpenShared` reader saw the record missing for an instant while other goroutines replaced it with POSIX-semantics renames. The rerun of that job passed.
   - Recorded as an intermittent pre-existing finding. Its effect on 008's store is a failed read that is reported, never a wrong or partial record, since the reader sees "not found" rather than other bytes.
