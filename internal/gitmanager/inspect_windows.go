@@ -46,3 +46,12 @@ func lstatIdentity(path string) (FileIdentity, error) {
 // isLinkEntry reports a walk entry WalkDir would not follow: a symbolic
 // link or another reparse point, such as a junction (fs.ModeIrregular).
 func isLinkEntry(mode fs.FileMode) bool { return mode&(fs.ModeSymlink|fs.ModeIrregular) != 0 }
+
+// pathModeHolds compares only the type of a path with a planned Git mode
+// (040… a directory, 100… a regular file, 120000 a link): Windows has no
+// permission bits, and Go reports every directory as 0777 and every
+// writable file as 0666 there.
+func pathModeHolds(mode fs.FileMode, expected string) bool {
+	observed := octalMode(mode)
+	return len(observed) >= 3 && len(expected) >= 3 && observed[:3] == expected[:3]
+}

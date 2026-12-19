@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -25,12 +26,12 @@ func TestWritePlanOutput(t *testing.T) {
 	outside := physicalTempDir(t)
 	req.Path = testPath(outside, "plan.json")
 	written, rejection := WritePlanOutput(req, data)
-	if rejection != nil || written != req.Path {
+	if rejection != nil || filepath.ToSlash(written) != req.Path {
 		t.Fatalf("write %q %+v", written, rejection)
 	}
 	info, err := os.Lstat(written)
 	got, _ := os.ReadFile(written)
-	if err != nil || info.Mode().Perm() != 0o600 || !bytes.Equal(got, data) {
+	if err != nil || !hasPerm(info, 0o600) || !bytes.Equal(got, data) {
 		t.Fatalf("output %v %v", info, err)
 	}
 	// Never overwritten.

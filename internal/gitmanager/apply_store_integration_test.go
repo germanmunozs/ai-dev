@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/gitmanager"
+	"github.com/germanmunozs/ai-dev/internal/gitprocess"
 	"github.com/germanmunozs/ai-dev/internal/gitstore"
 )
 
@@ -70,6 +71,33 @@ type integration struct {
 	inspection func() gitmanager.GitInspection
 }
 
+// integrationTool is a fixed POSIX toolchain identity off Windows. On
+// Windows, where only a verified Git for Windows layout is known, it is the
+// runner's Git, identified for real.
+func integrationTool(t *testing.T, base string) (gitmanager.GitToolIdentity, error) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return gitmanager.NewGitToolIdentity(gitmanager.GitToolIdentityInput{
+			InvocationMode: gitmanager.InvocationModeDirect, InvocationPath: "/usr/bin/git",
+			InvocationPathDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", InvocationDevice: "1",
+			InvocationInode: "2", EffectiveExecutablePath: "/usr/bin/git",
+			EffectiveExecutableDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			Version:                   "2.54.0", ExecPath: "/usr/libexec/git-core",
+			Capabilities:         []string{"config-end-of-options", "initial-branch", "object-format", "path-format", "ref-format"},
+			EnvironmentSelectors: map[string]string{},
+		})
+	}
+	environment, err := gitmanager.NewEnvironmentProfile(gitmanager.NewObservedPath([]byte(testPath(base, "identify", "git"))))
+	if err != nil {
+		return gitmanager.GitToolIdentity{}, err
+	}
+	path, mode, err := gitprocess.LocateGit(os.Getenv("PATH"))
+	if err != nil {
+		return gitmanager.GitToolIdentity{}, err
+	}
+	return gitprocess.Identify(context.Background(), mode, path, nil, environment, []byte(base))
+}
+
 func newIntegration(t *testing.T) *integration {
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -86,15 +114,7 @@ func newIntegration(t *testing.T) *integration {
 	if err := os.WriteFile(testPath(home, ".gitconfig"), []byte("[remote \"x\"]\n\turl = https://u:SECRET-TOKEN@h/r\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tool, err := gitmanager.NewGitToolIdentity(gitmanager.GitToolIdentityInput{
-		InvocationMode: gitmanager.InvocationModeDirect, InvocationPath: "/usr/bin/git",
-		InvocationPathDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", InvocationDevice: "1",
-		InvocationInode: "2", EffectiveExecutablePath: "/usr/bin/git",
-		EffectiveExecutableDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-		Version:                   "2.54.0", ExecPath: "/usr/libexec/git-core",
-		Capabilities:         []string{"config-end-of-options", "initial-branch", "object-format", "path-format", "ref-format"},
-		EnvironmentSelectors: map[string]string{},
-	})
+	tool, err := integrationTool(t, base)
 	if err != nil {
 		t.Fatal(err)
 	}

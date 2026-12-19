@@ -146,6 +146,9 @@ func TestEvaluateConfigIncludes(t *testing.T) {
 		"[a]", "\tafter = 1", "",
 	}, "\n"))
 	f.inputs.Branch = []byte("feature/x")
+	if runtime.GOOS == "windows" {
+		t.Skip("posix-mechanism: case-sensitive includeIf \"gitdir:\" refuses on Windows (research-git.md G-02.4); configeval_windows_test.go covers the conditions there")
+	}
 	evaluation := f.evaluate()
 	if evaluation.State != ObservationObserved || len(evaluation.Incompatibilities) != 0 {
 		t.Fatalf("evaluation %+v", evaluation.Incompatibilities)
@@ -226,7 +229,9 @@ func TestEvaluateConfigFailsClosed(t *testing.T) {
 			}
 		})
 	}
-	if os.Geteuid() != 0 {
+	// chmod 0 denies reads to a user who is not root on POSIX; on Windows
+	// it does not deny them, so the case is POSIX-only.
+	if os.Geteuid() != 0 && runtime.GOOS != "windows" {
 		f := newConfigFixture(t)
 		path := f.write(testPath(f.home, ".gitconfig"), "[a]\n\tk = v\n")
 		if err := os.Chmod(path, 0); err != nil {

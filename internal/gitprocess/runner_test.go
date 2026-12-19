@@ -361,9 +361,9 @@ func TestRunnerRequiresAbsentEnvironmentLeaves(t *testing.T) {
 		args = []string{"/c", "mkdir", filepath.FromSlash(home)}
 	}
 	creates := gitmanager.GitInvocation{Executable: mkdir, Args: args, Directory: f.project,
-		Environment: f.ctx.Environment.GitEnvironmentEntries(), StdoutLimit: 16, StderrLimit: 16}
-	if _, err := (Runner{}).Run(context.Background(), creates); !errors.Is(err, ErrEnvironmentLeafPresent) {
-		t.Fatalf("leaf created during the run not detected: %v", err)
+		Environment: f.ctx.Environment.GitEnvironmentEntries(), StdoutLimit: 4096, StderrLimit: 4096}
+	if result, err := (Runner{}).Run(context.Background(), creates); !errors.Is(err, ErrEnvironmentLeafPresent) {
+		t.Fatalf("leaf created during the run not detected: %v (stderr %q)", err, result.Stderr)
 	}
 	// With the leaf present, nothing runs.
 	invocation, err := Build(OpStatus, f.ctx, Parameters{})
@@ -454,10 +454,11 @@ func TestIdentifyFreezesToolchain(t *testing.T) {
 
 	// The real Git binary of the exec path identifies directly, and as
 	// itself; it can never pass as a launcher.
-	binary, err := filepath.EvalSymlinks(gitPath(tool.ExecPath, "git"))
+	binary, err := filepath.EvalSymlinks(gitPath(tool.ExecPath, exe.Name("git")))
 	if err != nil {
 		t.Fatal(err)
 	}
+	binary = filepath.ToSlash(binary)
 	direct, err := Identify(context.Background(), gitmanager.InvocationModeDirect, binary, nil, f.ctx.Environment, f.ctx.Directory)
 	if err != nil {
 		t.Fatalf("direct identify of %s: %v", binary, err)

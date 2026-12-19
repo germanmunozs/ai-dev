@@ -2,7 +2,10 @@
 
 package gitmanager
 
-import "runtime"
+import (
+	"io/fs"
+	"runtime"
+)
 
 // ResolveProjectRoot fails closed on platforms without the descriptor and
 // identity guarantees inspection relies on.
@@ -24,6 +27,8 @@ func readTreeSource(scope string, path []byte, precedence uint64, _ *Budget) sou
 
 func currentOwners() []OwnerIdentity                  { return nil }
 func pathExists(string) bool                          { return false }
+func physicalPath(string) (string, error)             { return "", errUnsupportedPlatform }
+func pathModeHolds(fs.FileMode, string) bool          { return false }
 func pathPresence(string) (bool, bool)                { return false, false }
 func fileOwner(string) (OwnerIdentity, error)         { return "", errUnsupportedPlatform }
 func headBranch(string) []byte                        { return nil }

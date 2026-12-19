@@ -105,7 +105,7 @@ func evaluateCondition(c Condition, inspection GitInspection) conditionResult {
 		case ConditionPathContent:
 			return known(observed.Identity.Mode.IsRegular() && string(observed.ContentDigest) == c.Expected)
 		default:
-			return known(octalMode(observed.Identity.Mode) == c.Expected)
+			return known(pathModeHolds(observed.Identity.Mode, c.Expected))
 		}
 	case ConditionIndexAbsent, ConditionIndexEmpty:
 		// Read directly: once HEAD has a commit, status reports an absent

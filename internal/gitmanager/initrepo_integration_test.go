@@ -51,7 +51,7 @@ func newRealGit(t *testing.T) *realGit {
 	if err != nil {
 		t.Skipf("no usable Git: %v", err)
 	}
-	if g.tool, err = gitprocess.Identify(context.Background(), mode, path, nil, g.environment, []byte("/")); err != nil {
+	if g.tool, err = gitprocess.Identify(context.Background(), mode, path, nil, g.environment, []byte(base)); err != nil {
 		t.Skipf("Git cannot be identified: %v", err)
 	}
 	for _, capability := range []string{"initial-branch", "object-format", "ref-format"} {

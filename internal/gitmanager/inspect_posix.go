@@ -30,3 +30,6 @@ func lstatIdentity(path string) (FileIdentity, error) {
 		Mode: info.Mode(), Size: info.Size(),
 	}, nil
 }
+
+// pathModeHolds compares a path's mode with a planned Git mode exactly.
+func pathModeHolds(mode fs.FileMode, expected string) bool { return octalMode(mode) == expected }
