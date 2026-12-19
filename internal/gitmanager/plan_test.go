@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -94,24 +93,24 @@ func TestPlanRejectsUnplannableRepositories(t *testing.T) {
 	}{
 		"interrupted merge": {func(f *planFixture) {
 			f.existingRepository()
-			mustWrite(t, filepath.Join(f.root, ".git", "MERGE_HEAD"), testCommitOID+"\n")
+			mustWrite(t, testPath(f.root, ".git", "MERGE_HEAD"), testCommitOID+"\n")
 		}, ReasonRepositoryStateIncompatible},
 		"interrupted rebase": {func(f *planFixture) {
 			f.existingRepository()
-			mustMkdir(t, filepath.Join(f.root, ".git", "rebase-merge"))
+			mustMkdir(t, testPath(f.root, ".git", "rebase-merge"))
 		}, ReasonRepositoryStateIncompatible},
 		"config lock": {func(f *planFixture) {
 			f.existingRepository()
-			mustWrite(t, filepath.Join(f.root, ".git", "config.lock"), "")
+			mustWrite(t, testPath(f.root, ".git", "config.lock"), "")
 		}, ReasonLockConflict},
 		"ancestor": {func(f *planFixture) {
-			fakeGitDir(t, filepath.Join(filepath.Dir(f.root), ".git"))
+			fakeGitDir(t, testPath(testParent(f.root), ".git"))
 		}, ReasonAncestorRepository},
 		"conflicting project config": {func(f *planFixture) {
-			mustWrite(t, filepath.Join(f.root, ".ai-dev", "config.json"), `{"other":true}`)
+			mustWrite(t, testPath(f.root, ".ai-dev", "config.json"), `{"other":true}`)
 		}, ReasonConfigurationConflict},
 		".ai-dev is a file": {func(f *planFixture) {
-			mustWrite(t, filepath.Join(f.root, ".ai-dev"), "x")
+			mustWrite(t, testPath(f.root, ".ai-dev"), "x")
 		}, ReasonConfigurationConflict},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -136,7 +135,7 @@ func TestPlanProjectConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(f.root, ".ai-dev", "config.json"), string(config))
+	mustWrite(t, testPath(f.root, ".ai-dev", "config.json"), string(config))
 	result := mustPlan(t, f, basicNewRepo())
 	if result.Plan.ImmutableIntent.ProjectID != first.ImmutableIntent.ProjectID {
 		t.Fatal("existing project ID not preserved")
@@ -151,7 +150,7 @@ func TestPlanProjectConfiguration(t *testing.T) {
 	}
 
 	g := newPlanFixture(t)
-	mustMkdir(t, filepath.Join(g.root, ".ai-dev"))
+	mustMkdir(t, testPath(g.root, ".ai-dev"))
 	operations = mustPlan(t, g, basicNewRepo()).Plan.DerivedOperations()
 	last := operations[len(operations)-1]
 	if last.Kind != OperationKindProjectConfigWrite || last.Preconditions()[1].Kind != ConditionPathIdentity {
@@ -176,7 +175,7 @@ func TestRepositoryReasonPrecedence(t *testing.T) {
 		t.Fatalf("unchanged regeneration refused: %+v", rejection)
 	}
 	// Drift after authorization is plan_stale, never the initial reason.
-	mustWrite(t, filepath.Join(f.root, ".ai-dev", "config.json"), "{}")
+	mustWrite(t, testPath(f.root, ".ai-dev", "config.json"), "{}")
 	_, rejection := RegenerateAuthorized(context.Background(), f.deps, plan.ImmutableIntent, plan.PlanDigest, f.inspect(),
 		validEnvironmentProfile(), meta)
 	expectRejection(t, rejection, ReasonPlanStale, 1)

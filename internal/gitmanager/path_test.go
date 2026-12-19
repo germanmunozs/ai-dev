@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"path/filepath"
 	"runtime"
 	"testing"
 )
@@ -20,7 +19,7 @@ func mustMkdir(t *testing.T, path string) {
 
 func mustWrite(t *testing.T, path, content string) {
 	t.Helper()
-	mustMkdir(t, filepath.Dir(path))
+	mustMkdir(t, testParent(path))
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -29,9 +28,9 @@ func mustWrite(t *testing.T, path, content string) {
 // fakeGitDir lays out the minimal files that identify a Git directory.
 func fakeGitDir(t *testing.T, dir string) {
 	t.Helper()
-	mustWrite(t, filepath.Join(dir, "HEAD"), "ref: refs/heads/main\n")
-	mustMkdir(t, filepath.Join(dir, "objects"))
-	mustMkdir(t, filepath.Join(dir, "refs"))
+	mustWrite(t, testPath(dir, "HEAD"), "ref: refs/heads/main\n")
+	mustMkdir(t, testPath(dir, "objects"))
+	mustMkdir(t, testPath(dir, "refs"))
 }
 
 func expectReason(t *testing.T, err error, reason Reason) {
@@ -44,7 +43,7 @@ func expectReason(t *testing.T, err error, reason Reason) {
 
 func TestResolveProjectRootIdentity(t *testing.T) {
 	parent := physicalTempDir(t)
-	project := filepath.Join(parent, "project")
+	project := testPath(parent, "project")
 	mustMkdir(t, project)
 	root, err := ResolveProjectRoot("project", parent)
 	if err != nil {
@@ -57,7 +56,7 @@ func TestResolveProjectRootIdentity(t *testing.T) {
 		t.Fatalf("root %+v", root)
 	}
 	// The identity ignores content and timestamps.
-	mustWrite(t, filepath.Join(project, "file"), "x")
+	mustWrite(t, testPath(project, "file"), "x")
 	again, err := ResolveProjectRoot(project, "/")
 	if err != nil || again.Identity.Digest() != identity.Digest() {
 		t.Fatalf("identity changed with content: %v", err)
@@ -68,13 +67,13 @@ func TestResolveProjectRootIdentity(t *testing.T) {
 // is reported as an alias; the identity is the physical one.
 func TestResolveProjectRootSymlinks(t *testing.T) {
 	parent := physicalTempDir(t)
-	project := filepath.Join(parent, "real")
+	project := testPath(parent, "real")
 	mustMkdir(t, project)
-	link := filepath.Join(physicalTempDir(t), "link")
+	link := testPath(physicalTempDir(t), "link")
 	if err := os.Symlink(project, link); err != nil {
 		t.Fatal(err)
 	}
-	for _, requested := range []string{link, filepath.Join(link, "."), filepath.Join(parent, "real", "..", "real")} {
+	for _, requested := range []string{link, testPath(link, "."), testPath(parent, "real", "..", "real")} {
 		root, err := ResolveProjectRoot(requested, "/")
 		if err != nil {
 			t.Fatalf("%s: %v", requested, err)
@@ -90,19 +89,19 @@ func TestResolveProjectRootSymlinks(t *testing.T) {
 
 func TestResolveProjectRootRefusals(t *testing.T) {
 	parent := physicalTempDir(t)
-	mustWrite(t, filepath.Join(parent, "file"), "x")
-	dangling := filepath.Join(parent, "dangling")
-	if err := os.Symlink(filepath.Join(parent, "missing"), dangling); err != nil {
+	mustWrite(t, testPath(parent, "file"), "x")
+	dangling := testPath(parent, "dangling")
+	if err := os.Symlink(testPath(parent, "missing"), dangling); err != nil {
 		t.Fatal(err)
 	}
 	for name, requested := range map[string]string{
-		"missing":   filepath.Join(parent, "missing"),
-		"file":      filepath.Join(parent, "file"),
+		"missing":   testPath(parent, "missing"),
+		"file":      testPath(parent, "file"),
 		"dangling":  dangling,
 		"empty":     "",
 		"nul":       parent + "\x00x",
 		"overlong":  parent + "/" + string(bytes.Repeat([]byte("a"), 5000)),
-		"long name": filepath.Join(parent, string(bytes.Repeat([]byte("b"), 300))),
+		"long name": testPath(parent, string(bytes.Repeat([]byte("b"), 300))),
 	} {
 		_, err := ResolveProjectRoot(requested, "/")
 		expectReason(t, err, ReasonProjectIdentityUnavailable)
@@ -132,8 +131,11 @@ func TestNonUTF8ProjectPathIsReversible(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		t.Skip("APFS refuses names that are not valid UTF-8")
 	}
+	if runtime.GOOS == "windows" {
+		t.Skip("ntfs-name: NTFS stores names in UTF-16, so a name that is not valid UTF-8 cannot exist")
+	}
 	parent := physicalTempDir(t)
-	project := filepath.Join(parent, "caf\xe9")
+	project := testPath(parent, "caf\xe9")
 	mustMkdir(t, project)
 	root, err := ResolveProjectRoot(project, "/")
 	if err != nil {
@@ -167,76 +169,76 @@ func TestLocateRepositoryKinds(t *testing.T) {
 		kind  RepositoryKind
 	}{
 		"absent": {func(t *testing.T, base string) string {
-			p := filepath.Join(base, "p")
+			p := testPath(base, "p")
 			mustMkdir(t, p)
 			return p
 		}, RepositoryKindAbsent},
 		"normal": {func(t *testing.T, base string) string {
-			p := filepath.Join(base, "p")
-			fakeGitDir(t, filepath.Join(p, ".git"))
+			p := testPath(base, "p")
+			fakeGitDir(t, testPath(p, ".git"))
 			return p
 		}, RepositoryKindNormal},
 		"bare": {func(t *testing.T, base string) string {
-			p := filepath.Join(base, "p.git")
+			p := testPath(base, "p.git")
 			fakeGitDir(t, p)
 			return p
 		}, RepositoryKindBare},
 		"ancestor": {func(t *testing.T, base string) string {
-			fakeGitDir(t, filepath.Join(base, "outer", ".git"))
-			p := filepath.Join(base, "outer", "sub", "p")
+			fakeGitDir(t, testPath(base, "outer", ".git"))
+			p := testPath(base, "outer", "sub", "p")
 			mustMkdir(t, p)
 			return p
 		}, RepositoryKindAncestor},
 		"nested": {func(t *testing.T, base string) string {
-			fakeGitDir(t, filepath.Join(base, "outer", ".git"))
-			p := filepath.Join(base, "outer", "p")
-			fakeGitDir(t, filepath.Join(p, ".git"))
+			fakeGitDir(t, testPath(base, "outer", ".git"))
+			p := testPath(base, "outer", "p")
+			fakeGitDir(t, testPath(p, ".git"))
 			return p
 		}, RepositoryKindNested},
 		"linked worktree": {func(t *testing.T, base string) string {
-			main := filepath.Join(base, "main", ".git")
+			main := testPath(base, "main", ".git")
 			fakeGitDir(t, main)
-			admin := filepath.Join(main, "worktrees", "wt")
-			mustWrite(t, filepath.Join(admin, "HEAD"), "ref: refs/heads/wt\n")
-			mustWrite(t, filepath.Join(admin, "commondir"), "../..\n")
-			p := filepath.Join(base, "wt")
-			mustWrite(t, filepath.Join(p, ".git"), "gitdir: "+admin+"\n")
-			mustWrite(t, filepath.Join(admin, "gitdir"), filepath.Join(p, ".git")+"\n")
+			admin := testPath(main, "worktrees", "wt")
+			mustWrite(t, testPath(admin, "HEAD"), "ref: refs/heads/wt\n")
+			mustWrite(t, testPath(admin, "commondir"), "../..\n")
+			p := testPath(base, "wt")
+			mustWrite(t, testPath(p, ".git"), "gitdir: "+admin+"\n")
+			mustWrite(t, testPath(admin, "gitdir"), testPath(p, ".git")+"\n")
 			return p
 		}, RepositoryKindLinkedWorktree},
 		"submodule": {func(t *testing.T, base string) string {
-			super := filepath.Join(base, "super")
-			fakeGitDir(t, filepath.Join(super, ".git"))
-			module := filepath.Join(super, ".git", "modules", "lib")
+			super := testPath(base, "super")
+			fakeGitDir(t, testPath(super, ".git"))
+			module := testPath(super, ".git", "modules", "lib")
 			fakeGitDir(t, module)
-			p := filepath.Join(super, "lib")
-			mustWrite(t, filepath.Join(p, ".git"), "gitdir: ../.git/modules/lib\n")
+			p := testPath(super, "lib")
+			mustWrite(t, testPath(p, ".git"), "gitdir: ../.git/modules/lib\n")
 			return p
 		}, RepositoryKindSubmodule},
 		"gitfile to an unknown layout": {func(t *testing.T, base string) string {
-			separate := filepath.Join(base, "separate")
+			separate := testPath(base, "separate")
 			fakeGitDir(t, separate)
-			p := filepath.Join(base, "p")
-			mustWrite(t, filepath.Join(p, ".git"), "gitdir: "+separate+"\n")
+			p := testPath(base, "p")
+			mustWrite(t, testPath(p, ".git"), "gitdir: "+separate+"\n")
 			return p
 		}, RepositoryKindAmbiguous},
 		"malformed gitfile": {func(t *testing.T, base string) string {
-			p := filepath.Join(base, "p")
-			mustWrite(t, filepath.Join(p, ".git"), "not a gitfile\n")
+			p := testPath(base, "p")
+			mustWrite(t, testPath(p, ".git"), "not a gitfile\n")
 			return p
 		}, RepositoryKindAmbiguous},
 		"symlinked .git": {func(t *testing.T, base string) string {
-			fakeGitDir(t, filepath.Join(base, "elsewhere"))
-			p := filepath.Join(base, "p")
+			fakeGitDir(t, testPath(base, "elsewhere"))
+			p := testPath(base, "p")
 			mustMkdir(t, p)
-			if err := os.Symlink(filepath.Join(base, "elsewhere"), filepath.Join(p, ".git")); err != nil {
+			if err := os.Symlink(testPath(base, "elsewhere"), testPath(p, ".git")); err != nil {
 				t.Fatal(err)
 			}
 			return p
 		}, RepositoryKindAmbiguous},
 		"incomplete .git": {func(t *testing.T, base string) string {
-			p := filepath.Join(base, "p")
-			mustMkdir(t, filepath.Join(p, ".git"))
+			p := testPath(base, "p")
+			mustMkdir(t, testPath(p, ".git"))
 			return p
 		}, RepositoryKindAmbiguous},
 	} {
@@ -248,7 +250,7 @@ func TestLocateRepositoryKinds(t *testing.T) {
 			}
 			switch test.kind {
 			case RepositoryKindNormal, RepositoryKindNested:
-				if string(location.GitDir) != filepath.Join(project, ".git") || !bytes.Equal(location.GitDir, location.CommonDir) {
+				if string(location.GitDir) != testPath(project, ".git") || !bytes.Equal(location.GitDir, location.CommonDir) {
 					t.Fatalf("location %+v", location)
 				}
 			case RepositoryKindBare:
@@ -256,11 +258,11 @@ func TestLocateRepositoryKinds(t *testing.T) {
 					t.Fatalf("bare git dir %s", location.GitDir)
 				}
 			case RepositoryKindLinkedWorktree:
-				if bytes.Equal(location.GitDir, location.CommonDir) || filepath.Base(string(location.CommonDir)) != ".git" {
+				if bytes.Equal(location.GitDir, location.CommonDir) || testBase(string(location.CommonDir)) != ".git" {
 					t.Fatalf("worktree location %+v", location)
 				}
 			case RepositoryKindAncestor:
-				if filepath.Base(filepath.Dir(string(location.GitDir))) != "outer" {
+				if testBase(testParent(string(location.GitDir))) != "outer" {
 					t.Fatalf("ancestor git dir %s", location.GitDir)
 				}
 			}
@@ -269,15 +271,18 @@ func TestLocateRepositoryKinds(t *testing.T) {
 }
 
 func TestLocateRepositoryInaccessible(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("posix-mechanism: permission bits do not restrict access on Windows")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root bypasses directory permissions")
 	}
-	project := filepath.Join(physicalTempDir(t), "p")
-	fakeGitDir(t, filepath.Join(project, ".git"))
-	if err := os.Chmod(filepath.Join(project, ".git"), 0); err != nil {
+	project := testPath(physicalTempDir(t), "p")
+	fakeGitDir(t, testPath(project, ".git"))
+	if err := os.Chmod(testPath(project, ".git"), 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(filepath.Join(project, ".git"), 0o755) })
+	t.Cleanup(func() { os.Chmod(testPath(project, ".git"), 0o755) })
 	if location := locateRepository([]byte(project)); location.Kind != RepositoryKindInaccessible {
 		t.Fatalf("kind %s (%s)", location.Kind, location.Detail)
 	}

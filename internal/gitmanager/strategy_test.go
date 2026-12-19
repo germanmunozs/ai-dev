@@ -5,7 +5,6 @@ package gitmanager
 import (
 	"bytes"
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -208,7 +207,7 @@ func TestExistingRepositoryRules(t *testing.T) {
 	t.Run("existing gitflow keys are informational for other strategies", func(t *testing.T) {
 		f := newPlanFixture(t)
 		f.existingRepository()
-		mustWrite(t, filepath.Join(f.root, ".git", "config"), "[gitflow]\n\tversion = 1.0\n")
+		mustWrite(t, testPath(f.root, ".git", "config"), "[gitflow]\n\tversion = 1.0\n")
 		result, rejection := f.plan(StrategyRequest{Strategy: "github-flow"})
 		if rejection != nil {
 			t.Fatalf("refused: %+v", rejection)
@@ -227,7 +226,7 @@ func TestExistingRepositoryRules(t *testing.T) {
 	t.Run("partial gitflow conflicts when Git Flow is selected", func(t *testing.T) {
 		f := newPlanFixture(t)
 		f.existingRepository()
-		mustWrite(t, filepath.Join(f.root, ".git", "config"), "[gitflow]\n\tversion = 1.0\n")
+		mustWrite(t, testPath(f.root, ".git", "config"), "[gitflow]\n\tversion = 1.0\n")
 		req := gitFlowRequest("git-flow-next")
 		req.InitializeRepository = false
 		_, rejection := f.plan(req)
@@ -316,7 +315,7 @@ func TestGitFlowAdoption(t *testing.T) {
 		f := newPlanFixture(t)
 		f.existingRepository()
 		f.git.inner.results[GitReadShowRefs] = GitRunResult{Stdout: []byte(testCommitOID + " refs/heads/develop\n" + testCommitOID + " refs/heads/main\n")}
-		mustWrite(t, filepath.Join(f.root, ".git", "config"), strings.Join([]string{
+		mustWrite(t, testPath(f.root, ".git", "config"), strings.Join([]string{
 			"[gitflow \"branch\"]", "\tmaster = main", "\tdevelop = develop",
 			"[gitflow \"prefix\"]", "\tfeature = feature/", "\tbugfix = bugfix/", "\trelease = release/", "\thotfix = hotfix/",
 			"\tsupport = support/", "\tversiontag = v", "",

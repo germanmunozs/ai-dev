@@ -9,7 +9,6 @@ import (
 	"crypto/rand"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -46,10 +45,10 @@ func newCommitProject(t *testing.T, files map[string]string, includes []string) 
 		if strings.HasSuffix(name, ".sh") {
 			mode = 0o755
 		}
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(g.project, name)), 0o755); err != nil {
+		if err := os.MkdirAll(testParent(testPath(g.project, name)), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(g.project, name), []byte(content), mode); err != nil {
+		if err := os.WriteFile(testPath(g.project, name), []byte(content), mode); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -144,9 +143,9 @@ func TestInitialCommitFlowWithRealGit(t *testing.T) {
 	if result.Status != gitmanager.ApplyStatusApplied || result.ExitCode != 0 {
 		t.Fatalf("result %+v", result)
 	}
-	gitDir := filepath.Join(p.project, ".git")
-	head, _ := os.ReadFile(filepath.Join(gitDir, "HEAD"))
-	ref, _ := os.ReadFile(filepath.Join(gitDir, "refs", "heads", "main"))
+	gitDir := testPath(p.project, ".git")
+	head, _ := os.ReadFile(testPath(gitDir, "HEAD"))
+	ref, _ := os.ReadFile(testPath(gitDir, "refs", "heads", "main"))
 	var commit string
 	for _, operation := range p.planned.Plan.DerivedOperations() {
 		if operation.Kind == gitmanager.OperationKindInitialCommit {
@@ -159,7 +158,7 @@ func TestInitialCommitFlowWithRealGit(t *testing.T) {
 	}
 	// The stored commit is exactly the frozen identities, dates and
 	// message, unsigned (F008-FR-096–108).
-	compressed, err := os.ReadFile(filepath.Join(gitDir, "objects", commit[:2], commit[2:]))
+	compressed, err := os.ReadFile(testPath(gitDir, "objects", commit[:2], commit[2:]))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,16 +177,16 @@ func TestInitialCommitFlowWithRealGit(t *testing.T) {
 	if string(head) != "ref: refs/heads/main\n" || string(ref) != commit+"\n" {
 		t.Fatalf("HEAD %q main %q, planned commit %s", head, ref, commit)
 	}
-	if _, err := os.Lstat(filepath.Join(gitDir, "logs", "refs", "heads", "main")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(testPath(gitDir, "logs", "refs", "heads", "main")); !os.IsNotExist(err) {
 		t.Fatalf("the initial ref has a reflog: %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(gitDir, "index.lock")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(testPath(gitDir, "index.lock")); !os.IsNotExist(err) {
 		t.Fatalf("index.lock remains: %v", err)
 	}
 	if status := p.status(t); status != "? notes.txt\x00" {
 		t.Fatalf("status %q", status)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(p.state, "prepared")); len(entries) != 0 {
+	if entries, _ := os.ReadDir(testPath(p.state, "prepared")); len(entries) != 0 {
 		t.Fatalf("prepared index storage was not released: %v", entries)
 	}
 
@@ -204,14 +203,14 @@ func TestInitialCommitFlowWithRealGit(t *testing.T) {
 		t.Fatalf("repeated apply %+v", repeated)
 	}
 	// Once the postconditions no longer hold it is only consumed.
-	if err := os.WriteFile(filepath.Join(p.project, "README.md"), []byte("# changed\n"), 0o644); err != nil {
+	if err := os.WriteFile(testPath(p.project, "README.md"), []byte("# changed\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if changed := p.applyRequest(t, store, commitAuthorizationID, false); changed.Status != gitmanager.ApplyStatusRefused ||
 		changed.Reason != gitmanager.ReasonAuthorizationConsumed {
 		t.Fatalf("apply after a change %+v", changed)
 	}
-	if err := os.WriteFile(filepath.Join(p.project, "README.md"), []byte("# project\n"), 0o644); err != nil {
+	if err := os.WriteFile(testPath(p.project, "README.md"), []byte("# project\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -228,7 +227,7 @@ func TestInitialCommitSecretInLastFile(t *testing.T) {
 	g := newRealGit(t)
 	secret := "-----BEGIN " + "OPENSSH PRIVATE KEY-----\nAAAA\n"
 	for name, content := range map[string]string{"a.txt": "fine\n", "z.txt": secret} {
-		if err := os.WriteFile(filepath.Join(g.project, name), []byte(content), 0o644); err != nil {
+		if err := os.WriteFile(testPath(g.project, name), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -257,7 +256,7 @@ func TestInitialCommitSecretInLastFile(t *testing.T) {
 	if strings.Contains(rejection.Detail, "OPENSSH") {
 		t.Fatal("the rejection quotes the secret")
 	}
-	if _, err := os.Lstat(filepath.Join(g.project, ".git")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(testPath(g.project, ".git")); !os.IsNotExist(err) {
 		t.Fatalf("planning created .git: %v", err)
 	}
 }
@@ -268,7 +267,7 @@ func TestInitialCommitSecretInLastFile(t *testing.T) {
 // planned commit by a separate CAS. No hooks key is written.
 func TestGitFlowNewProjectWithInitialCommit(t *testing.T) {
 	g := newRealGit(t)
-	if err := os.WriteFile(filepath.Join(g.project, "README.md"), []byte("# flow\n"), 0o644); err != nil {
+	if err := os.WriteFile(testPath(g.project, "README.md"), []byte("# flow\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	includes := []string{"README.md"}
@@ -305,13 +304,13 @@ func TestGitFlowNewProjectWithInitialCommit(t *testing.T) {
 	if result.Status != gitmanager.ApplyStatusApplied || result.ExitCode != 0 || !result.DevelopmentBranchCreated {
 		t.Fatalf("result %+v", result)
 	}
-	gitDir := filepath.Join(g.project, ".git")
-	main, _ := os.ReadFile(filepath.Join(gitDir, "refs", "heads", "main"))
-	develop, _ := os.ReadFile(filepath.Join(gitDir, "refs", "heads", "develop"))
+	gitDir := testPath(g.project, ".git")
+	main, _ := os.ReadFile(testPath(gitDir, "refs", "heads", "main"))
+	develop, _ := os.ReadFile(testPath(gitDir, "refs", "heads", "develop"))
 	if len(main) != 41 || string(main) != string(develop) || string(main) != string(result.CommitOID)+"\n" {
 		t.Fatalf("main %q develop %q commit %s", main, develop, result.CommitOID)
 	}
-	config, err := os.ReadFile(filepath.Join(gitDir, "config"))
+	config, err := os.ReadFile(testPath(gitDir, "config"))
 	if err != nil {
 		t.Fatal(err)
 	}

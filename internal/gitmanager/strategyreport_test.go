@@ -3,7 +3,6 @@
 package gitmanager
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -22,7 +21,7 @@ func TestStrategyReport(t *testing.T) {
 
 	config := renderedConfig(t, result.Plan)
 	f = newPlanFixture(t)
-	mustWrite(t, filepath.Join(f.root, ProjectConfigPath), string(config))
+	mustWrite(t, testPath(f.root, ProjectConfigPath), string(config))
 	inspection := f.inspect()
 	report, err := StrategyReportFromProjectConfig(inspection, config)
 	if err != nil || report.Source != StrategySourceProjectConfig || report.SelectedStrategy != StrategyGitFlow ||

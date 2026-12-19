@@ -25,7 +25,7 @@ func TestApplyLockActiveHolderAndFreeReuse(t *testing.T) {
 	expectLockConflict(t, err)
 	file := lockFile(statePath, project)
 	info, err := os.Lstat(file)
-	if err != nil || info.Mode().Perm() != 0o600 || !info.Mode().IsRegular() {
+	if err != nil || !hasPrivateMode(info, 0o600) || !info.Mode().IsRegular() {
 		t.Fatalf("lock file %v %v", info, err)
 	}
 	// The namespace is exactly locks/by-device-inode/<sha256 hex>; no part
@@ -158,7 +158,7 @@ func TestApplyLockDiagnostics(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), string(testApplyID)) || strings.Contains(string(data), string(project.ReversiblePathBytes())) {
 		t.Fatalf("holder record %q %v", data, err)
 	}
-	if info, _ := os.Lstat(holder); info.Mode().Perm() != 0o600 {
+	if info, _ := os.Lstat(holder); !hasPrivateMode(info, 0o600) {
 		t.Fatalf("holder mode %v", info.Mode())
 	}
 	lock.Release(ctx)

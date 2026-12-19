@@ -53,7 +53,7 @@ func TestReferenceLocksRefuseBeforeTheFirstBlob(t *testing.T) {
 	if result := g.apply(store, file, initialized.Plan.PlanDigest, "123e4567-e89b-42d3-a456-426614174128"); result.Status != gitmanager.ApplyStatusApplied {
 		t.Fatalf("initialization %s/%s", result.Status, result.Reason)
 	}
-	if err := os.WriteFile(filepath.Join(g.project, "README.md"), []byte("# locks\n"), 0o644); err != nil {
+	if err := os.WriteFile(testPath(g.project, "README.md"), []byte("# locks\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 11, 18, 10, 30, 0, 0, time.UTC)
@@ -70,15 +70,15 @@ func TestReferenceLocksRefuseBeforeTheFirstBlob(t *testing.T) {
 		}
 		return gitmanager.Plan(ctx, planner, request, inspection, g.environment, meta)
 	}
-	gitDir := filepath.Join(g.project, ".git")
+	gitDir := testPath(g.project, ".git")
 	for _, lock := range []string{"HEAD.lock", "packed-refs.lock", "refs/heads/main.lock"} {
-		if err := os.WriteFile(filepath.Join(gitDir, lock), []byte("left by an interrupted update\n"), 0o644); err != nil {
+		if err := os.WriteFile(testPath(gitDir, lock), []byte("left by an interrupted update\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if _, rejection := commitPlan(); rejection == nil || rejection.Reason != gitmanager.ReasonLockConflict {
 			t.Fatalf("%s: rejection %+v", lock, rejection)
 		}
-		os.Remove(filepath.Join(gitDir, lock))
+		os.Remove(testPath(gitDir, lock))
 	}
 
 	planned, rejection := commitPlan()
@@ -89,7 +89,7 @@ func TestReferenceLocksRefuseBeforeTheFirstBlob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lock := filepath.Join(gitDir, "refs", "heads", "main.lock")
+	lock := testPath(gitDir, "refs", "heads", "main.lock")
 	if err := os.WriteFile(lock, []byte("appeared\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestReferenceLocksRefuseBeforeTheFirstBlob(t *testing.T) {
 
 func objectCount(t *testing.T, gitDir string) int {
 	n := 0
-	err := filepath.WalkDir(filepath.Join(gitDir, "objects"), func(_ string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(testPath(gitDir, "objects"), func(_ string, entry fs.DirEntry, err error) error {
 		if err == nil && entry.Type().IsRegular() {
 			n++
 		}

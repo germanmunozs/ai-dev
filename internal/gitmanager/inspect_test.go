@@ -5,8 +5,8 @@ package gitmanager
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -57,15 +57,15 @@ type inspectFixture struct {
 
 func newInspectFixture(t *testing.T) *inspectFixture {
 	base := physicalTempDir(t)
-	root := filepath.Join(base, "project")
-	home := filepath.Join(base, "home")
+	root := testPath(base, "project")
+	home := testPath(base, "home")
 	mustMkdir(t, root)
 	mustMkdir(t, home)
 	git := &fakeGitReader{results: map[GitReadRow]GitRunResult{}}
 	f := &inspectFixture{t: t, root: root, home: home, git: git}
 	f.request = InspectRequest{
 		ProjectDir: root, WorkingDir: "/", Tool: mustToolIdentity(t), Environment: validEnvironmentProfile(),
-		User: UserContext{Home: []byte(home)}, InspectionID: "inspection-1", InspectedAt: time.Unix(100, 0).UTC(),
+		User: UserContext{Home: []byte(home), Windows: runtime.GOOS == "windows"}, InspectionID: "inspection-1", InspectedAt: time.Unix(100, 0).UTC(),
 	}
 	f.deps = InspectorDependencies{
 		Git: git,
@@ -73,7 +73,7 @@ func newInspectFixture(t *testing.T) *inspectFixture {
 			return FilesystemObservation{GOOS: "darwin", FilesystemType: "apfs", MountIdentity: "/ fsid=1:2", DeviceDecimal: "1", InodeDecimal: "2", Local: true}, nil
 		},
 		layout: func(GitToolIdentity) (toolchainLayout, bool) {
-			return toolchainLayout{ConfigFiles: [][]byte{[]byte(filepath.Join(base, "toolchain", "gitconfig"))}}, true
+			return toolchainLayout{ConfigFiles: [][]byte{[]byte(testPath(base, "toolchain", "gitconfig"))}}, true
 		},
 	}
 	return f
@@ -82,13 +82,13 @@ func newInspectFixture(t *testing.T) *inspectFixture {
 // repository makes the project a normal repository whose Git rows report
 // an attached HEAD and the captured status.
 func (f *inspectFixture) repository() {
-	gitDir := filepath.Join(f.root, ".git")
+	gitDir := testPath(f.root, ".git")
 	fakeGitDir(f.t, gitDir)
-	mustWrite(f.t, filepath.Join(f.root, ".gitignore"), "build/\n*.log\n")
+	mustWrite(f.t, testPath(f.root, ".gitignore"), "build/\n*.log\n")
 	for _, name := range []string{"mode.sh", "modified.txt", "renamed-new", "staged.txt", "untracked.txt", "build/out", "debug.log"} {
-		mustWrite(f.t, filepath.Join(f.root, name), name+"\n")
+		mustWrite(f.t, testPath(f.root, name), name+"\n")
 	}
-	if err := os.Symlink(filepath.Join(f.root, "modified.txt"), filepath.Join(f.root, "typechange")); err != nil {
+	if err := os.Symlink(testPath(f.root, "modified.txt"), testPath(f.root, "typechange")); err != nil {
 		f.t.Fatal(err)
 	}
 	f.git.results[GitReadDiscover] = GitRunResult{Stdout: []byte(gitDir + "\n" + gitDir + "\n" + f.root + "\n")}
@@ -193,11 +193,11 @@ func TestInspectStatusIndexChanges(t *testing.T) {
 	// With a real index the staged changes are attached to it.
 	f = newInspectFixture(t)
 	f.repository()
-	data, err := os.ReadFile(filepath.Join("testdata", "index-v2-tree"))
+	data, err := os.ReadFile(testPath("testdata", "index-v2-tree"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(f.root, ".git", "index"), string(data))
+	mustWrite(t, testPath(f.root, ".git", "index"), string(data))
 	index := f.inspect().Observation.Index
 	var kinds []string
 	for _, change := range index.Changes() {
@@ -242,7 +242,7 @@ func TestInspectDoesNotRunGitWhenUnsafe(t *testing.T) {
 	t.Run("configuration error", func(t *testing.T) {
 		f := newInspectFixture(t)
 		f.repository()
-		mustWrite(t, filepath.Join(f.home, ".gitconfig"), "[core\n")
+		mustWrite(t, testPath(f.home, ".gitconfig"), "[core\n")
 		inspection := f.inspect()
 		if len(f.git.calls) != 0 || inspection.Observation.Head.State != HeadStateInvalid ||
 			!containsValue(incompatibilityReasons(inspection), ReasonAttributesIncompatible) {
@@ -251,7 +251,7 @@ func TestInspectDoesNotRunGitWhenUnsafe(t *testing.T) {
 	})
 	t.Run("ancestor", func(t *testing.T) {
 		f := newInspectFixture(t)
-		fakeGitDir(t, filepath.Join(filepath.Dir(f.root), ".git"))
+		fakeGitDir(t, testPath(testParent(f.root), ".git"))
 		inspection := f.inspect()
 		if len(f.git.calls) != 0 || inspection.Observation.RepositoryKind != RepositoryKindAncestor ||
 			!containsValue(incompatibilityReasons(inspection), ReasonAncestorRepository) {
@@ -272,7 +272,7 @@ func TestInspectDetectsDisagreements(t *testing.T) {
 	t.Run("ignore classification", func(t *testing.T) {
 		f := newInspectFixture(t)
 		f.repository()
-		mustWrite(t, filepath.Join(f.root, ".gitignore"), "build/\n")
+		mustWrite(t, testPath(f.root, ".gitignore"), "build/\n")
 		inspection := f.inspect()
 		if !containsValue(incompatibilityReasons(inspection), ReasonAttributesIncompatible) {
 			t.Fatalf("incompatibilities %v", inspection.Incompatibilities())
@@ -291,7 +291,7 @@ func TestInspectDetectsDisagreements(t *testing.T) {
 func TestInspectRedactsAndClassifiesConfiguration(t *testing.T) {
 	f := newInspectFixture(t)
 	f.repository()
-	mustWrite(t, filepath.Join(f.root, ".git", "config"), strings.Join([]string{
+	mustWrite(t, testPath(f.root, ".git", "config"), strings.Join([]string{
 		"[remote \"origin\"]", "\turl = https://alice:tok3n@example.com/r.git",
 		"[gitflow \"branch\"]", "\tmaster = main", "\tdevelop = develop",
 		"[gitflow \"prefix\"]", "\tfeature = feature/", "\tbugfix = bugfix/", "\trelease = release/", "\thotfix = hotfix/",
@@ -316,7 +316,7 @@ func TestInspectRedactsAndClassifiesConfiguration(t *testing.T) {
 func TestClassifyGitFlowProfiles(t *testing.T) {
 	evaluate := func(content string) GitFlowEvidenceInput {
 		f := newConfigFixture(t)
-		f.write(filepath.Join(f.gitDir, "config"), content)
+		f.write(testPath(f.gitDir, "config"), content)
 		config := f.evaluate()
 		var local *InspectedSourceIdentity
 		for i := range config.Sources {
@@ -378,20 +378,20 @@ func TestReadIndexFromGit(t *testing.T) {
 			}
 		},
 	} {
-		data, err := os.ReadFile(filepath.Join("testdata", name))
+		data, err := os.ReadFile(testPath("testdata", name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		mustWrite(t, filepath.Join(dir, name, "index"), string(data))
-		in, issue := readIndex(filepath.Join(dir, name), 20)
+		mustWrite(t, testPath(dir, name, "index"), string(data))
+		in, issue := readIndex(testPath(dir, name), 20)
 		check(in, issue)
 	}
-	truncated, _ := os.ReadFile(filepath.Join("testdata", "index-v2-tree"))
-	mustWrite(t, filepath.Join(dir, "truncated", "index"), string(truncated[:40]))
-	if in, _ := readIndex(filepath.Join(dir, "truncated"), 20); in.Presence != IndexUnreadable {
+	truncated, _ := os.ReadFile(testPath("testdata", "index-v2-tree"))
+	mustWrite(t, testPath(dir, "truncated", "index"), string(truncated[:40]))
+	if in, _ := readIndex(testPath(dir, "truncated"), 20); in.Presence != IndexUnreadable {
 		t.Fatalf("truncated %+v", in)
 	}
-	if in, _ := readIndex(filepath.Join(dir, "none"), 20); in.Presence != IndexAbsent {
+	if in, _ := readIndex(testPath(dir, "none"), 20); in.Presence != IndexAbsent {
 		t.Fatalf("missing %+v", in)
 	}
 }

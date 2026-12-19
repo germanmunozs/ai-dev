@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -24,7 +23,7 @@ func outputFixture(t *testing.T) (*planFixture, PlanOutputRequest, []byte) {
 func TestWritePlanOutput(t *testing.T) {
 	f, req, data := outputFixture(t)
 	outside := physicalTempDir(t)
-	req.Path = filepath.Join(outside, "plan.json")
+	req.Path = testPath(outside, "plan.json")
 	written, rejection := WritePlanOutput(req, data)
 	if rejection != nil || written != req.Path {
 		t.Fatalf("write %q %+v", written, rejection)
@@ -41,8 +40,8 @@ func TestWritePlanOutput(t *testing.T) {
 		t.Fatal("existing plan overwritten")
 	}
 	// A dangling symlink at the destination also exists.
-	dangling := filepath.Join(outside, "dangling.json")
-	if err := os.Symlink(filepath.Join(outside, "nowhere"), dangling); err != nil {
+	dangling := testPath(outside, "dangling.json")
+	if err := os.Symlink(testPath(outside, "nowhere"), dangling); err != nil {
 		t.Fatal(err)
 	}
 	req.Path = dangling
@@ -53,17 +52,17 @@ func TestWritePlanOutput(t *testing.T) {
 
 func TestWritePlanOutputRefusesUnsafeDestinations(t *testing.T) {
 	f, req, data := outputFixture(t)
-	mustMkdir(t, filepath.Join(f.root, "sub"))
+	mustMkdir(t, testPath(f.root, "sub"))
 	aliasDir := physicalTempDir(t)
-	alias := filepath.Join(aliasDir, "project-alias")
+	alias := testPath(aliasDir, "project-alias")
 	if err := os.Symlink(f.root, alias); err != nil {
 		t.Fatal(err)
 	}
 	for name, path := range map[string]string{
-		"project root":           filepath.Join(f.root, "plan.json"),
-		"project subdirectory":   filepath.Join(f.root, "sub", "plan.json"),
-		"git directory":          filepath.Join(f.root, ".git", "plan.json"),
-		"symlink to the project": filepath.Join(alias, "plan.json"),
+		"project root":           testPath(f.root, "plan.json"),
+		"project subdirectory":   testPath(f.root, "sub", "plan.json"),
+		"git directory":          testPath(f.root, ".git", "plan.json"),
+		"symlink to the project": testPath(alias, "plan.json"),
 		"directory name":         physicalTempDir(t) + "/",
 		"empty":                  "",
 	} {
@@ -80,7 +79,7 @@ func TestWritePlanOutputRefusesUnsafeDestinations(t *testing.T) {
 		return FilesystemObservation{GOOS: "linux", FilesystemType: "tmpfs", MountIdentity: "tmp", DeviceDecimal: "1", InodeDecimal: "2", Local: true}, nil
 	}
 	outside := physicalTempDir(t)
-	req.Path = filepath.Join(outside, "plan.json")
+	req.Path = testPath(outside, "plan.json")
 	_, rejection := WritePlanOutput(req, data)
 	expectRejection(t, rejection, ReasonUnsafeOutputPath, 2)
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
@@ -92,7 +91,7 @@ func TestWritePlanOutputRefusesUnsafeDestinations(t *testing.T) {
 func TestWritePlanOutputPartialFailure(t *testing.T) {
 	_, req, data := outputFixture(t)
 	outside := physicalTempDir(t)
-	req.Path = filepath.Join(outside, "plan.json")
+	req.Path = testPath(outside, "plan.json")
 	original := planOutputWrite
 	t.Cleanup(func() { planOutputWrite = original })
 	planOutputWrite = func(file *os.File, data []byte) error {

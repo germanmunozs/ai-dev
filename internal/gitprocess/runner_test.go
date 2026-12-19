@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -46,6 +47,10 @@ func physicalTempDir(t *testing.T) string {
 	// Git's form on Windows (C:/…), which the model requires.
 	return filepath.ToSlash(dir)
 }
+
+// gitPath joins path elements in Git's form, which the model requires on
+// every platform (C:/… on Windows); on POSIX it is filepath.Join.
+func gitPath(elem ...string) string { return path.Join(elem...) }
 
 // rawPath is the PATH of unprotected Git, which finds its shell there on
 // Windows.
@@ -89,20 +94,20 @@ func newHostileFixture(t *testing.T) hostileFixture {
 	t.Helper()
 	git := requireGit(t)
 	base := physicalTempDir(t)
-	project := filepath.Join(base, "project")
-	sentinels := filepath.Join(base, "sentinels")
-	stateRoot := filepath.Join(base, "state", "ai-dev", "git")
-	for _, dir := range []string{project, sentinels, filepath.Join(stateRoot, "environment"), filepath.Join(sentinels, "hooks")} {
+	project := gitPath(base, "project")
+	sentinels := gitPath(base, "sentinels")
+	stateRoot := gitPath(base, "state", "ai-dev", "git")
+	for _, dir := range []string{project, sentinels, gitPath(stateRoot, "environment"), gitPath(sentinels, "hooks")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	marker := filepath.Join(base, "marker")
+	marker := gitPath(base, "marker")
 	install := func(mechanism, response string) string {
 		return installSentinel(t, sentinels, mechanism, mechanism, marker, response)
 	}
 	rawGit(t, git, project, nil, "init", "-q", "--initial-branch=main")
-	if err := os.WriteFile(filepath.Join(project, "tracked.txt"), []byte("tracked\n"), 0o600); err != nil {
+	if err := os.WriteFile(gitPath(project, "tracked.txt"), []byte("tracked\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	rawGit(t, git, project, nil, "add", "tracked.txt")
@@ -111,10 +116,10 @@ func newHostileFixture(t *testing.T) hostileFixture {
 
 	// Install the hostile configuration only after setup, so setup never
 	// trips it.
-	if err := os.WriteFile(filepath.Join(project, ".gitattributes"), []byte("* filter=evil\n"), 0o600); err != nil {
+	if err := os.WriteFile(gitPath(project, ".gitattributes"), []byte("* filter=evil\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	installSentinel(t, filepath.Join(sentinels, "hooks"), "post-index-change", "hook", marker, sentinel.ResponseNone)
+	installSentinel(t, gitPath(sentinels, "hooks"), "post-index-change", "hook", marker, sentinel.ResponseNone)
 	for key, value := range map[string]string{
 		"core.pager":          install("pager", sentinel.ResponseCat),
 		"core.editor":         install("editor", sentinel.ResponseNone),
@@ -123,7 +128,7 @@ func newHostileFixture(t *testing.T) hostileFixture {
 		"core.askPass":        install("askpass", sentinel.ResponseNone),
 		"core.sshCommand":     install("ssh", sentinel.ResponseNone),
 		"core.fsmonitor":      install("fsmonitor", sentinel.ResponseFail),
-		"core.hooksPath":      filepath.ToSlash(filepath.Join(sentinels, "hooks")),
+		"core.hooksPath":      filepath.ToSlash(gitPath(sentinels, "hooks")),
 		"diff.external":       install("external-diff", sentinel.ResponseNone),
 		"filter.evil.clean":   install("clean-filter", sentinel.ResponseCat),
 		"filter.evil.smudge":  install("smudge-filter", sentinel.ResponseCat),
@@ -177,7 +182,7 @@ func (f hostileFixture) run(t *testing.T, op Operation, p Parameters) gitmanager
 // configuration runs the sentinels, so their absence below is meaningful.
 func TestHostileFixtureFiresUnprotected(t *testing.T) {
 	f := newHostileFixture(t)
-	if err := os.WriteFile(filepath.Join(f.project, "tracked.txt"), []byte("changed\n"), 0o600); err != nil {
+	if err := os.WriteFile(gitPath(f.project, "tracked.txt"), []byte("changed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(f.git, "add", "tracked.txt")
@@ -197,7 +202,7 @@ func TestRunnerRunsMatrixRowsWithoutConfiguredCode(t *testing.T) {
 	f := newHostileFixture(t)
 	// A stat-dirty tracked file makes status compare contents through the
 	// clean filter unless the driver is neutralized.
-	if err := os.WriteFile(filepath.Join(f.project, "tracked.txt"), []byte("changed\n"), 0o600); err != nil {
+	if err := os.WriteFile(gitPath(f.project, "tracked.txt"), []byte("changed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	f.ctx.Overrides.FilterDrivers = []string{"evil"}
@@ -240,7 +245,7 @@ func TestRunnerRunsMatrixRowsWithoutConfiguredCode(t *testing.T) {
 	if result := f.run(t, OpUpdateRef, Parameters{RefName: []byte("refs/heads/frozen"), ObjectOID: commitOID}); result.ExitCode == 0 {
 		t.Fatal("absent-old CAS succeeded against an existing ref")
 	}
-	if _, err := os.Stat(filepath.Join(f.project, ".git", "logs", "refs", "heads", "frozen")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(gitPath(f.project, ".git", "logs", "refs", "heads", "frozen")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("reflog created for the CAS: %v", err)
 	}
 	if result := f.run(t, OpConfigWriteLocal, Parameters{ConfigKey: "gitflow.branch.master", ConfigValue: "main"}); result.ExitCode != 0 {
@@ -253,7 +258,7 @@ func TestRunnerRunsMatrixRowsWithoutConfiguredCode(t *testing.T) {
 
 func TestRunnerInitIsDeterministic(t *testing.T) {
 	f := newHostileFixture(t)
-	target := filepath.Join(physicalTempDir(t), "fresh")
+	target := gitPath(physicalTempDir(t), "fresh")
 	if err := os.Mkdir(target, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -261,11 +266,11 @@ func TestRunnerInitIsDeterministic(t *testing.T) {
 	if result := f.run(t, OpInit, Parameters{BranchName: []byte("trunk"), PhysicalRoot: []byte(target)}); result.ExitCode != 0 {
 		t.Fatalf("init exit %d stderr %q", result.ExitCode, result.Stderr)
 	}
-	head, err := os.ReadFile(filepath.Join(target, ".git", "HEAD"))
+	head, err := os.ReadFile(gitPath(target, ".git", "HEAD"))
 	if err != nil || string(head) != "ref: refs/heads/trunk\n" {
 		t.Fatalf("HEAD %q, %v", head, err)
 	}
-	hooks, err := os.ReadDir(filepath.Join(target, ".git", "hooks"))
+	hooks, err := os.ReadDir(gitPath(target, ".git", "hooks"))
 	if err == nil && len(hooks) != 0 {
 		t.Fatalf("template hooks copied: %d entries", len(hooks))
 	}
@@ -279,7 +284,7 @@ func TestRunnerInitIsDeterministic(t *testing.T) {
 func TestRunnerIgnoresAmbientEnvironment(t *testing.T) {
 	f := newHostileFixture(t)
 	hostileHome := physicalTempDir(t)
-	if err := os.WriteFile(filepath.Join(hostileHome, ".gitconfig"), []byte("[core]\n\tfsmonitor = "+filepath.ToSlash(filepath.Join(filepath.Dir(f.marker), "sentinels", exe.Name("fsmonitor")))+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(gitPath(hostileHome, ".gitconfig"), []byte("[core]\n\tfsmonitor = "+filepath.ToSlash(gitPath(filepath.Dir(f.marker), "sentinels", exe.Name("fsmonitor")))+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", hostileHome)
@@ -301,7 +306,7 @@ func TestRunnerIgnoresAmbientEnvironment(t *testing.T) {
 // Shell metacharacters in an argument are bytes, never syntax.
 func TestRunnerUsesExactArgvWithoutShell(t *testing.T) {
 	f := newHostileFixture(t)
-	pwned := filepath.Join(filepath.Dir(f.marker), "pwned")
+	pwned := gitPath(filepath.Dir(f.marker), "pwned")
 	invocation, err := Build(OpCheckRefFormat, f.ctx, Parameters{BranchName: []byte("a;touch " + pwned + ";$(touch " + pwned + ")")})
 	if err != nil {
 		t.Fatal(err)
@@ -440,7 +445,7 @@ func TestIdentifyFreezesToolchain(t *testing.T) {
 
 	// The real Git binary of the exec path identifies directly, and as
 	// itself; it can never pass as a launcher.
-	binary, err := filepath.EvalSymlinks(filepath.Join(tool.ExecPath, "git"))
+	binary, err := filepath.EvalSymlinks(gitPath(tool.ExecPath, "git"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,13 +527,13 @@ func withoutEntry(entries []string, prefix string) []string {
 func TestRunnerDoesNotDescendIntoSubmodules(t *testing.T) {
 	f := newHostileFixture(t)
 	base := filepath.Dir(f.marker)
-	source := filepath.Join(base, "submodule-source")
+	source := gitPath(base, "submodule-source")
 	if err := os.Mkdir(source, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	rawGit(t, f.git, source, nil, "init", "-q", "--initial-branch=main")
 	for name, body := range map[string]string{"s.txt": "s\n", ".gitattributes": "* filter=subevil\n"} {
-		if err := os.WriteFile(filepath.Join(source, name), []byte(body), 0o600); err != nil {
+		if err := os.WriteFile(gitPath(source, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -537,13 +542,13 @@ func TestRunnerDoesNotDescendIntoSubmodules(t *testing.T) {
 	// Setup runs with the superproject's hostile mechanisms disabled.
 	rawGit(t, f.git, f.project, nil, "-c", "protocol.file.allow=always", "-c", "filter.evil.process=", "-c", "filter.evil.clean=cat",
 		"-c", "core.fsmonitor=false", "submodule", "add", "-q", source, "mod")
-	module := filepath.Join(f.project, "mod")
+	module := gitPath(f.project, "mod")
 	filter := installSentinel(t, base, "submodule-filter", "submodule-filter", f.marker, sentinel.ResponseCat)
 	rawGit(t, f.git, module, nil, "config", "--local", "filter.subevil.clean", filter)
 
 	// Same size and a new mtime: Git can only decide by filtered content.
 	touch := func(offset time.Duration) {
-		path := filepath.Join(module, "s.txt")
+		path := gitPath(module, "s.txt")
 		if err := os.WriteFile(path, []byte("t\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -585,7 +590,7 @@ func TestRunnerMutatingRowsRunNoHook(t *testing.T) {
 	tree := gitmanager.ObjectOID(rawGit(t, f.git, f.project, nil, "rev-parse", "HEAD^{tree}"))
 	head := rawGit(t, f.git, f.project, nil, "rev-parse", "HEAD")
 	hooksPath := rawGit(t, f.git, f.project, nil, "config", "--local", "core.hooksPath")
-	for _, dir := range []string{filepath.Join(f.project, ".git", "hooks"), hooksPath} {
+	for _, dir := range []string{gitPath(f.project, ".git", "hooks"), hooksPath} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -617,7 +622,7 @@ func TestRunnerMutatingRowsRunNoHook(t *testing.T) {
 	if result := f.run(t, OpUpdateRef, Parameters{RefName: []byte("refs/heads/new"), ObjectOID: oid}); result.ExitCode != 0 {
 		t.Fatalf("update-ref exit %d %q", result.ExitCode, result.Stderr)
 	}
-	index := filepath.Join(physicalTempDir(t), "index")
+	index := gitPath(physicalTempDir(t), "index")
 	if result := f.run(t, OpPreparedIndex, Parameters{TreeOID: tree, IndexFile: []byte(index)}); result.ExitCode != 0 {
 		t.Fatalf("read-tree exit %d %q", result.ExitCode, result.Stderr)
 	}
@@ -632,22 +637,22 @@ func TestRunnerMutatingRowsRunNoHook(t *testing.T) {
 func TestWriteRowsNeverDiscoverAnEnclosingRepository(t *testing.T) {
 	git := requireGit(t)
 	base := physicalTempDir(t)
-	parent, project := filepath.Join(base, "parent"), filepath.Join(base, "parent", "project")
-	stateRoot := filepath.Join(base, "state", "ai-dev", "git")
-	for _, dir := range []string{project, filepath.Join(stateRoot, "environment")} {
+	parent, project := gitPath(base, "parent"), gitPath(base, "parent", "project")
+	stateRoot := gitPath(base, "state", "ai-dev", "git")
+	for _, dir := range []string{project, gitPath(stateRoot, "environment")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	rawGit(t, git, parent, nil, "init", "-q", "--initial-branch=main")
 	rawGit(t, git, project, nil, "init", "-q", "--initial-branch=main")
-	before, err := os.ReadFile(filepath.Join(parent, ".git", "config"))
+	before, err := os.ReadFile(gitPath(parent, ".git", "config"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	objects := func() int {
 		n := 0
-		filepath.WalkDir(filepath.Join(parent, ".git", "objects"), func(_ string, entry os.DirEntry, err error) error {
+		filepath.WalkDir(gitPath(parent, ".git", "objects"), func(_ string, entry os.DirEntry, err error) error {
 			if err == nil && entry.Type().IsRegular() {
 				n++
 			}
@@ -664,7 +669,7 @@ func TestWriteRowsNeverDiscoverAnEnclosingRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(filepath.Join(project, ".git")); err != nil {
+	if err := os.RemoveAll(gitPath(project, ".git")); err != nil {
 		t.Fatal(err)
 	}
 	ctx := Context{Tool: tool, Environment: environment, Directory: []byte(project)}
@@ -680,7 +685,7 @@ func TestWriteRowsNeverDiscoverAnEnclosingRepository(t *testing.T) {
 			t.Fatalf("%s succeeded without the project's repository", op)
 		}
 	}
-	after, _ := os.ReadFile(filepath.Join(parent, ".git", "config"))
+	after, _ := os.ReadFile(gitPath(parent, ".git", "config"))
 	if !bytes.Equal(before, after) {
 		t.Fatalf("the enclosing repository was changed:\n%s", after)
 	}
@@ -699,8 +704,8 @@ func TestIdentifyAcceptsIdenticalCopyAndRefusesLauncher(t *testing.T) {
 	}
 	git := requireGit(t)
 	base := physicalTempDir(t)
-	stateRoot := filepath.Join(base, "state", "ai-dev", "git")
-	if err := os.MkdirAll(filepath.Join(stateRoot, "environment"), 0o700); err != nil {
+	stateRoot := gitPath(base, "state", "ai-dev", "git")
+	if err := os.MkdirAll(gitPath(stateRoot, "environment"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	environment, err := gitmanager.NewEnvironmentProfile(gitmanager.NewObservedPath([]byte(stateRoot)))
@@ -708,12 +713,12 @@ func TestIdentifyAcceptsIdenticalCopyAndRefusesLauncher(t *testing.T) {
 		t.Fatal(err)
 	}
 	execPath := rawGit(t, git, base, nil, "--exec-path")
-	real := filepath.Join(execPath, "git")
+	real := gitPath(execPath, "git")
 	data, err := os.ReadFile(real)
 	if err != nil {
 		t.Skipf("the exec path's Git cannot be read: %v", err)
 	}
-	copied := filepath.Join(base, "bin", "git")
+	copied := gitPath(base, "bin", "git")
 	if err := os.MkdirAll(filepath.Dir(copied), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -730,7 +735,7 @@ func TestIdentifyAcceptsIdenticalCopyAndRefusesLauncher(t *testing.T) {
 	if tool.EffectiveExecutablePath != copied {
 		t.Fatalf("effective executable %s", tool.EffectiveExecutablePath)
 	}
-	launcher := filepath.Join(base, "bin", "launcher")
+	launcher := gitPath(base, "bin", "launcher")
 	writeExecutable(t, launcher, "exec '"+real+"' \"$@\"\n")
 	if _, err := Identify(context.Background(), gitmanager.InvocationModeDirect, launcher, nil, environment, []byte(base)); err == nil ||
 		!strings.Contains(err.Error(), "launcher") {

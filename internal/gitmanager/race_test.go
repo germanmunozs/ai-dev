@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -66,8 +65,8 @@ func TestRaceApplyKernel(t *testing.T) {
 					results[i] = apply(authorizationIDFor(i), true)
 				default:
 					// Concurrent drift of an unrelated project file.
-					mustWrite(t, filepath.Join(f.root, "drift.txt"), "x\n")
-					os.Remove(filepath.Join(f.root, "drift.txt"))
+					mustWrite(t, testPath(f.root, "drift.txt"), "x\n")
+					os.Remove(testPath(f.root, "drift.txt"))
 				}
 			}(i)
 		}

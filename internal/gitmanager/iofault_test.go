@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -179,8 +178,8 @@ func TestIndexProtocolIOFaults(t *testing.T) {
 			if !injected.hit {
 				t.Fatal("the fault was not reached")
 			}
-			index, indexErr := os.ReadFile(filepath.Join(gitDir, "index"))
-			_, lockErr := os.Lstat(filepath.Join(gitDir, "index.lock"))
+			index, indexErr := os.ReadFile(testPath(gitDir, "index"))
+			_, lockErr := os.Lstat(testPath(gitDir, "index.lock"))
 			switch outcome {
 			case OperationCompleted:
 				t.Fatal("a fault produced an assumed success")
@@ -205,7 +204,7 @@ func TestIndexProtocolIOFaults(t *testing.T) {
 func TestPreparedIndexIOFaults(t *testing.T) {
 	run := func(t *testing.T, files fileOps) (prepared string, err, releaseErr error) {
 		root := physicalTempDir(t)
-		prepared = filepath.Join(root, "prepared")
+		prepared = testPath(root, "prepared")
 		mustMkdir(t, prepared)
 		p, err := newPreparedIndex(files, []byte(root), rand.Reader)
 		if err != nil {
@@ -283,7 +282,7 @@ func TestProjectConfigIOFaults(t *testing.T) {
 			if !injected.hit {
 				t.Fatal("the fault was not reached")
 			}
-			directory, config := filepath.Join(r.root, ".ai-dev"), filepath.Join(r.root, ProjectConfigPath)
+			directory, config := testPath(r.root, ".ai-dev"), testPath(r.root, ProjectConfigPath)
 			data, configErr := os.ReadFile(config)
 			if r.outcome == OperationCompleted {
 				t.Fatalf("a fault in %s produced an assumed success", r.kind)
@@ -322,7 +321,7 @@ func (r *indexWritingRunner) Run(context.Context, GitInvocation) (GitRunResult, 
 		if err != nil || len(entries) != 1 {
 			return GitRunResult{}, fmt.Errorf("prepared storage %v: %v", entries, err)
 		}
-		if err := os.WriteFile(filepath.Join(r.prepared, entries[0].Name(), "index"), r.data, 0o600); err != nil {
+		if err := os.WriteFile(testPath(r.prepared, entries[0].Name(), "index"), r.data, 0o600); err != nil {
 			return GitRunResult{}, err
 		}
 	}
@@ -339,9 +338,9 @@ func TestInstallIndexRefusals(t *testing.T) {
 		permit bool
 	}{
 		"no permit":                      {runner: &indexWritingRunner{}},
-		"foreign index.lock":             {setup: func(t *testing.T, root, _ string) { mustWrite(t, filepath.Join(root, ".git", "index.lock"), "foreign") }, runner: &indexWritingRunner{}, permit: true},
-		"normal index appeared":          {setup: func(t *testing.T, root, _ string) { mustWrite(t, filepath.Join(root, ".git", "index"), "appeared") }, runner: &indexWritingRunner{}, permit: true},
-		"no prepared storage":            {setup: func(t *testing.T, _, state string) { os.Remove(filepath.Join(state, "prepared")) }, runner: &indexWritingRunner{}, permit: true},
+		"foreign index.lock":             {setup: func(t *testing.T, root, _ string) { mustWrite(t, testPath(root, ".git", "index.lock"), "foreign") }, runner: &indexWritingRunner{}, permit: true},
+		"normal index appeared":          {setup: func(t *testing.T, root, _ string) { mustWrite(t, testPath(root, ".git", "index"), "appeared") }, runner: &indexWritingRunner{}, permit: true},
+		"no prepared storage":            {setup: func(t *testing.T, _, state string) { os.Remove(testPath(state, "prepared")) }, runner: &indexWritingRunner{}, permit: true},
 		"read-tree fails":                {runner: &indexWritingRunner{exit: 128}, permit: true},
 		"no prepared index":              {runner: &indexWritingRunner{}, permit: true},
 		"prepared index of another tree": {runner: &indexWritingRunner{data: encodeIndex(2, nil)}, permit: true},
@@ -366,13 +365,13 @@ func TestInstallIndexRefusals(t *testing.T) {
 					}
 				}
 			}
-			if data, err := os.ReadFile(filepath.Join(f.root, ".git", "index")); err == nil && name != "normal index appeared" {
+			if data, err := os.ReadFile(testPath(f.root, ".git", "index")); err == nil && name != "normal index appeared" {
 				t.Fatalf("an index was installed: %q", data)
 			}
-			if data, err := os.ReadFile(filepath.Join(f.root, ".git", "index.lock")); err == nil && string(data) != "foreign" {
+			if data, err := os.ReadFile(testPath(f.root, ".git", "index.lock")); err == nil && string(data) != "foreign" {
 				t.Fatalf("an owned index.lock remains: %q", data)
 			}
-			if entries, _ := os.ReadDir(filepath.Join(state, "prepared")); len(entries) != 0 {
+			if entries, _ := os.ReadDir(testPath(state, "prepared")); len(entries) != 0 {
 				t.Fatalf("prepared storage holds %v", entries)
 			}
 		})
@@ -385,14 +384,14 @@ func TestInstallIndexRefusals(t *testing.T) {
 func newIndexDispatcher(t *testing.T, runner GitRunner) (*dispatcherFixture, string) {
 	t.Helper()
 	f := &dispatcherFixture{planFixture: newPlanFixture(t)}
-	mustWrite(t, filepath.Join(f.root, "a.txt"), "a\n")
+	mustWrite(t, testPath(f.root, "a.txt"), "a\n")
 	f.request.Candidates = CommitCandidates([]string{"a.txt"})
 	req := basicNewRepo()
 	req.InitialCommit = commitRequest("a.txt")
 	state := physicalTempDir(t)
-	mustMkdir(t, filepath.Join(state, "prepared"))
+	mustMkdir(t, testPath(state, "prepared"))
 	if writer, ok := runner.(*indexWritingRunner); ok {
-		writer.prepared = filepath.Join(state, "prepared")
+		writer.prepared = testPath(state, "prepared")
 	}
 	result, rejection := Plan(context.Background(), f.deps, req, f.inspect(), environmentProfileFor(state),
 		PlanMetadata{PlanID: "plan-1", GeneratedAt: time.Unix(200, 0).UTC()})
@@ -401,7 +400,7 @@ func newIndexDispatcher(t *testing.T, runner GitRunner) (*dispatcherFixture, str
 	}
 	f.plan = result.Plan
 	f.d = NewOperationDispatcher(DispatcherDependencies{Runner: runner, Commands: f.planFixture.deps.Commands, Random: rand.Reader})
-	mustMkdir(t, filepath.Join(f.root, ".git"))
+	mustMkdir(t, testPath(f.root, ".git"))
 	return f, state
 }
 
@@ -449,14 +448,14 @@ func TestInstallIndexInstallationFaults(t *testing.T) {
 			for _, resource := range permit.session.resources {
 				resource.Release(context.Background())
 			}
-			_, indexErr := os.Lstat(filepath.Join(f.root, ".git", "index"))
+			_, indexErr := os.Lstat(testPath(f.root, ".git", "index"))
 			if test.want == OperationFailed && !os.IsNotExist(indexErr) {
 				t.Fatal("a failed installation left an index")
 			}
-			if _, err := os.Lstat(filepath.Join(f.root, ".git", "index.lock")); !os.IsNotExist(err) {
+			if _, err := os.Lstat(testPath(f.root, ".git", "index.lock")); !os.IsNotExist(err) {
 				t.Fatal("index.lock remains after the release")
 			}
-			if entries, _ := os.ReadDir(filepath.Join(state, "prepared")); len(entries) != 0 {
+			if entries, _ := os.ReadDir(testPath(state, "prepared")); len(entries) != 0 {
 				t.Fatalf("prepared storage holds %v", entries)
 			}
 		})
@@ -472,7 +471,7 @@ func (failingRandom) Read([]byte) (int, error) { return 0, errors.New("no entrop
 // temporary is removed by its identity) and an operation without a permit.
 func TestProjectConfigAndPreparedIndexGuards(t *testing.T) {
 	root := physicalTempDir(t)
-	mustMkdir(t, filepath.Join(root, "prepared"))
+	mustMkdir(t, testPath(root, "prepared"))
 	for _, random := range []RandomSource{nil, failingRandom{}} {
 		if _, err := newPreparedIndex(osFiles, []byte(root), random); err == nil {
 			t.Fatalf("prepared index with random %T", random)
@@ -482,7 +481,7 @@ func TestProjectConfigAndPreparedIndexGuards(t *testing.T) {
 	if err := writeProjectConfig(osFiles, root, []byte("{}\n"), rand.Reader, accept); !errors.Is(err, errLiteralFile) {
 		t.Fatalf("configuration without .ai-dev: %v", err)
 	}
-	mustMkdir(t, filepath.Join(root, ".ai-dev"))
+	mustMkdir(t, testPath(root, ".ai-dev"))
 	for _, random := range []RandomSource{nil, failingRandom{}} {
 		if err := writeProjectConfig(osFiles, root, []byte("{}\n"), random, accept); err == nil {
 			t.Fatalf("configuration with random %T", random)
@@ -492,7 +491,7 @@ func TestProjectConfigAndPreparedIndexGuards(t *testing.T) {
 	if err := writeProjectConfig(osFiles, root, []byte("{}\n"), rand.Reader, refuse); !errors.Is(err, errMutationNotPermitted) {
 		t.Fatalf("unregistered temporary: %v", err)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(root, ".ai-dev")); len(entries) != 0 {
+	if entries, _ := os.ReadDir(testPath(root, ".ai-dev")); len(entries) != 0 {
 		t.Fatalf("an unregistered temporary remains: %v", entries)
 	}
 	f := newDispatcherFixture(t, basicNewRepo())
@@ -508,7 +507,7 @@ func TestProjectConfigAndPreparedIndexGuards(t *testing.T) {
 			t.Fatalf("%s without a permit: %s", kind, outcome)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(f.root, ".ai-dev")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(testPath(f.root, ".ai-dev")); !os.IsNotExist(err) {
 		t.Fatal("an operation without a permit created .ai-dev")
 	}
 }
@@ -518,12 +517,12 @@ func TestProjectConfigAndPreparedIndexGuards(t *testing.T) {
 // still the inode this attempt created and checked.
 func TestProjectConfigNotPublishedAfterSwap(t *testing.T) {
 	root := physicalTempDir(t)
-	mustMkdir(t, filepath.Join(root, ".ai-dev"))
+	mustMkdir(t, testPath(root, ".ai-dev"))
 	files := osFiles
 	files.readFile = func(path string) ([]byte, fileStat, error) {
 		data, identity, err := readNoFollow(path)
 		mustWrite(t, path+".swap", "{\"foreign\":true}\n")
-		if renameErr := os.Rename(path+".swap", path); renameErr != nil {
+		if renameErr := osFiles.rename(path+".swap", path); renameErr != nil {
 			t.Fatal(renameErr)
 		}
 		return data, identity, err
@@ -533,7 +532,7 @@ func TestProjectConfigNotPublishedAfterSwap(t *testing.T) {
 	if !errors.Is(err, ErrOwnedResourceReplaced) {
 		t.Fatalf("publication after a swap: %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(root, ProjectConfigPath)); !os.IsNotExist(err) {
+	if _, err := os.Lstat(testPath(root, ProjectConfigPath)); !os.IsNotExist(err) {
 		t.Fatal("a swapped temporary was published")
 	}
 	// The release leaves the foreign file, which is not the created inode.

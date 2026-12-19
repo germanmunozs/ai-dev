@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/rand"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +27,7 @@ func TestGitFlowNextWithRealGit(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			g := newRealGit(t)
-			if err := os.WriteFile(filepath.Join(g.project, "README.md"), []byte("# next\n"), 0o644); err != nil {
+			if err := os.WriteFile(testPath(g.project, "README.md"), []byte("# next\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			var candidates [][]byte
@@ -100,11 +99,11 @@ func TestGitFlowNextWithRealGit(t *testing.T) {
 			if strings.Join(got, "\n") != strings.Join(want, "\n") {
 				t.Fatalf("gitflow keys:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 			}
-			gitDir := filepath.Join(g.project, ".git")
-			_, devErr := os.Stat(filepath.Join(gitDir, "refs", "heads", "dev"))
+			gitDir := testPath(g.project, ".git")
+			_, devErr := os.Stat(testPath(gitDir, "refs", "heads", "dev"))
 			if withCommit {
-				main, _ := os.ReadFile(filepath.Join(gitDir, "refs", "heads", "main"))
-				dev, _ := os.ReadFile(filepath.Join(gitDir, "refs", "heads", "dev"))
+				main, _ := os.ReadFile(testPath(gitDir, "refs", "heads", "main"))
+				dev, _ := os.ReadFile(testPath(gitDir, "refs", "heads", "dev"))
 				if !result.DevelopmentBranchCreated || string(main) != string(result.CommitOID)+"\n" || string(dev) != string(main) {
 					t.Fatalf("main %q dev %q commit %s", main, dev, result.CommitOID)
 				}
@@ -119,7 +118,7 @@ func TestGitFlowNextWithRealGit(t *testing.T) {
 // lowercase section.subsection.key=value lines in file order.
 func (p *commitProject) configList(t *testing.T) []string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(p.project, ".git", "config"))
+	data, err := os.ReadFile(testPath(p.project, ".git", "config"))
 	if err != nil {
 		t.Fatal(err)
 	}

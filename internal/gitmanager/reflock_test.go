@@ -4,7 +4,6 @@ package gitmanager
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -14,7 +13,7 @@ import (
 func TestReferenceLockObservation(t *testing.T) {
 	setup := func(t *testing.T) (gitDir, commonDir string) {
 		commonDir = physicalTempDir(t)
-		mustMkdir(t, filepath.Join(commonDir, "refs", "heads"))
+		mustMkdir(t, testPath(commonDir, "refs", "heads"))
 		return commonDir, commonDir
 	}
 	t.Run("absent refs", func(t *testing.T) {
@@ -26,7 +25,7 @@ func TestReferenceLockObservation(t *testing.T) {
 	t.Run("locks listed", func(t *testing.T) {
 		gitDir, commonDir := setup(t)
 		for _, name := range []string{"HEAD.lock", "packed-refs.lock", "refs/heads/main.lock"} {
-			mustWrite(t, filepath.Join(commonDir, name), "")
+			mustWrite(t, testPath(commonDir, name), "")
 		}
 		locks, ok := referenceLocks(gitDir, commonDir)
 		if !ok || len(locks) != 3 {
@@ -35,9 +34,9 @@ func TestReferenceLockObservation(t *testing.T) {
 	})
 	t.Run("linked worktree refs", func(t *testing.T) {
 		_, commonDir := setup(t)
-		gitDir := filepath.Join(commonDir, "worktrees", "w")
-		mustMkdir(t, filepath.Join(gitDir, "refs", "bisect"))
-		mustWrite(t, filepath.Join(gitDir, "refs", "bisect", "bad.lock"), "")
+		gitDir := testPath(commonDir, "worktrees", "w")
+		mustMkdir(t, testPath(gitDir, "refs", "bisect"))
+		mustWrite(t, testPath(gitDir, "refs", "bisect", "bad.lock"), "")
 		if locks, ok := referenceLocks(gitDir, commonDir); !ok || len(locks) != 1 || locks[0] != "refs/bisect/bad.lock" {
 			t.Fatalf("locks %v ok %v", locks, ok)
 		}
@@ -45,8 +44,8 @@ func TestReferenceLockObservation(t *testing.T) {
 	t.Run("symlinked refs directory", func(t *testing.T) {
 		dir := physicalTempDir(t)
 		other := physicalTempDir(t)
-		mustMkdir(t, filepath.Join(other, "heads"))
-		if err := os.Symlink(other, filepath.Join(dir, "refs")); err != nil {
+		mustMkdir(t, testPath(other, "heads"))
+		if err := os.Symlink(other, testPath(dir, "refs")); err != nil {
 			t.Fatal(err)
 		}
 		if _, ok := referenceLocks(dir, dir); ok {
@@ -55,7 +54,7 @@ func TestReferenceLockObservation(t *testing.T) {
 	})
 	t.Run("symlink inside refs", func(t *testing.T) {
 		gitDir, commonDir := setup(t)
-		if err := os.Symlink(physicalTempDir(t), filepath.Join(commonDir, "refs", "heads", "elsewhere")); err != nil {
+		if err := os.Symlink(physicalTempDir(t), testPath(commonDir, "refs", "heads", "elsewhere")); err != nil {
 			t.Fatal(err)
 		}
 		if _, ok := referenceLocks(gitDir, commonDir); ok {

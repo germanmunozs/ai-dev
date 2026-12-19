@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -26,7 +25,7 @@ func (f *dispatcherFixture) writeConfig() {
 	if rejection != nil {
 		f.t.Fatal(rejection)
 	}
-	mustWrite(f.t, filepath.Join(f.root, ProjectConfigPath), string(approved[ProjectConfigPath]))
+	mustWrite(f.t, testPath(f.root, ProjectConfigPath), string(approved[ProjectConfigPath]))
 }
 
 // T081/AC-008/AC-028: the barrier immediately before the first blob stops
@@ -40,14 +39,14 @@ func TestCommitBarrierStopsBeforeTheFirstBlob(t *testing.T) {
 		t.Fatalf("outcome %v after %d runs", outcome, len(f.runner.runs))
 	}
 	f.writeConfig()
-	mustWrite(t, filepath.Join(f.root, "a.txt"), "b\n")
+	mustWrite(t, testPath(f.root, "a.txt"), "b\n")
 	if outcome := f.d.Execute(context.Background(), permit, f.plan, commit); outcome != OperationFailed || len(f.runner.runs) != 0 {
 		t.Fatalf("outcome %v after %d runs", outcome, len(f.runner.runs))
 	}
-	if err := os.Chmod(filepath.Join(f.root, "a.txt"), 0o755); err != nil {
+	if err := os.Chmod(testPath(f.root, "a.txt"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(f.root, "a.txt"), "a\n")
+	mustWrite(t, testPath(f.root, "a.txt"), "a\n")
 	if outcome := f.d.Execute(context.Background(), permit, f.plan, commit); outcome != OperationFailed || len(f.runner.runs) != 0 {
 		t.Fatalf("a changed Git mode ran: %v after %d runs", outcome, len(f.runner.runs))
 	}

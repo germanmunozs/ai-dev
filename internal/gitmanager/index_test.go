@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -96,7 +95,7 @@ func TestAutonomousIndexParser(t *testing.T) {
 // is unlinked on abandonment (F008-FR-117, 119, 184).
 func TestIndexLockProtocol(t *testing.T) {
 	gitDir := physicalTempDir(t)
-	lockPath, indexPath := filepath.Join(gitDir, "index.lock"), filepath.Join(gitDir, "index")
+	lockPath, indexPath := testPath(gitDir, "index.lock"), testPath(gitDir, "index")
 
 	// Step 1: a pre-existing lock is a conflict and stays.
 	mustWrite(t, lockPath, "foreign")
@@ -167,7 +166,7 @@ func TestIndexLockProtocol(t *testing.T) {
 // only what this attempt created.
 func TestPreparedIndexStorage(t *testing.T) {
 	root := physicalTempDir(t)
-	mustMkdir(t, filepath.Join(root, "prepared"))
+	mustMkdir(t, testPath(root, "prepared"))
 	prepared, err := newPreparedIndex(osFiles, []byte(root), newFakeRandomSource(make([]byte, 32)))
 	if err != nil {
 		t.Fatal(err)
