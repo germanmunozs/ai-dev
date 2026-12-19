@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 )
 
@@ -66,8 +65,8 @@ func TestProjectConfigRendering(t *testing.T) {
 // umask, and the configuration is published without replacement with
 // exactly 0644; nothing else remains in .ai-dev (F008-FR-076).
 func TestProjectConfigWrite(t *testing.T) {
-	old := syscall.Umask(0o077)
-	defer syscall.Umask(old)
+	old := setUmask(0o077)
+	defer setUmask(old)
 	root := physicalTempDir(t)
 	if err := createConfigDirectory(osFiles, root); err != nil {
 		t.Fatal(err)
@@ -81,7 +80,7 @@ func TestProjectConfigWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]os.FileMode{".ai-dev": os.ModeDir | 0o755, ProjectConfigPath: 0o644} {
-		if info, err := os.Lstat(filepath.Join(root, path)); err != nil || info.Mode() != want {
+		if info, err := os.Lstat(filepath.Join(root, path)); err != nil || !hasMode(info, want) {
 			t.Fatalf("%s: %v %v", path, info.Mode(), err)
 		}
 	}

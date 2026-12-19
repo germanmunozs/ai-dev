@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager_test
 
@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -203,7 +204,7 @@ func TestAuditStoreIntegration(t *testing.T) {
 	result := it.apply(&gitmanager.IssueRequest{AuthorizedBy: "operator"})
 	dir := it.attemptDir(result.ApplyID)
 	for _, name := range []string{"attempt.json", "result.json"} {
-		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.Mode().Perm() != 0o600 {
+		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 			t.Fatalf("%s: %v %v", name, info, err)
 		}
 	}

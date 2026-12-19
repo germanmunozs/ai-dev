@@ -13,10 +13,12 @@ import (
 	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/gitmanager"
+	"github.com/germanmunozs/ai-dev/internal/testutil/exe"
+	"github.com/germanmunozs/ai-dev/internal/testutil/sentinel"
 )
 
 // hostileFixture is a repository whose configuration points every
-// command-executing mechanism at a sentinel script. A sentinel appends its
+// command-executing mechanism at a sentinel (the T018 program). A sentinel appends its
 // mechanism name to marker, so an empty marker proves nothing ran.
 type hostileFixture struct {
 	git     string
@@ -28,9 +30,6 @@ type hostileFixture struct {
 
 func requireGit(t *testing.T) string {
 	t.Helper()
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("not-yet: T114: the hostile fixture's sentinels are shell scripts until T114")
-	}
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git not installed")
@@ -44,7 +43,24 @@ func physicalTempDir(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return dir
+	// Git's form on Windows (C:/…), which the model requires.
+	return filepath.ToSlash(dir)
+}
+
+// rawPath is the PATH of unprotected Git, which finds its shell there on
+// Windows.
+func rawPath() string {
+	if runtime.GOOS == "windows" {
+		return "PATH=" + os.Getenv("PATH")
+	}
+	return "PATH=/usr/bin:/bin"
+}
+
+// installSentinel installs the sentinel program as name in dir, appending
+// mechanism to marker and responding as response.
+func installSentinel(t *testing.T, dir, name, mechanism, marker, response string) string {
+	t.Helper()
+	return sentinel.Install(t, dir, name, sentinel.Spec{Mechanism: mechanism, Marker: marker, Response: response})
 }
 
 func writeExecutable(t *testing.T, path, body string) {
@@ -61,7 +77,7 @@ func rawGit(t *testing.T, git, dir string, env []string, args ...string) string 
 	cmd := exec.Command(git, args...)
 	cmd.Dir = dir
 	cmd.Env = append([]string{"HOME=" + dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@x",
-		"GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@x", "PATH=/usr/bin:/bin"}, env...)
+		"GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@x", rawPath()}, env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -82,10 +98,8 @@ func newHostileFixture(t *testing.T) hostileFixture {
 		}
 	}
 	marker := filepath.Join(base, "marker")
-	sentinel := func(mechanism, tail string) string {
-		path := filepath.Join(sentinels, mechanism)
-		writeExecutable(t, path, "printf '%s\\n' "+mechanism+" >> '"+marker+"'\n"+tail)
-		return path
+	install := func(mechanism, response string) string {
+		return installSentinel(t, sentinels, mechanism, mechanism, marker, response)
 	}
 	rawGit(t, git, project, nil, "init", "-q", "--initial-branch=main")
 	if err := os.WriteFile(filepath.Join(project, "tracked.txt"), []byte("tracked\n"), 0o600); err != nil {
@@ -100,24 +114,23 @@ func newHostileFixture(t *testing.T) hostileFixture {
 	if err := os.WriteFile(filepath.Join(project, ".gitattributes"), []byte("* filter=evil\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hook := filepath.Join(sentinels, "hooks", "post-index-change")
-	writeExecutable(t, hook, "printf 'hook\\n' >> '"+marker+"'\n")
+	installSentinel(t, filepath.Join(sentinels, "hooks"), "post-index-change", "hook", marker, sentinel.ResponseNone)
 	for key, value := range map[string]string{
-		"core.pager":          sentinel("pager", "cat"),
-		"core.editor":         sentinel("editor", ""),
-		"sequence.editor":     sentinel("sequence-editor", ""),
-		"credential.helper":   "!" + sentinel("credential", ""),
-		"core.askPass":        sentinel("askpass", ""),
-		"core.sshCommand":     sentinel("ssh", ""),
-		"core.fsmonitor":      sentinel("fsmonitor", "exit 1"),
-		"core.hooksPath":      filepath.Join(sentinels, "hooks"),
-		"diff.external":       sentinel("external-diff", ""),
-		"filter.evil.clean":   sentinel("clean-filter", "cat"),
-		"filter.evil.smudge":  sentinel("smudge-filter", "cat"),
-		"filter.evil.process": sentinel("process-filter", ""),
-		"gpg.program":         sentinel("gpg", ""),
+		"core.pager":          install("pager", sentinel.ResponseCat),
+		"core.editor":         install("editor", sentinel.ResponseNone),
+		"sequence.editor":     install("sequence-editor", sentinel.ResponseNone),
+		"credential.helper":   "!" + install("credential", sentinel.ResponseNone),
+		"core.askPass":        install("askpass", sentinel.ResponseNone),
+		"core.sshCommand":     install("ssh", sentinel.ResponseNone),
+		"core.fsmonitor":      install("fsmonitor", sentinel.ResponseFail),
+		"core.hooksPath":      filepath.ToSlash(filepath.Join(sentinels, "hooks")),
+		"diff.external":       install("external-diff", sentinel.ResponseNone),
+		"filter.evil.clean":   install("clean-filter", sentinel.ResponseCat),
+		"filter.evil.smudge":  install("smudge-filter", sentinel.ResponseCat),
+		"filter.evil.process": install("process-filter", sentinel.ResponseNone),
+		"gpg.program":         install("gpg", sentinel.ResponseNone),
 		"commit.gpgSign":      "true",
-		"alias.status":        "!" + sentinel("alias", ""),
+		"alias.status":        "!" + install("alias", sentinel.ResponseNone),
 	} {
 		rawGit(t, git, project, nil, "config", "--local", key, value)
 	}
@@ -168,7 +181,7 @@ func TestHostileFixtureFiresUnprotected(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(f.git, "add", "tracked.txt")
-	cmd.Dir, cmd.Env = f.project, []string{"HOME=" + f.project, "GIT_CONFIG_NOSYSTEM=1", "PATH=/usr/bin:/bin"}
+	cmd.Dir, cmd.Env = f.project, []string{"HOME=" + f.project, "GIT_CONFIG_NOSYSTEM=1", rawPath()}
 	_, _ = cmd.CombinedOutput()
 	got := f.markers(t)
 	if !strings.Contains(got, "fsmonitor") {
@@ -266,7 +279,7 @@ func TestRunnerInitIsDeterministic(t *testing.T) {
 func TestRunnerIgnoresAmbientEnvironment(t *testing.T) {
 	f := newHostileFixture(t)
 	hostileHome := physicalTempDir(t)
-	if err := os.WriteFile(filepath.Join(hostileHome, ".gitconfig"), []byte("[core]\n\tfsmonitor = "+filepath.Join(filepath.Dir(f.marker), "sentinels", "fsmonitor")+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(hostileHome, ".gitconfig"), []byte("[core]\n\tfsmonitor = "+filepath.ToSlash(filepath.Join(filepath.Dir(f.marker), "sentinels", exe.Name("fsmonitor")))+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", hostileHome)
@@ -525,8 +538,7 @@ func TestRunnerDoesNotDescendIntoSubmodules(t *testing.T) {
 	rawGit(t, f.git, f.project, nil, "-c", "protocol.file.allow=always", "-c", "filter.evil.process=", "-c", "filter.evil.clean=cat",
 		"-c", "core.fsmonitor=false", "submodule", "add", "-q", source, "mod")
 	module := filepath.Join(f.project, "mod")
-	filter := filepath.Join(base, "submodule-filter")
-	writeExecutable(t, filter, "printf 'submodule-filter\\n' >> '"+f.marker+"'\ncat\n")
+	filter := installSentinel(t, base, "submodule-filter", "submodule-filter", f.marker, sentinel.ResponseCat)
 	rawGit(t, f.git, module, nil, "config", "--local", "filter.subevil.clean", filter)
 
 	// Same size and a new mtime: Git can only decide by filtered content.
@@ -546,7 +558,7 @@ func TestRunnerDoesNotDescendIntoSubmodules(t *testing.T) {
 	touch(2 * time.Second)
 	// Negative control: plain status inside the submodule runs its filter.
 	cmd := exec.Command(f.git, "status", "--porcelain")
-	cmd.Dir, cmd.Env = module, []string{"HOME=" + module, "GIT_CONFIG_NOSYSTEM=1", "PATH=/usr/bin:/bin"}
+	cmd.Dir, cmd.Env = module, []string{"HOME=" + module, "GIT_CONFIG_NOSYSTEM=1", rawPath()}
 	_, _ = cmd.CombinedOutput()
 	if !strings.Contains(f.markers(t), "submodule-filter") {
 		t.Fatalf("negative control: the submodule filter did not run (markers %q)", f.markers(t))
@@ -578,7 +590,7 @@ func TestRunnerMutatingRowsRunNoHook(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, hook := range []string{"reference-transaction", "post-index-change", "pre-commit", "post-commit", "post-checkout", "pre-auto-gc"} {
-			writeExecutable(t, filepath.Join(dir, hook), "printf '%s\\n' hook-"+hook+" >> '"+f.marker+"'\n")
+			installSentinel(t, dir, hook, "hook-"+hook, f.marker, sentinel.ResponseNone)
 		}
 	}
 	rawGit(t, f.git, f.project, nil, "update-ref", "refs/heads/control", head)
@@ -682,6 +694,9 @@ func TestWriteRowsNeverDiscoverAnEnclosingRepository(t *testing.T) {
 // path's Git, which is the same program, and still refuses a launcher
 // script, whose bytes always differ.
 func TestIdentifyAcceptsIdenticalCopyAndRefusesLauncher(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("posix-shell: the launcher is a shell script; Git for Windows' launchers are tested in identity_windows_test.go")
+	}
 	git := requireGit(t)
 	base := physicalTempDir(t)
 	stateRoot := filepath.Join(base, "state", "ai-dev", "git")

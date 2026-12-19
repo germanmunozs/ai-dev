@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
@@ -172,7 +172,7 @@ func TestPreparedIndexStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(prepared.dir); err != nil || info.Mode().Perm() != 0o700 {
+	if info, err := os.Stat(prepared.dir); err != nil || !hasPerm(info, 0o700) {
 		t.Fatalf("prepared directory %v %v", info, err)
 	}
 	mustWrite(t, prepared.path, "index")

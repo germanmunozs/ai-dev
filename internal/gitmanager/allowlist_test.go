@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -136,9 +135,7 @@ func TestInitialCommitRefusesNonLiteralPaths(t *testing.T) {
 		"final symlink":     {include: "link.txt", setup: func(root string) { os.Symlink("README.md", filepath.Join(root, "link.txt")) }, reason: ReasonRepositoryStateIncompatible},
 		"symlink component": {include: "alias/README.md", setup: func(root string) { os.Symlink(".", filepath.Join(root, "alias")) }, reason: ReasonPathUnrepresentable},
 		"fifo": {include: "pipe", setup: func(root string) {
-			if err := syscall.Mkfifo(filepath.Join(root, "pipe"), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			makeFifo(t, filepath.Join(root, "pipe"))
 		}, reason: ReasonRepositoryStateIncompatible},
 		"file over the bound": {include: "big.bin", setup: func(root string) {
 			file, err := os.Create(filepath.Join(root, "big.bin"))
@@ -150,6 +147,9 @@ func TestInitialCommitRefusesNonLiteralPaths(t *testing.T) {
 		}, reason: ReasonRepositoryStateIncompatible},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "fifo" && runtime.GOOS == "windows" {
+				t.Skip("posix-mechanism: NTFS has no FIFO")
+			}
 			f := newPlanFixture(t)
 			mustWrite(t, filepath.Join(f.root, "README.md"), "# p\n")
 			if test.setup != nil {

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"github.com/germanmunozs/ai-dev/internal/winfs"
 	"golang.org/x/sys/windows"
 )
 
@@ -314,3 +315,33 @@ func TestParentDirectory(t *testing.T) {
 		}
 	}
 }
+
+// statIdentity is the volume serial number and file ID of path, following
+// a final reparse point as syscall.Stat does on POSIX.
+func statIdentity(t *testing.T, path string) (string, string) {
+	t.Helper()
+	f, err := os.Open(filepath.FromSlash(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	volume, id, err := winfs.FileIdentity(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return volume, id
+}
+
+// makeFifo is unreachable on Windows: NTFS has no named pipes in the file
+// system, and the FIFO cases skip there.
+func makeFifo(t *testing.T, _ string) { t.Helper(); t.Fatal("NTFS has no FIFO") }
+
+// setUmask does nothing: Windows has no umask.
+func setUmask(int) int { return 0 }
+
+// hasMode compares only the file type: permission bits have no meaning on
+// Windows.
+func hasMode(info os.FileInfo, want os.FileMode) bool { return info.Mode().Type() == want.Type() }
+
+// hasPerm is always true: permission bits have no meaning on Windows.
+func hasPerm(os.FileInfo, os.FileMode) bool { return true }

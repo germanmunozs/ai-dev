@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
@@ -76,15 +76,15 @@ func (s *stepFaults) ops() fileOps {
 			}
 			return base.openFile(path, flag, perm)
 		},
-		fstat: func(f *os.File) (syscall.Stat_t, error) {
+		fstat: func(f *os.File) (fileStat, error) {
 			if _, err := s.before("fstat"); err != nil {
-				return syscall.Stat_t{}, err
+				return fileStat{}, err
 			}
 			return base.fstat(f)
 		},
-		readFile: func(path string) ([]byte, syscall.Stat_t, error) {
+		readFile: func(path string) ([]byte, fileStat, error) {
 			if _, err := s.before("read"); err != nil {
-				return nil, syscall.Stat_t{}, err
+				return nil, fileStat{}, err
 			}
 			return base.readFile(path)
 		},
@@ -520,7 +520,7 @@ func TestProjectConfigNotPublishedAfterSwap(t *testing.T) {
 	root := physicalTempDir(t)
 	mustMkdir(t, filepath.Join(root, ".ai-dev"))
 	files := osFiles
-	files.readFile = func(path string) ([]byte, syscall.Stat_t, error) {
+	files.readFile = func(path string) ([]byte, fileStat, error) {
 		data, identity, err := readNoFollow(path)
 		mustWrite(t, path+".swap", "{\"foreign\":true}\n")
 		if renameErr := os.Rename(path+".swap", path); renameErr != nil {
