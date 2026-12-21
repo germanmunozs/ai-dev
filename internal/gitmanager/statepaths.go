@@ -19,6 +19,16 @@ const WindowsDeferral = "Git Management on native Windows arrives in ai-dev v0.9
 // T092 removes it.
 var windowsGitEnabled bool
 
+// EnableWindowsGitForTest lets another package's tests reach Git
+// Management's Windows code while the T082 refusal stays in production
+// (Feature 020, T116), and returns the function that restores the refusal.
+// Production never calls it; T092 removes it with windowsGitEnabled.
+func EnableWindowsGitForTest() (restore func()) {
+	previous := windowsGitEnabled
+	windowsGitEnabled = true
+	return func() { windowsGitEnabled = previous }
+}
+
 // StateRootError reports why the canonical Git state root cannot be
 // resolved. Inspect turns it into a warning; plan and apply refuse with
 // Reason before any mutation.

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -102,9 +104,10 @@ func newGitAppFixture(t *testing.T) *gitAppFixture {
 // so another process can reopen the same project, HOME and state root.
 func newGitAppFixtureAt(t *testing.T, base string) *gitAppFixture {
 	// Plan export and apply need a production filesystem: APFS on macOS,
-	// local ext4 on Linux. A tmpfs temporary directory is correctly refused.
+	// local ext4 on Linux, local NTFS on Windows. A tmpfs temporary
+	// directory is correctly refused.
 	if obs, err := gitstore.ObserveFilesystem(base); err != nil || !obs.Local ||
-		obs.FilesystemType != map[string]string{"darwin": "apfs", "linux": "ext4"}[runtime.GOOS] {
+		obs.FilesystemType != map[string]string{"darwin": "apfs", "linux": "ext4", "windows": "ntfs"}[runtime.GOOS] {
 		t.Skip("the temporary directory is not on a production filesystem")
 	}
 	f := &gitAppFixture{t: t, base: base, project: filepath.Join(base, "project"), home: filepath.Join(base, "home"),
@@ -115,20 +118,18 @@ func newGitAppFixtureAt(t *testing.T, base string) *gitAppFixture {
 		}
 	}
 	env := map[string]string{"HOME": f.home}
+	if runtime.GOOS == "windows" {
+		// Git Management's Windows code, behind the T082 refusal until
+		// T092, and its state root under LOCALAPPDATA.
+		t.Cleanup(gitmanager.EnableWindowsGitForTest())
+		env["LOCALAPPDATA"] = filepath.Join(base, "localappdata")
+	}
 	root, err := gitmanager.ResolveStateRoot(runtime.GOOS, func(name string) (string, bool) { value, ok := env[name]; return value, ok })
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.stateRoot = string(root.Bytes())
-	tool, err := gitmanager.NewGitToolIdentity(gitmanager.GitToolIdentityInput{
-		InvocationMode: gitmanager.InvocationModeDirect, InvocationPath: "/usr/bin/git",
-		InvocationPathDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", InvocationDevice: "1",
-		InvocationInode: "2", EffectiveExecutablePath: "/usr/bin/git",
-		EffectiveExecutableDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-		Version:                   "2.54.0", ExecPath: "/usr/libexec/git-core",
-		Capabilities:         []string{"config-end-of-options", "initial-branch", "object-format", "path-format", "ref-format"},
-		EnvironmentSelectors: map[string]string{},
-	})
+	tool, err := fakeGitTool(base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,3 +189,36 @@ func (s *scriptedTerminal) Read(b []byte) (int, error) {
 }
 
 func literal(answer string) func(string) string { return func(string) string { return answer } }
+
+// fakeGitTool is the fake Git's frozen identity: a toolchain under /usr off
+// Windows, and on Windows a verified Git for Windows layout (research-git.md
+// G-01) laid out under base, whose real Git and exec path's Git have the
+// same bytes; nothing in it runs.
+func fakeGitTool(base string) (gitmanager.GitToolIdentity, error) {
+	in := gitmanager.GitToolIdentityInput{
+		InvocationMode: gitmanager.InvocationModeDirect, InvocationPath: "/usr/bin/git",
+		InvocationPathDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", InvocationDevice: "1",
+		InvocationInode: "2", EffectiveExecutablePath: "/usr/bin/git",
+		EffectiveExecutableDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		Version:                   "2.54.0", ExecPath: "/usr/libexec/git-core",
+		Capabilities:         []string{"config-end-of-options", "initial-branch", "object-format", "path-format", "ref-format"},
+		EnvironmentSelectors: map[string]string{},
+	}
+	if runtime.GOOS == "windows" {
+		root := filepath.ToSlash(filepath.Join(base, "git"))
+		content := []byte("fake Git for Windows\n")
+		for _, dir := range []string{root + "/mingw64/bin", root + "/mingw64/libexec/git-core"} {
+			if err := os.MkdirAll(filepath.FromSlash(dir), 0o755); err != nil {
+				return gitmanager.GitToolIdentity{}, err
+			}
+			if err := os.WriteFile(filepath.FromSlash(dir+"/git.exe"), content, 0o755); err != nil {
+				return gitmanager.GitToolIdentity{}, err
+			}
+		}
+		digest := gitmanager.ContentDigest(fmt.Sprintf("sha256:%x", sha256.Sum256(content)))
+		in.InvocationPath, in.EffectiveExecutablePath = root+"/mingw64/bin/git.exe", root+"/mingw64/bin/git.exe"
+		in.InvocationPathDigest, in.EffectiveExecutableDigest = digest, digest
+		in.ExecPath = root + "/mingw64/libexec/git-core"
+	}
+	return gitmanager.NewGitToolIdentity(in)
+}
