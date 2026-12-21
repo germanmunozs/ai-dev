@@ -138,7 +138,7 @@ func ioFaultMatrix(t *testing.T, baseline func(fileOps)) []ioFault {
 	}
 	var faults []ioFault
 	for _, call := range record.trace {
-		for _, errno := range []error{syscall.EIO, syscall.ENOSPC, syscall.EDQUOT} {
+		for _, errno := range append([]error{syscall.EIO, syscall.ENOSPC, syscall.EDQUOT}, platformIOFaults...) {
 			faults = append(faults, ioFault{call: call, err: errno})
 		}
 		if effectful[call.step] {

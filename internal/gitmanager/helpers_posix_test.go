@@ -46,3 +46,7 @@ func hasMode(info os.FileInfo, want os.FileMode) bool { return info.Mode() == wa
 
 // hasPerm reports info's permission bits are exactly perm.
 func hasPerm(info os.FileInfo, perm os.FileMode) bool { return info.Mode().Perm() == perm }
+
+// platformIOFaults are the platform's own I/O errors the fault matrices
+// inject besides EIO, ENOSPC and EDQUOT; POSIX has none.
+var platformIOFaults []error

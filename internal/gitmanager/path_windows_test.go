@@ -345,3 +345,8 @@ func hasMode(info os.FileInfo, want os.FileMode) bool { return info.Mode().Type(
 
 // hasPerm is always true: permission bits have no meaning on Windows.
 func hasPerm(os.FileInfo, os.FileMode) bool { return true }
+
+// platformIOFaults are Windows' own I/O errors the fault matrices inject
+// besides EIO, ENOSPC and EDQUOT: what a handle held without delete
+// sharing gives a rename or a removal (research-git.md G-05.3).
+var platformIOFaults = []error{windows.ERROR_SHARING_VIOLATION, windows.ERROR_ACCESS_DENIED}

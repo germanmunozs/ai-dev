@@ -199,7 +199,7 @@ func TestRecordWritesUnderExhaustedSpace(t *testing.T) {
 		}
 	}
 	accept := func([]byte) ([]byte, error) { return []byte("v2-longer-record"), nil }
-	for _, errno := range []error{syscall.ENOSPC, syscall.EDQUOT} {
+	for _, errno := range append([]error{syscall.ENOSPC, syscall.EDQUOT}, platformStoreFaults...) {
 		for _, step := range []string{"open-temporary", "write", "short-write", "sync-file", "close", "link"} {
 			t.Run(fmt.Sprintf("publish %s %v", step, errno), func(t *testing.T) {
 				r, dir, _ := newTestRecords(t)

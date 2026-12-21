@@ -101,3 +101,8 @@ func setOwner(t *testing.T, path string, kind windows.WELL_KNOWN_SID_TYPE) {
 		t.Fatalf("set the owner of %s: %v", path, err)
 	}
 }
+
+// platformStoreFaults are Windows' own I/O errors the record fault tests
+// inject: what a handle held without delete sharing gives a rename
+// (research-git.md G-05.3).
+var platformStoreFaults = []error{windows.ERROR_SHARING_VIOLATION, windows.ERROR_ACCESS_DENIED}

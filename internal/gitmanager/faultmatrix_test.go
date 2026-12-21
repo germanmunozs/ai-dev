@@ -41,6 +41,13 @@ func TestFaultMatrix(t *testing.T) {
 		{"unverifiable", ErrStoreOutcomeUnverifiable, false},
 		{"unverifiable after its effect", ErrStoreOutcomeUnverifiable, true},
 	}
+	for _, err := range platformIOFaults {
+		faults = append(faults, struct {
+			name  string
+			err   error
+			after bool
+		}{err.Error(), err, false})
+	}
 	cases := 0
 	for index, call := range calls {
 		for _, fault := range faults {

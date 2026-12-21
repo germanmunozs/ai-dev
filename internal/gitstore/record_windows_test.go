@@ -41,3 +41,34 @@ func TestEnsurePrivateDirectoryWindows(t *testing.T) {
 		}
 	}
 }
+
+// G-05.3–4: a record held open by another program without delete sharing
+// delays a replacement for the bounded rename retry, which then fails and
+// leaves the record as it was; once the holder is gone it succeeds.
+func TestReplaceAHeldRecordWindows(t *testing.T) {
+	r, dir, _ := newTestRecords(t)
+	if _, err := r.publish("records", "auth.json", []byte("v1")); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "auth.json")
+	h, err := windows.CreateFile(windows.StringToUTF16Ptr(path), windows.GENERIC_READ,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := func([]byte) ([]byte, error) { return []byte("v2"), nil }
+	err = r.replace("records", "auth.json", next)
+	windows.CloseHandle(h)
+	if err == nil {
+		t.Fatal("a held record was replaced")
+	}
+	if data, _ := os.ReadFile(path); string(data) != "v1" {
+		t.Fatalf("the held record is %q", data)
+	}
+	if err := r.replace("records", "auth.json", next); err != nil {
+		t.Fatalf("replace once released: %v", err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "v2" {
+		t.Fatalf("record %q", data)
+	}
+}
