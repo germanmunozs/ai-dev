@@ -324,7 +324,7 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
   - `realEngine` identifies Git at `FilesystemRoot`.
   - `TestGitManagementFixturesRunOnWindows`, a Windows-only test, fails instead of skipping if the temporary directory is not local NTFS, and runs `init inspect` through the real engine: the project's physical path and a state root under `LOCALAPPDATA`. The non-verbose CI log does not list skips by name, so this is the proof that the suite runs there.
   - No other app test needed a change: `init inspect`, `plan`, `apply`, `reconcile`, the wizard and the cockpit's Repository panel pass on both runners.
-  - The "plans" half of T106's long-path check, skipped as `not-yet: T116`, is `TestLongPathsInspectAndPlanWindows`: a real repository with a directory beyond 260 characters. With `core.longpaths=false` the inspection names it, and with `true` it does not, and `init plan` succeeds.
+  - The "plans" half of T106's long-path check, skipped as `not-yet: T116`, is `TestLongPathsInspectAndPlanWindows`: a real repository with a directory beyond 260 characters. With `core.longpaths=false` the inspection names it, and with `true` it does not, and `init plan` succeeds. Evidence: CI run 50911196998 (commit `3529425`), every job green. Earlier: run 50904522704 (commit `c907156`), where the test looked for the setting's name in the whole output, which lists the effective configuration.
   - Remains skip-listed:
     - `cmd/ai-dev`'s Git Management tests run the built binary, which cannot set `windowsGitEnabled`; they keep `not-yet: T092`, as T089 decided.
     - The pseudo-terminal tests of `internal/app` are POSIX-only, as before this feature.
