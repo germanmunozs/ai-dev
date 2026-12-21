@@ -83,7 +83,18 @@ func TestLongPathsInspectAndPlanWindows(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, stdout, stderr := f.run("inspect", "--project-dir", f.project, "--format", "json")
-			refused := strings.Contains(stdout, "core.longpaths")
+			var inspected struct {
+				Incompatibilities []struct {
+					Subject string `json:"subject"`
+				} `json:"incompatibilities"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &inspected); err != nil {
+				t.Fatalf("inspection %q: %v", stdout, err)
+			}
+			refused := false
+			for _, incompatibility := range inspected.Incompatibilities {
+				refused = refused || strings.Contains(incompatibility.Subject, "core.longpaths")
+			}
 			if refused != (longPaths == "false") {
 				t.Fatalf("core.longpaths=%s: the long path refused %v; stdout %q stderr %q", longPaths, refused, stdout, stderr)
 			}
