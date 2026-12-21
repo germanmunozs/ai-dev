@@ -84,9 +84,7 @@ func TestAbsoluteWindowsBase(t *testing.T) {
 
 func enableWindowsGit(t *testing.T) {
 	t.Helper()
-	previous := windowsGitEnabled
-	windowsGitEnabled = true
-	t.Cleanup(func() { windowsGitEnabled = previous })
+	t.Cleanup(EnableWindowsGitForTest())
 }
 
 func TestResolveStateRootWindows(t *testing.T) {
