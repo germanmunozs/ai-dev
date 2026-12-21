@@ -106,9 +106,6 @@ func TestLongPathStatusRealGit(t *testing.T) {
 					t.Fatalf("core.longpaths=%s: listed %v, rule %v: %q", longPaths, listed, refused, observation.output)
 				}
 			}
-			t.Run("plans", func(t *testing.T) {
-				t.Skip("not-yet: T116: init inspect and plan run on Windows only from T116")
-			})
 		})
 	}
 }

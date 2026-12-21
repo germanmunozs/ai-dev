@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -44,5 +45,54 @@ func TestGitManagementFixturesRunOnWindows(t *testing.T) {
 	}
 	if !strings.HasPrefix(filepath.ToSlash(f.stateRoot), filepath.ToSlash(filepath.Join(base, "localappdata"))) {
 		t.Fatalf("state root %s is not under the fixture's LOCALAPPDATA", f.stateRoot)
+	}
+}
+
+// T106/T116 (research-git.md G-03.2): with core.longpaths=false, a
+// directory beyond 260 characters makes status an observation error that
+// names core.longpaths; with true, the same project inspects without it
+// and plans.
+func TestLongPathsInspectAndPlanWindows(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("the runner has no Git: %v", err)
+	}
+	for _, longPaths := range []string{"false", "true"} {
+		t.Run("core.longpaths="+longPaths, func(t *testing.T) {
+			base, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := realEngine(t, newGitAppFixtureAt(t, base))
+			cmd := exec.Command(git, "init", "-q", "--initial-branch=main", f.project)
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "HOME="+f.home)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git init: %v: %s", err, out)
+			}
+			deep := f.project
+			for len(deep) <= 261 {
+				deep = filepath.Join(deep, strings.Repeat("d", 40))
+			}
+			if err := os.MkdirAll(deep, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(deep, "deep-file.txt"), []byte("x\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(f.home, ".gitconfig"), []byte("[core]\n\tlongpaths = "+longPaths+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, stdout, stderr := f.run("inspect", "--project-dir", f.project, "--format", "json")
+			refused := strings.Contains(stdout, "core.longpaths")
+			if refused != (longPaths == "false") {
+				t.Fatalf("core.longpaths=%s: the long path refused %v; stdout %q stderr %q", longPaths, refused, stdout, stderr)
+			}
+			if longPaths == "true" {
+				output := filepath.Join(base, "plan.json")
+				if code, stdout, stderr := f.run("plan", "--project-dir", f.project, "--strategy", "basic", "--output", output, "--format", "json"); code != 0 {
+					t.Fatalf("plan: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+				}
+			}
+		})
 	}
 }
