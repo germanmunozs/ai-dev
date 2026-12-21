@@ -269,7 +269,7 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
   - Interruption: `internal/app/gitmanagement_interrupt_windows_test.go` (the Windows sibling of `gitmanagement_interrupt_test.go`), with `CTRL_BREAK_EVENT` to a process in its own console group and the console closed. The second interrupt forces the exit (R-11).
   - I/O faults: `internal/gitmanager/iofault_windows_test.go`, with EIO, ENOSPC and EDQUOT through the existing seams, plus a sharing violation and access denied from a handle held without delete sharing at each rename of the store and on Git's ref and index. A Git row that fails this way is an ordinary Git failure.
   Covers FR-021.
-- [ ] T116 [US6] Run and fix until green (or skip-listed) the 008 suites of `internal/app` and `cmd/ai-dev` on Windows (`init inspect`, `init plan`, `init apply`, `init reconcile`, the `init` wizard and the cockpit's Repository panel; `gitwindows_test.go`, which asserts the T082 refusal, keeps asserting it while `windowsGitEnabled` is false), with `windowsGitEnabled` set by their test helpers. Each fix is listed under "Implementation record". Covers FR-021.
+- [X] T116 [US6] Run and fix until green (or skip-listed) the 008 suites of `internal/app` and `cmd/ai-dev` on Windows (`init inspect`, `init plan`, `init apply`, `init reconcile`, the `init` wizard and the cockpit's Repository panel; `gitwindows_test.go`, which asserts the T082 refusal, keeps asserting it while `windowsGitEnabled` is false), with `windowsGitEnabled` set by their test helpers. Each fix is listed under "Implementation record". Covers FR-021.
 - [ ] T117 [US6] Independent review of T099–T115 before the phase PR is merged, as T060 did for phase 3. T093 then reviews the whole phase against 008's threat model. Record the implementing agent, the reviewing agent and, if both are from the same vendor, why (M1).
 - [ ] T090 [US6] CI job `git-minimum-windows` in `.github/workflows/ci.yml`: PortableGit 2.45.0 pinned by SHA-256, installed in a verified layout from the addendum, running the real-Git suites (`./internal/gitprocess ./internal/gitmanager ./internal/gitstore ./internal/app ./cmd/ai-dev`); the sentinel tests (T018) run on Windows. Besides 2.45.0, the job measures PortableGit 2.46.0 (pinned by SHA-256) for the `%APPDATA%\Git` rows of T103 (addendum Q2), and it runs the ownership cases of T107 as a local standard user created on the runner (addendum Q3). Covers FR-021.
 - [ ] T091 [US6] Evidence scenario 11 (the 008 quickstart with Git for Windows) in `windows-evidence.yml` and the evidence driver.
@@ -307,6 +307,26 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-21 — Phase 9 (PR #140, draft): T116 done. Evidence: CI run 50894001295 (commit `f83ba85`), every job green on its second attempt.
+  - The first attempt failed only on `windows-11-arm`, in `TestConcurrentReplaceAndSharedRead` (`internal/winfs`, phase 1), the second time after run 50370987039. An `OpenShared` reader found the record missing for an instant while another goroutine replaced it with a POSIX-semantics rename, which leaves no gap by design. It has happened only on the arm64 runner, so it looks like the runner's filesystem or a filter driver.
+  - Effect on the gate store and on 008's store: a failed read that is reported, never wrong or partial data.
+  - Recorded as a finding for the owner. Retrying "not found" would delay every read of a file that is really absent by the 2 s window.
+  - Earlier runs: 50709416641 (commit `25ae50f`, green) and 50890355829 (commit `b78a2d5`: the proof test read the project from the wrong JSON object; fixed in `f83ba85`).
+
+  What changed, each fix with its reason:
+  - Production defect: the app identified Git in `/` (`gitcompose.go`), which is not an absolute path on Windows, so Git could not be identified there. It uses `gitmanager.FilesystemRoot`, exported from T114's `filesystemRoot`: `/`, or the state root's drive root.
+  - `gitmanager.EnableWindowsGitForTest` lets another package's tests reach the Windows code behind the T082 refusal, as the task asks ("set by their test helpers"); it restores the refusal when the test ends. Production never calls it, and T092 removes it with `windowsGitEnabled`. `gitwindows_test.go` builds its own dependencies and keeps asserting the refusal.
+  - Every Git Management test of `internal/app` skipped on Windows until now: the fixture accepted only APFS and ext4 as production filesystems. The fixture (`newGitAppFixtureAt`) now:
+    - accepts local NTFS;
+    - enables the Windows code for the test;
+    - sets `LOCALAPPDATA` under the test's directory;
+    - freezes a fake but verified Git for Windows layout (`fakeGitTool`: `<root>/mingw64/libexec/git-core` with the same bytes as `<root>/mingw64/bin/git.exe`) in place of the POSIX toolchain.
+  - `realEngine` identifies Git at `FilesystemRoot`.
+  - `TestGitManagementFixturesRunOnWindows`, a Windows-only test, fails instead of skipping if the temporary directory is not local NTFS, and runs `init inspect` through the real engine: the project's physical path and a state root under `LOCALAPPDATA`. The non-verbose CI log does not list skips by name, so this is the proof that the suite runs there.
+  - No other app test needed a change: `init inspect`, `plan`, `apply`, `reconcile`, the wizard and the cockpit's Repository panel pass on both runners.
+  - Remains skip-listed:
+    - `cmd/ai-dev`'s Git Management tests run the built binary, which cannot set `windowsGitEnabled`; they keep `not-yet: T092`, as T089 decided.
+    - The pseudo-terminal tests of `internal/app` are POSIX-only, as before this feature.
 - 2026-12-19 — Phase 9 (PR #140, draft): T114 and T018 done. Evidence: CI run 50490858104 (commit `ffa149f`), every job green on its second attempt. The first attempt failed only on `windows-latest`, in `TestNvimLuaViews` (`views_perf_test.lua`: the features view completed in 6.4 s against a 2 s bound), a timing flake of Feature 019's plugin test, unrelated to this change. The rerun of that job passed. Earlier runs: 50439175958, 50442944925, 50446726827, 50448409466, 50452112981 and 50487767581 (commits `ab1be87` to `9ca66d6`), each fixed by the next commit.
   - Production defects that the ported suites found on Windows, all fixed:
     1. `crossCheckDiscovery` normalized Git's reported paths with `filepath.EvalSymlinks`, which returns backslashes on Windows, so every inspection of an existing repository there was "Git and the inspector disagree" (T109). It uses `physicalPath`.
