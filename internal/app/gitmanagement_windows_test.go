@@ -25,20 +25,22 @@ func TestGitManagementFixturesRunOnWindows(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.project, "README.md"), []byte("# harness\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	var inspection struct {
-		ProjectIdentity struct {
-			PhysicalPath string `json:"physical_path_utf8"`
-		} `json:"project_identity"`
+	var output struct {
+		Inspection struct {
+			ProjectIdentity struct {
+				PhysicalPath string `json:"physical_path_utf8"`
+			} `json:"project_identity"`
+		} `json:"inspection"`
 	}
 	code, stdout, stderr := f.run("inspect", "--project-dir", f.project, "--format", "json")
 	if code != 0 {
 		t.Fatalf("init inspect: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
-	if err := json.Unmarshal([]byte(stdout), &inspection); err != nil {
+	if err := json.Unmarshal([]byte(stdout), &output); err != nil {
 		t.Fatalf("inspection %q: %v", stdout, err)
 	}
-	if !strings.EqualFold(inspection.ProjectIdentity.PhysicalPath, filepath.ToSlash(f.project)) {
-		t.Fatalf("project %q, want %q", inspection.ProjectIdentity.PhysicalPath, filepath.ToSlash(f.project))
+	if !strings.EqualFold(output.Inspection.ProjectIdentity.PhysicalPath, filepath.ToSlash(f.project)) {
+		t.Fatalf("project %q, want %q", output.Inspection.ProjectIdentity.PhysicalPath, filepath.ToSlash(f.project))
 	}
 	if !strings.HasPrefix(filepath.ToSlash(f.stateRoot), filepath.ToSlash(filepath.Join(base, "localappdata"))) {
 		t.Fatalf("state root %s is not under the fixture's LOCALAPPDATA", f.stateRoot)
