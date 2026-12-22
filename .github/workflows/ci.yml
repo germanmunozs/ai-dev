@@ -379,6 +379,106 @@ jobs:
       - name: Real-Git suites on Git ${{ env.GIT_VERSION }}
         run: go test -count=1 -timeout 60m ./internal/gitprocess ./internal/gitmanager ./internal/gitstore ./internal/app ./cmd/ai-dev
 
+  # Feature 020 (T090, research-git.md G-01–G-05): the real-Git suites on
+  # Git for Windows' minimum, PortableGit 2.45.0, first on PATH through its
+  # cmd launcher, on both runners (owner decision Q1: the x64 build runs
+  # emulated on arm64). PortableGit 2.46.0 is the extra Git the real-Git
+  # cross-checks measure, for the %APPDATA%\Git rows (Q2). Both archives are
+  # pinned by the SHA-256 of their release notes. On windows-latest the
+  # ownership cases also run as a local standard user (Q3).
+  git-minimum-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: PortableGit 2.45.0 and 2.46.0 from the verified release assets
+        run: |
+          $releases = @(
+            @{ Version = '2.45.0'; Sha256 = 'e9caf1cab7d2c1dc531a07c48445d84a8b27fae129ca7244e0d4f7b1e4949f60' },
+            @{ Version = '2.46.0'; Sha256 = 'dedae83f4d0851bcbf473c516701e2da6a5d7c574d694d5eceec46d1307132ea' }
+          )
+          foreach ($release in $releases) {
+            $version = $release.Version
+            $archive = Join-Path $env:RUNNER_TEMP "PortableGit-$version.7z.exe"
+            Invoke-WebRequest -UseBasicParsing -OutFile $archive "https://github.com/git-for-windows/git/releases/download/v$version.windows.1/PortableGit-$version-64-bit.7z.exe"
+            $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+            if ($hash -ne $release.Sha256) { throw "PortableGit $version SHA-256 $hash does not match" }
+            $dir = Join-Path $env:RUNNER_TEMP "PortableGit-$version"
+            $p = Start-Process -FilePath $archive -ArgumentList "-o`"$dir`"", '-y' -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { throw "PortableGit $version extraction failed: $($p.ExitCode)" }
+          }
+          # 2.45.0 is the Git the suites find on PATH, as its launcher.
+          Join-Path $env:RUNNER_TEMP 'PortableGit-2.45.0\cmd' >> $env:GITHUB_PATH
+          "AI_DEV_PORTABLE_GIT=$(Join-Path $env:RUNNER_TEMP 'PortableGit-2.46.0\cmd\git.exe')" >> $env:GITHUB_ENV
+
+      - name: Git toolchain
+        run: |
+          $git = (Get-Command git).Source
+          $git
+          if ($git -ne (Join-Path $env:RUNNER_TEMP 'PortableGit-2.45.0\cmd\git.exe')) { throw "PATH finds $git" }
+          $version = git --version
+          $version
+          if ($version -notlike 'git version 2.45.0.windows.*') { throw "unexpected $version" }
+          git --exec-path
+          & $env:AI_DEV_PORTABLE_GIT --version
+
+      - name: Production filesystem for temporary directories
+        run: |
+          $temp = Join-Path $env:RUNNER_TEMP 'go-tmp'
+          New-Item -ItemType Directory -Force -Path $temp | Out-Null
+          $volume = Get-Volume -DriveLetter (Get-Item $temp).PSDrive.Name
+          "temporary filesystem: $($volume.FileSystemType) on a $($volume.DriveType) drive"
+          if ($volume.FileSystemType -ne 'NTFS' -or $volume.DriveType -ne 'Fixed') { exit 1 }
+          "TMP=$temp" >> $env:GITHUB_ENV
+          "TEMP=$temp" >> $env:GITHUB_ENV
+
+      - name: Real-Git suites on PortableGit 2.45.0
+        run: go test -count=1 -timeout 60m ./internal/gitprocess ./internal/gitmanager ./internal/gitstore ./internal/app ./cmd/ai-dev
+
+      # Every GitHub runner user is an elevated administrator, so a local
+      # standard user is created for the ownership cases (G-04.2). Its
+      # random password never leaves this step.
+      - name: Ownership as a local standard user
+        if: matrix.os == 'windows-latest'
+        run: |
+          $root = 'C:\aidev-standard-user'
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          go test -c -o "$root\gitmanager.test.exe" ./internal/gitmanager
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+          $bytes = [byte[]]::new(24)
+          [Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+          $secure = ConvertTo-SecureString ([Convert]::ToBase64String($bytes) + 'aA1!') -AsPlainText -Force
+          $name = 'aidevstd'
+          New-LocalUser -Name $name -Password $secure -PasswordNeverExpires | Out-Null
+          Add-LocalGroupMember -Group 'Users' -Member $name
+          icacls $root /grant "${name}:(OI)(CI)F" | Out-Null
+          # A project the Administrators own, which the user may read.
+          $foreign = Join-Path $root 'admin-owned'
+          New-Item -ItemType Directory -Force -Path $foreign | Out-Null
+          icacls $foreign /setowner '*S-1-5-32-544' | Out-Null
+          icacls $foreign /grant "${name}:(OI)(CI)RX" | Out-Null
+          $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $secure)
+          $p = Start-Process -FilePath "$root\gitmanager.test.exe" -Credential $credential -WorkingDirectory $root -Wait -PassThru `
+            -ArgumentList '-test.run=^TestOwnershipStandardUserWindows$', '-test.v', '--', $root `
+            -RedirectStandardOutput "$root\out.txt" -RedirectStandardError "$root\err.txt"
+          Get-Content "$root\out.txt", "$root\err.txt"
+          if ($p.ExitCode -ne 0) { throw "the standard-user ownership cases failed: $($p.ExitCode)" }
+          if (-not (Select-String -Path "$root\out.txt" -Pattern '--- PASS: TestOwnershipStandardUserWindows' -Quiet)) { throw 'the standard-user ownership cases did not run' }
+
   # Feature 020 (T074, SC-006): the release archives of
   # scripts/release-archives.sh for a fake tag, built twice, must be byte
   # identical, and the macOS and Linux archives identical to those of the

@@ -2,6 +2,7 @@ package gitmanager
 
 import (
 	"encoding/binary"
+	"flag"
 	"os"
 	"path/filepath"
 	"slices"
@@ -350,3 +351,50 @@ func hasPerm(os.FileInfo, os.FileMode) bool { return true }
 // besides EIO, ENOSPC and EDQUOT: what a handle held without delete
 // sharing gives a rename or a removal (research-git.md G-05.3).
 var platformIOFaults = []error{windows.ERROR_SHARING_VIOLATION, windows.ERROR_ACCESS_DENIED}
+
+// T090 (research-git.md G-04.2, owner decision Q3): run as a local standard
+// user, whom GitHub's elevated runners cannot measure, the only accepted
+// owner is the user's own SID: a project the user created is owned, and
+// one Administrators own is dubious ownership. The git-minimum-windows job
+// runs it as that user, with the directory it prepared as the argument.
+func TestOwnershipStandardUserWindows(t *testing.T) {
+	args := flag.Args()
+	if len(args) != 1 {
+		t.Skip("tool-missing: runs only as the local standard user of the git-minimum-windows CI job, which passes its directory")
+	}
+	root := filepath.ToSlash(args[0])
+	token := windows.GetCurrentProcessToken()
+	me, err := token.GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token.IsElevated() {
+		t.Fatal("the process is elevated, not a standard user")
+	}
+	if owners := currentOwners(); !slices.Equal(owners, []OwnerIdentity{OwnerIdentity(me.User.Sid.String())}) {
+		t.Fatalf("current owners %q, want only %s", owners, me.User.Sid)
+	}
+	own := root + "/own-project"
+	if err := os.MkdirAll(filepath.FromSlash(own), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := ResolveProjectRoot(own, `C:\`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resolved.OwnedByCurrentUser || len(ownershipIncompatibilities(resolved.Owner, "", currentOwners(), false)) != 0 {
+		t.Fatalf("the user's own project: owner %s owned %v", resolved.Owner, resolved.OwnedByCurrentUser)
+	}
+	admins := wellKnownSID(t, windows.WinBuiltinAdministratorsSid)
+	foreign, err := ResolveProjectRoot(root+"/admin-owned", `C:\`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if foreign.Owner != OwnerIdentity(admins.String()) || foreign.OwnedByCurrentUser {
+		t.Fatalf("the Administrators' project: owner %s owned %v", foreign.Owner, foreign.OwnedByCurrentUser)
+	}
+	found := ownershipIncompatibilities(foreign.Owner, "", currentOwners(), false)
+	if len(found) != 1 || found[0].Reason != ReasonDubiousOwnership {
+		t.Fatalf("the Administrators' project: %v, want dubious ownership", found)
+	}
+}
