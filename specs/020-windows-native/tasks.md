@@ -270,7 +270,7 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
   - I/O faults: `internal/gitmanager/iofault_windows_test.go`, with EIO, ENOSPC and EDQUOT through the existing seams, plus a sharing violation and access denied from a handle held without delete sharing at each rename of the store and on Git's ref and index. A Git row that fails this way is an ordinary Git failure.
   Covers FR-021.
 - [X] T116 [US6] Run and fix until green (or skip-listed) the 008 suites of `internal/app` and `cmd/ai-dev` on Windows (`init inspect`, `init plan`, `init apply`, `init reconcile`, the `init` wizard and the cockpit's Repository panel; `gitwindows_test.go`, which asserts the T082 refusal, keeps asserting it while `windowsGitEnabled` is false), with `windowsGitEnabled` set by their test helpers. Each fix is listed under "Implementation record". Covers FR-021.
-- [ ] T117 [US6] Independent review of T099–T115 before the phase PR is merged, as T060 did for phase 3. T093 then reviews the whole phase against 008's threat model. Record the implementing agent, the reviewing agent and, if both are from the same vendor, why (M1).
+- [X] T117 [US6] Independent review of T099–T115 before the phase PR is merged, as T060 did for phase 3. T093 then reviews the whole phase against 008's threat model. Record the implementing agent, the reviewing agent and, if both are from the same vendor, why (M1).
 - [X] T090 [US6] CI job `git-minimum-windows` in `.github/workflows/ci.yml`: PortableGit 2.45.0 pinned by SHA-256, installed in a verified layout from the addendum, running the real-Git suites (`./internal/gitprocess ./internal/gitmanager ./internal/gitstore ./internal/app ./cmd/ai-dev`); the sentinel tests (T018) run on Windows. Besides 2.45.0, the job measures PortableGit 2.46.0 (pinned by SHA-256) for the `%APPDATA%\Git` rows of T103 (addendum Q2), and it runs the ownership cases of T107 as a local standard user created on the runner (addendum Q3). Covers FR-021.
 - [ ] T091 [US6] Evidence scenario 11 (the 008 quickstart with Git for Windows) in `windows-evidence.yml` and the evidence driver.
 
@@ -307,6 +307,28 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-22 — Phase 9 (PR #140, draft): T117 done. Evidence: CI run 51094519568 (commit `c45f750`), every job green. Earlier run 51088821104 (commit `57865a8`): the fixes passed on Windows except the R4 test, whose denied directory did not deny (Windows lets everyone look a path up through such a directory: bypass traverse checking); fixed in `c45f750` with a name Windows refuses to look up.
+  - Implementing agent: Claude Code (Claude Opus 5.5).
+  - Reviewing agent: a separate Claude Code subagent with a fresh context, read-only over `e175f1d..dc35940` (47 commits, 155 files).
+  - Same vendor: the owner chose this option on 2026-12-22 ("usa un subagente aparte para T117"), as for T086.
+  - The reviewer checked:
+    - 008's threat model on Windows;
+    - FR-023, by diffing every moved `*_native.go` and primitive against `git show e175f1d:`;
+    - the fail-closed fallbacks, building and vetting seven targets;
+    - the tests and their skips;
+    - the autocrlf exception.
+  - Verdict: no CRITICAL, HIGH or MEDIUM finding, and no path by which configured or hostile code runs, Git runs outside the controlled environment, or ai-dev follows a reparse point or overwrites.
+  - Findings, with the owner's decision ("Aplicar mi propuesta"):
+    - R1 (LOW, applied): the CR-free proof came from a read separate from the one that froze the digest. Under an effective `core.autocrlf` the allowlist now refuses a file whose committed bytes hold a CR (`effectiveAutoCRLF`), so the proof covers the bytes committed. This is part of the approved exception; nothing else changes on POSIX.
+    - R2 (LOW, applied): on Windows, `GIT_CONFIG*` overrides are matched whatever the case of the name (`gitinit.go`).
+    - R3 (LOW, applied): on Windows a literal file must be reached by its handle's final path (root plus the relative path, exactly), in place of `HasSpelling`. Its barrier also compares the link count and `FILE_BASIC_INFO`'s change time (`winfs.ChangeTime`, a new `unsafe` use added to `security_boundary_test.go`'s allowlist).
+    - R4 (LOW, applied on Windows only): in Git for Windows' layout a must-be-absent file counts as present unless proven absent (`toolchainLayout.strictAbsence`). POSIX layouts keep `os.Lstat == nil`, as before.
+    - R5 (INFO, recorded): identification and `check-ref-format` run at the drive root (`C:/`), where any user can create `C:\.git`. These rows do no repository discovery, so nothing follows from it.
+    - R6 (INFO, recorded): `GIT_ATTR_NOSYSTEM` is modeled but not set in the controlled environment, so Git under ai-dev still reads the system attributes. Commit bytes are unaffected (`--no-filters`, OIDs computed in process).
+    - R7 (INFO, applied): `TestWindowsConfigSourcesRealGit` also checks attributes (`check-attr`) and ignore (`check-ignore`), in each location and when another file of the XDG directory exists only in the other one.
+    - R8 (INFO, applied on Windows only): a repository that does not exist yet is case-insensitive on Windows (`pathBehaviour`, `inspection.ignoreCase`), as `git init` makes it on NTFS.
+    - R9 (INFO, recorded under FR-023): the model accepts `X:/…` on every platform (T098), so on POSIX a hand-edited plan with drive paths is refused later and with another reason (the runner, or a state-root mismatch) instead of at decoding. It still fails closed.
+    - R10 (INFO, recorded): on Windows `os/exec` adds `SYSTEMROOT` to an environment that lacks it. The Windows record rename and `ensurePrivateDirectory` join paths outside `os.Root`, which the state root's owner-only DACL protects.
 - 2026-12-21 — Phase 9 (PR #140, draft): T090 done. Evidence: CI run 50940339572 (commit `7086dd0`), every job green, both `git-minimum-windows` jobs included. The job itself is in `9bf8cff`. GitHub received that push on the branch but neither updated pull request #140 nor started its checks, so the empty commit `7086dd0` made it process the branch again. The workflow was checked with actionlint, which reported only its unknown `windows-11-arm` label.
   - `git-minimum-windows` installs PortableGit 2.45.0 and 2.46.0 from their release assets, each pinned by the SHA-256 of its release notes (the 2.45.0 value matches the probe's). PortableGit 2.45.0 comes first on `PATH` through its `cmd\git.exe` launcher. On both runners (Q1: x64 emulated on arm64) the real-Git suites of `gitprocess`, `gitmanager`, `gitstore`, `app` and `cmd/ai-dev` ran on it, the sentinel tests (T018) included.
   - Q2: PortableGit 2.46.0 is `AI_DEV_PORTABLE_GIT`, the extra Git that `TestWindowsConfigSourcesRealGit` and `TestResolveToolchainLayoutRealGit` check beside 2.45.0. With `%APPDATA%\Git\config` alone, 2.45.0 does not read it and 2.46.0 does, as `windowsXDGFile` chooses; with both files the evaluation refuses for every version.
