@@ -272,7 +272,7 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 - [X] T116 [US6] Run and fix until green (or skip-listed) the 008 suites of `internal/app` and `cmd/ai-dev` on Windows (`init inspect`, `init plan`, `init apply`, `init reconcile`, the `init` wizard and the cockpit's Repository panel; `gitwindows_test.go`, which asserts the T082 refusal, keeps asserting it while `windowsGitEnabled` is false), with `windowsGitEnabled` set by their test helpers. Each fix is listed under "Implementation record". Covers FR-021.
 - [X] T117 [US6] Independent review of T099–T115 before the phase PR is merged, as T060 did for phase 3. T093 then reviews the whole phase against 008's threat model. Record the implementing agent, the reviewing agent and, if both are from the same vendor, why (M1).
 - [X] T090 [US6] CI job `git-minimum-windows` in `.github/workflows/ci.yml`: PortableGit 2.45.0 pinned by SHA-256, installed in a verified layout from the addendum, running the real-Git suites (`./internal/gitprocess ./internal/gitmanager ./internal/gitstore ./internal/app ./cmd/ai-dev`); the sentinel tests (T018) run on Windows. Besides 2.45.0, the job measures PortableGit 2.46.0 (pinned by SHA-256) for the `%APPDATA%\Git` rows of T103 (addendum Q2), and it runs the ownership cases of T107 as a local standard user created on the runner (addendum Q3). Covers FR-021.
-- [ ] T091 [US6] Evidence scenario 11 (the 008 quickstart with Git for Windows) in `windows-evidence.yml` and the evidence driver.
+- [X] T091 [US6] Evidence scenario 11 (the 008 quickstart with Git for Windows) in `windows-evidence.yml` and the evidence driver.
 
 ## Phase 10: Polish and release v0.9.0 (plan phase 8)
 
@@ -307,6 +307,11 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-22 — Phase 9 (PR #140, draft): T091 done. Evidence: windows-evidence run 51102763058 and CI run 51102762348 (commit `86ac9de`), every job green. On both Windows runners (Git 2.56.1.windows.2) scenarios 1–11 pass, and Linux's scenario 5 passes for the comparison.
+  - Scenario 11 runs these tests, each of which must pass, not skip:
+    - `internal/app`: `TestRealEngineNonInteractiveFlow`, `TestRealEngineAssistant`, `TestRealEngineCrashRecovery`, `TestRealEngineInterrupts`, `TestRealEngineSecondInterruptExits`, `TestGitManagementFixturesRunOnWindows`, `TestLongPathsInspectAndPlanWindows`.
+    - `internal/gitmanager`: `TestHostileGitSentinelsRecordRealGitInvocations`, `TestWindowsConfigSourcesRealGit`, `TestWindowsInitConfigRealGit`, `TestLongPathStatusRealGit`, `TestOwnershipWindows`.
+  - Deviation: until T092 these tests lift the v0.8.0 refusal for themselves (`gitmanager.EnableWindowsGitForTest`), and scenario 10 still asserts the refusal. T092 must replace scenario 10's `TestGitManagementRefusesOnWindows` once the refusal is gone; T094 reruns the workflow on the release candidate.
 - 2026-12-22 — Phase 9 (PR #140, draft): T117 done. Evidence: CI run 51094519568 (commit `c45f750`), every job green. Earlier run 51088821104 (commit `57865a8`): the fixes passed on Windows except the R4 test, whose denied directory did not deny (Windows lets everyone look a path up through such a directory: bypass traverse checking); fixed in `c45f750` with a name Windows refuses to look up.
   - Implementing agent: Claude Code (Claude Opus 5.5).
   - Reviewing agent: a separate Claude Code subagent with a fresh context, read-only over `e175f1d..dc35940` (47 commits, 155 files).
