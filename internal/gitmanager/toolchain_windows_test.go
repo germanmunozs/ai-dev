@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"golang.org/x/sys/windows"
 )
 
 // windowsForm is path in Git for Windows' form: forward slashes and an
@@ -192,40 +190,24 @@ func TestProgramDataDir(t *testing.T) {
 }
 
 // T117 review R4: in Git for Windows' layout a file of unverified use that
-// cannot be proven absent, here behind a directory that denies everyone,
-// counts as present.
+// cannot be proven absent counts as present. Windows lets everyone query a
+// path through a directory that denies them (bypass traverse checking), so
+// the unproven case is a name Windows refuses to look up
+// (ERROR_INVALID_NAME).
 func TestUnprovenAbsenceCountsAsPresentWindows(t *testing.T) {
 	contents := []byte("real git")
 	root, programData := fakeWindowsInstallation(t, "mingw64", contents)
+	unlookable := programData + `\name<invalid`
+	programDataDir = func() (string, error) { return unlookable, nil }
 	layout, known := resolveToolchainLayout(windowsTool(t, windowsForm(t, root)+"/mingw64/libexec/git-core", contentDigest(contents)))
 	if !known {
 		t.Fatal("the verified layout is unknown")
 	}
-	denied := filepath.Join(programData, "Git")
-	if err := os.Mkdir(denied, 0o755); err != nil {
-		t.Fatal(err)
+	file := windowsForm(t, unlookable) + "/Git/config"
+	if _, err := os.Lstat(file); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("%s is not unprovable: %v", file, err)
 	}
-	setDACL := func(sddl string) {
-		t.Helper()
-		sd, err := windows.SecurityDescriptorFromString(sddl)
-		if err != nil {
-			t.Fatal(err)
-		}
-		dacl, _, err := sd.DACL()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := windows.SetNamedSecurityInfo(denied, windows.SE_FILE_OBJECT,
-			windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	setDACL("D:P(D;;FA;;;WD)")
-	t.Cleanup(func() { setDACL("D:P(A;OICI;FA;;;WD)") })
-	if _, err := os.Lstat(filepath.Join(denied, "config")); err == nil || errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("the denied directory does not deny: %v", err)
-	}
-	if present := layoutStrings(layout.presentUnverifiedFiles()); !slices.Equal(present, []string{windowsForm(t, programData) + "/Git/config"}) {
+	if present := layoutStrings(layout.presentUnverifiedFiles()); !slices.Equal(present, []string{file}) {
 		t.Fatalf("present %q", present)
 	}
 }
