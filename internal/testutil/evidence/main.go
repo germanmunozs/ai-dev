@@ -43,7 +43,11 @@ type scenario struct {
 }
 
 // scenarios are quickstart.md's, each with the tests that assert it on
-// Windows. Scenario 11 comes with v0.9.0.
+// Windows. Scenario 11 (v0.9.0) runs the 008 quickstart's checks against
+// the runner's Git for Windows: the real-engine flows, crash and interrupt
+// recovery, the hostile-Git sentinels and Git for Windows' own sources.
+// Until T092 lifts the v0.8.0 refusal, these tests lift it for themselves
+// (gitmanager.EnableWindowsGitForTest), and scenario 10 still asserts it.
 var scenarios = []scenario{
 	{1, "Install", []suite{
 		{pkg: "./cmd/ai-dev", tests: []string{"TestInstallPS1", "TestInstallPS1ReleaseArchive"}, env: []string{"AI_DEV_REQUIRE_PWSH=1"}},
@@ -83,6 +87,17 @@ var scenarios = []scenario{
 	{10, "Refusals", []suite{
 		{pkg: "./internal/winfs", tests: []string{"TestCheckVolumeRefusesNetworkPaths", "TestCheckVolumeRefusesMappedNetworkDrive"}},
 		{pkg: "./internal/app", tests: []string{"TestGitManagementRefusesOnWindows"}},
+	}},
+	{11, "Git Management", []suite{
+		{pkg: "./internal/app", tests: []string{
+			"TestRealEngineNonInteractiveFlow", "TestRealEngineAssistant", "TestRealEngineCrashRecovery",
+			"TestRealEngineInterrupts", "TestRealEngineSecondInterruptExits",
+			"TestGitManagementFixturesRunOnWindows", "TestLongPathsInspectAndPlanWindows",
+		}},
+		{pkg: "./internal/gitmanager", tests: []string{
+			"TestHostileGitSentinelsRecordRealGitInvocations", "TestWindowsConfigSourcesRealGit",
+			"TestWindowsInitConfigRealGit", "TestLongPathStatusRealGit", "TestOwnershipWindows",
+		}},
 	}},
 }
 
