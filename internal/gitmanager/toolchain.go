@@ -1,6 +1,8 @@
 package gitmanager
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"strings"
 )
@@ -15,13 +17,17 @@ type toolchainLayout struct {
 	// MustBeAbsent are files whose use by the toolchain is unverified: if
 	// one exists, the evaluation cannot be proven equivalent.
 	MustBeAbsent [][]byte
+	// strictAbsence counts a MustBeAbsent file as present unless it is
+	// proven absent; Git for Windows' layout sets it (T117 review R4).
+	strictAbsence bool
 }
 
 // presentUnverifiedFiles are the files of MustBeAbsent that exist.
 func (l toolchainLayout) presentUnverifiedFiles() [][]byte {
 	var present [][]byte
 	for _, file := range l.MustBeAbsent {
-		if _, err := os.Lstat(string(file)); err == nil {
+		_, err := os.Lstat(string(file))
+		if err == nil || l.strictAbsence && !errors.Is(err, fs.ErrNotExist) {
 			present = append(present, file)
 		}
 	}

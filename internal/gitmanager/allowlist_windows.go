@@ -47,7 +47,11 @@ func readLiteralFile(root []byte, rel string, limit int64) (FileContent, error) 
 		return FileContent{}, errLiteralFile
 	}
 	opened = append(opened, file)
-	if !winfs.HasSpelling(file, rel) {
+	// The handle's final path is the literal path: no reparse point on the
+	// way and the stored spelling of every component, since root is
+	// physical (T117 review R3).
+	final, err := winfs.FinalPath(file)
+	if form, ok := windowsGitForm(final); err != nil || !ok || form != string(root)+"/"+rel {
 		return FileContent{}, errLiteralFile
 	}
 	before, err := descriptorStat(file)
@@ -73,7 +77,8 @@ func readLiteralFile(root []byte, rel string, limit int64) (FileContent, error) 
 }
 
 // sameMetadata is the before/after barrier of one handle read: the file ID,
-// type, size and last write time.
+// type, size, link count and last write and change times (T117 review R3).
 func sameMetadata(a, b fileStat) bool {
-	return sameInode(a, b) && a.Mode == b.Mode && a.Size == b.Size && a.ModTime.Equal(b.ModTime)
+	return sameInode(a, b) && a.Mode == b.Mode && a.Size == b.Size && a.ModTime.Equal(b.ModTime) &&
+		a.Links == b.Links && a.ChangeTime == b.ChangeTime
 }

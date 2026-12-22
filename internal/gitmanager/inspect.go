@@ -185,6 +185,11 @@ func (s *inspection) evaluateConfig(layout toolchainLayout, budget *Budget) Conf
 }
 
 func (s *inspection) ignoreCase(config ConfigEvaluation) bool {
+	if s.req.User.Windows && s.location.Kind == RepositoryKindAbsent {
+		// The repository init will create gets core.ignorecase=true on NTFS
+		// (G-03.5, T117 review R8).
+		return true
+	}
 	value, hasValue, found := config.Last("core.ignorecase")
 	return found && (!hasValue || configTrue(value))
 }

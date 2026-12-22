@@ -1,6 +1,7 @@
 package gitmanager
 
 import (
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -364,6 +365,80 @@ func TestWindowsConfigSourcesRealGit(t *testing.T) {
 					default:
 						if read != "" {
 							t.Fatalf("Git read %q, the evaluation reads nothing", read)
+						}
+					}
+				})
+			}
+			// The same choice for attributes and ignore, read back with
+			// check-attr and check-ignore, also when another file of the
+			// same directory exists only in the other one (T117 review R7).
+			for _, row := range []struct {
+				name             string
+				appData, homeXDG []string
+			}{
+				{"attributes and ignore in APPDATA", []string{"attributes", "ignore"}, nil},
+				{"attributes and ignore in HOME", nil, []string{"attributes", "ignore"}},
+				{"attributes and ignore in both", []string{"attributes", "ignore"}, []string{"attributes", "ignore"}},
+				{"config in APPDATA, ignore in HOME", []string{"config"}, []string{"ignore"}},
+				{"config in APPDATA, attributes in HOME", []string{"config"}, []string{"attributes"}},
+			} {
+				t.Run(row.name, func(t *testing.T) {
+					dirs := newWindowsUserDirs(t)
+					contents := map[string]string{
+						"config": "[sentinel]\n\trow = 1\n", "attributes": "probe.txt sentinel=%s\n", "ignore": "probe-%s.txt\n",
+					}
+					write := func(file, name, place string) {
+						content := contents[name]
+						if strings.Contains(content, "%s") {
+							content = fmt.Sprintf(content, place)
+						}
+						writeTestFile(t, filepath.FromSlash(file), []byte(content))
+					}
+					for _, name := range row.appData {
+						write(dirs.appDataFile(name), name, "appdata")
+					}
+					for _, name := range row.homeXDG {
+						write(dirs.homeFile(name), name, "home")
+					}
+					repository := dirs.home + "/repo"
+					env := []string{"HOME=" + dirs.home, "APPDATA=" + dirs.appData}
+					if observation := runGit(git, dirs.home, env, "", "init", "-q", repository); observation.err != nil {
+						t.Fatalf("init: %v: %s", observation.err, observation.output)
+					}
+					attr := runGit(git, repository, env, "", "check-attr", "sentinel", "--", "probe.txt").output
+					gitAttribute := strings.TrimSpace(attr[strings.LastIndex(attr, ":")+1:])
+					gitIgnores := map[string]bool{}
+					for _, place := range []string{"appdata", "home"} {
+						gitIgnores[place] = runGit(git, repository, env, "", "check-ignore", "-q", "probe-"+place+".txt").err == nil
+					}
+					for _, name := range []string{"attributes", "ignore"} {
+						chosen, ok := windowsXDGFile([]byte(dirs.home), nil, []byte(dirs.appData), version, name)
+						if !ok {
+							if !slices.Contains(row.appData, name) || !slices.Contains(row.homeXDG, name) {
+								t.Fatalf("%s: refused without both files", name)
+							}
+							t.Logf("Git %s, both %s files: attribute %q, ignores %v; the evaluation refuses", version, name, gitAttribute, gitIgnores)
+							continue
+						}
+						place := ""
+						if sourceExists(string(chosen)) {
+							place = map[bool]string{true: "appdata", false: "home"}[string(chosen) == dirs.appDataFile(name)]
+						}
+						switch name {
+						case "attributes":
+							want := place
+							if want == "" {
+								want = "unspecified"
+							}
+							if gitAttribute != want {
+								t.Errorf("attributes: Git %q, the evaluation chose %q (%s)", gitAttribute, want, chosen)
+							}
+						case "ignore":
+							for _, candidate := range []string{"appdata", "home"} {
+								if gitIgnores[candidate] != (place == candidate) {
+									t.Errorf("ignore: Git ignores probe-%s.txt %v, the evaluation chose %q", candidate, gitIgnores[candidate], chosen)
+								}
+							}
 						}
 					}
 				})

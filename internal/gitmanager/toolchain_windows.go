@@ -55,6 +55,7 @@ func resolveWindowsLayout(tool GitToolIdentity) (toolchainLayout, bool) {
 		AttributeFiles: [][]byte{[]byte(root + "/etc/gitattributes")},
 		MustBeAbsent: [][]byte{[]byte(msysDir + "/etc/gitconfig"), []byte(msysDir + "/etc/gitattributes"),
 			[]byte(string(programDataForm) + "/Git/config")},
+		strictAbsence: true,
 	}, true
 }
 

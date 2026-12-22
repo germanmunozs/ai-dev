@@ -119,6 +119,10 @@ func inspectWithEnvironment(ctx context.Context, deps GitManagementDependencies,
 		}
 	}
 	for _, entry := range deps.Environ() {
+		// Windows' environment names are case-insensitive (T117 review R2).
+		if deps.GOOS == "windows" {
+			entry = strings.ToUpper(entry)
+		}
 		if strings.HasPrefix(entry, "GIT_CONFIG") {
 			user.EnvironmentOverrides = true
 		}

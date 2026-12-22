@@ -446,3 +446,31 @@ func must(layout toolchainLayout, known bool) toolchainLayout {
 	}
 	return layout
 }
+
+// T117 review R1: the allowlist's autocrlf check reads the effective value,
+// the last setting.
+func TestEffectiveAutoCRLF(t *testing.T) {
+	for _, test := range []struct {
+		values []string
+		want   bool
+	}{
+		{nil, false}, {[]string{"true"}, true}, {[]string{"input"}, true}, {[]string{"false"}, false},
+		{[]string{"true", "false"}, false}, {[]string{"false", "true"}, true}, {[]string{"false", "Input"}, true},
+	} {
+		in := ConversionSettingsInput{ObservationState: ObservationObserved, Risk: ConversionRiskNeutral, ByteIdentityProven: true}
+		for _, value := range test.values {
+			in.Settings = append(in.Settings, EffectiveConversionSetting{Key: "core.autocrlf", ConfiguredValueRedacted: value,
+				EffectiveValueRedacted: value, SourceScope: "global", SourceDigest: testSHA256, InterpretationState: "parsed"})
+		}
+		if len(test.values) == 0 {
+			in.ObservationState, in.Risk = ObservationObservedEmpty, ConversionRiskNone
+		}
+		settings, err := NewConversionSettings(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := effectiveAutoCRLF(settings); got != test.want {
+			t.Errorf("%q: %v, want %v", test.values, got, test.want)
+		}
+	}
+}

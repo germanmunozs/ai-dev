@@ -18,6 +18,10 @@ type fileStat struct {
 	Mode       fs.FileMode
 	Size       int64
 	ModTime    time.Time
+	// Links and ChangeTime are read from an open handle only
+	// (descriptorStat), for the literal-file barrier.
+	Links      uint32
+	ChangeTime int64
 }
 
 // Open flags carry nothing on Windows: openFile itself never follows a
@@ -87,7 +91,15 @@ func descriptorStat(file *os.File) (fileStat, error) {
 	if err != nil {
 		return fileStat{}, err
 	}
-	return fileStat{Volume: volume, ID: id, Mode: info.Mode(), Size: info.Size(), ModTime: info.ModTime()}, nil
+	links, err := winfs.LinkCount(file)
+	if err != nil {
+		return fileStat{}, err
+	}
+	change, err := winfs.ChangeTime(file)
+	if err != nil {
+		return fileStat{}, err
+	}
+	return fileStat{Volume: volume, ID: id, Mode: info.Mode(), Size: info.Size(), ModTime: info.ModTime(), Links: links, ChangeTime: change}, nil
 }
 
 // lstatFile is the identity of path itself, never of a reparse point's

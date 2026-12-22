@@ -107,3 +107,14 @@ func TestLongPathsInspectAndPlanWindows(t *testing.T) {
 		})
 	}
 }
+
+// T117 review R2: Windows' environment names are case-insensitive, so a
+// lower-case GIT_CONFIG* variable is an override there too.
+func TestLowerCaseConfigOverrideWindows(t *testing.T) {
+	f := newGitAppFixture(t)
+	f.deps.Environ = func() []string { return []string{"git_config_count=1"} }
+	_, stdout, _ := f.run("inspect", "--project-dir", f.project, "--format", "json")
+	if !strings.Contains(stdout, "GIT_CONFIG environment overrides are present") {
+		t.Fatalf("a lower-case override was not seen: %s", stdout)
+	}
+}

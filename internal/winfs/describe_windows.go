@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -100,4 +101,22 @@ func LinkCount(f *os.File) (uint32, error) {
 		return 0, err
 	}
 	return info.NumberOfLinks, nil
+}
+
+// fileBasicInfo is FILE_BASIC_INFO (fileapi.h; x/sys does not define it).
+type fileBasicInfo struct {
+	CreationTime, LastAccessTime, LastWriteTime, ChangeTime int64
+	FileAttributes                                          uint32
+	_                                                       uint32
+}
+
+// ChangeTime is the last time the open file f's data or metadata changed
+// (FILE_BASIC_INFO's ChangeTime), which SetFileTime cannot set back.
+func ChangeTime(f *os.File) (int64, error) {
+	var info fileBasicInfo
+	if err := windows.GetFileInformationByHandleEx(windows.Handle(f.Fd()), windows.FileBasicInfo,
+		(*byte)(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
+		return 0, err
+	}
+	return info.ChangeTime, nil
 }
