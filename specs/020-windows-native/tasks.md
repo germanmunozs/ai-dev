@@ -278,7 +278,7 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 - [X] T092 Remove the v0.8.0 refusal of T082 on supported Windows; documentation EN/ES for Git Management on Windows (README status row 008, `docs/features/008-*`, known limitations), CHANGELOG.
 - [X] T093 Independent review of phase 9 against 008's threat model and the addendum; findings and resolution here. Record the implementing agent, the reviewing agent and, if both are from the same vendor, why (M1).
-- [ ] T094 Run `windows-evidence` with scenario 11; owner reads it and records the check here.
+- [X] T094 Run `windows-evidence` with scenario 11; owner reads it and records the check here.
 - [ ] T095 Release v0.9.0 per the repository's release process, each step on the owner's explicit instruction; spec status updated to "Implemented".
 
 ## Dependencies
@@ -307,6 +307,9 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-23 — Phase 10 (PR #142, draft): T094 done. Evidence: windows-evidence run 51399792865, dispatched on commit `946675b`, every job green.
+  - On `windows-latest` (win25-vs2026 20261213.340.1, amd64) and `windows-11-arm` (win11-vs2026-arm64 20261213.244.1), each with Git 2.56.1.windows.2, scenarios 1–11 pass, including scenario 11 (Git Management). Linux's scenario 5 passes for the comparison (ubuntu26 20261214.36.1, Git 2.56.1).
+  - The owner read the report and recorded the check on 2026-12-23 ("leí el informe").
 - 2026-12-23 — Phase 10 (PR #142, draft): T093 is covered by T117, as the owner decided on 2026-12-23 ("registra T093 como cubierta por T117"). T117 was the independent review of phase 9 against 008's threat model and the addendum, over `e175f1d..dc35940`. Its findings, the owner's decisions and the agents (implementing: Claude Code, Claude Opus 5.5; reviewing: a separate Claude Code subagent with a fresh context; same vendor at the owner's choice) are recorded in T117's entry. Phase 10's changes (T092) were not reviewed independently, at the owner's choice.
 - 2026-12-23 — Phase 10 (PR #142, draft): T092 done. Evidence: CI run 51391969927 (commit `df7621f`), every job green; windows-evidence run 51379218984 (commit `5078280`), every scenario on both Windows runners.
   - Removed the T082 refusal with `windowsGitEnabled` and `EnableWindowsGitForTest`. `ResolveStateRoot` refuses Windows' root only on another host (`windowsOnlyDetail`), and the fallback platforms' details name macOS, Linux and Windows.
