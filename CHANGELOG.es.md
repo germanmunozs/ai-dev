@@ -8,7 +8,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene en paralelo. Al publicar una versión, la sección `[Unreleased]` de ambos pasa a `[X.Y.Z] - AAAA-MM-DD`. El workflow de release usa la sección de `CHANGELOG.md` como notas del release y falla si no existe.
 
-## [Unreleased]
+## [0.9.0] - 2026-12-23
 
 ### Added
 
@@ -17,6 +17,7 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 ### Changed
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.8.1-dev+<commit>` en lugar de `v0.7.1-dev+<commit>`.
+- `golang.org/x/sys` v0.51.0.
 - Git Management (008), en todas las plataformas: un `core.autocrlf` efectivo de `true` o `input` ya no rechaza todo commit inicial con `attributes_incompatible`. El commit se planifica si todos los archivos incluidos son archivos regulares sin ningún byte CR, porque entonces Git confirma exactamente los bytes del archivo, y se sigue rechazando en otro caso. El valor es el último que lee Git, como Git lo toma. El instalador de Git for Windows fija `core.autocrlf=true` para todo el sistema.
 - Git Management (008): un archivo de plan que nombra una ruta de unidad de Windows (`C:/…`) ahora se decodifica en macOS y Linux y se rechaza más tarde, por el runner o por no coincidir con la raíz de estado, en lugar de al decodificarlo.
 
