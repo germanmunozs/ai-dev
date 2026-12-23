@@ -1,9 +1,13 @@
 package gitstore
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -70,5 +74,47 @@ func TestReplaceAHeldRecordWindows(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); string(data) != "v2" {
 		t.Fatalf("record %q", data)
+	}
+}
+
+// T117 follow-up: NTFS can hide a replaced record's name for an instant, so
+// readReplaceable, which LoadAuthorization uses, holds the directory lock
+// that replace holds and never finds a replaced record missing.
+func TestReadReplaceableDuringReplacesWindows(t *testing.T) {
+	r, _, _ := newTestRecords(t)
+	versions := [][]byte{bytes.Repeat([]byte("a"), 4096), bytes.Repeat([]byte("b"), 4096)}
+	if _, err := r.publish("records", "auth.json", versions[0]); err != nil {
+		t.Fatal(err)
+	}
+	stop := time.Now().Add(5 * time.Second)
+	var wg sync.WaitGroup
+	errs := make(chan error, 16)
+	wg.Go(func() {
+		for i := 0; time.Now().Before(stop); i++ {
+			if err := r.replace("records", "auth.json", func([]byte) ([]byte, error) { return versions[i%2], nil }); err != nil {
+				errs <- err
+				return
+			}
+		}
+	})
+	for range 4 {
+		wg.Go(func() {
+			for time.Now().Before(stop) {
+				data, err := r.readReplaceable("records", "auth.json")
+				if err != nil {
+					errs <- err
+					return
+				}
+				if !bytes.Equal(data, versions[0]) && !bytes.Equal(data, versions[1]) {
+					errs <- errors.New("a reader saw a partial record")
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
 	}
 }

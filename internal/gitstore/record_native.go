@@ -151,6 +151,26 @@ func (r records) read(dir, name string) ([]byte, error) {
 	return r.ops.read(r.root, target)
 }
 
+// readReplaceable reads a record that replace may be replacing. Where a
+// replace can leave the name briefly absent (lockReplaceableReads), the
+// read holds the directory lock that replace holds, so it never sees the
+// gap (T117 follow-up).
+func (r records) readReplaceable(dir, name string) ([]byte, error) {
+	if !lockReplaceableReads {
+		return r.read(dir, name)
+	}
+	d, err := r.root.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	if err := r.ops.lock(d); err != nil {
+		return nil, err
+	}
+	defer unlockRecordDirectory(d)
+	return r.read(dir, name)
+}
+
 // replace performs one compare-and-swap of an existing record: under an
 // exclusive lock on its directory, next sees the current bytes and either
 // refuses them or returns the replacement, which atomically replaces the

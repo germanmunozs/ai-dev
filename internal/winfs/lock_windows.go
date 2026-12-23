@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -25,15 +26,10 @@ var ErrLockHeld = errors.New("the directory is locked by another process")
 // and file index: it follows f through renames, and nothing is written to
 // the project. Two Windows users do not exclude each other.
 func LockDirectory(f *os.File) (unlock func(), err error) {
-	var info windows.ByHandleFileInformation
-	if err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &info); err != nil {
-		return nil, fmt.Errorf("identify the directory: %w", err)
-	}
-	dir, err := lockDir()
+	name, err := lockFileName(f)
 	if err != nil {
 		return nil, err
 	}
-	name := filepath.Join(dir, fmt.Sprintf("%08x-%08x%08x.lock", info.VolumeSerialNumber, info.FileIndexHigh, info.FileIndexLow))
 	path, err := windows.UTF16PtrFromString(name)
 	if err != nil {
 		return nil, err
@@ -63,6 +59,65 @@ func LockDirectory(f *os.File) (unlock func(), err error) {
 			closeHandle(h)
 		})
 	}, nil
+}
+
+// lockFileName is the lock file of the open directory f.
+func lockFileName(f *os.File) (string, error) {
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &info); err != nil {
+		return "", fmt.Errorf("identify the directory: %w", err)
+	}
+	dir, err := lockDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, fmt.Sprintf("%08x-%08x%08x.lock", info.VolumeSerialNumber, info.FileIndexHigh, info.FileIndexLow)), nil
+}
+
+// WaitDirectoryUnlocked waits, at most wait, until no other process holds
+// LockDirectory on the open directory f. A replace with POSIX semantics can
+// leave the replaced name absent for tens of milliseconds on NTFS (measured
+// on GitHub's runners, T117 follow-up), so a reader that finds a record
+// missing waits out the writer that holds the record's directory and looks
+// again. It reports whether f has a lock file, that is whether a writer
+// ever held f and the reader should look again. It never creates the lock
+// file, and it holds the lock, shared, only for the instant it takes to
+// see it free. A caller that holds f itself must not call it: its own hold
+// counts as another writer's.
+func WaitDirectoryUnlocked(f *os.File, wait time.Duration) (locked bool, err error) {
+	name, err := lockFileName(f)
+	if err != nil {
+		return false, err
+	}
+	path, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return false, err
+	}
+	h, err := windows.CreateFile(path, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil,
+		windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("open the lock file: %w", err)
+	}
+	defer closeHandle(h)
+	deadline := time.Now().Add(wait)
+	for {
+		overlapped := new(windows.Overlapped)
+		err := windows.LockFileEx(h, windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, overlapped)
+		if err == nil {
+			_ = windows.UnlockFileEx(h, 0, 1, 0, overlapped)
+			return true, nil
+		}
+		if !errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
+			return true, fmt.Errorf("lock: %w", err)
+		}
+		if time.Now().After(deadline) {
+			return true, ErrLockHeld
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // lockDir is %LOCALAPPDATA%\ai-dev\state\locks, owner-only on a local

@@ -127,3 +127,9 @@ func ensurePrivateDirectory(root *os.Root, name string) error {
 	}
 	return nil
 }
+
+// lockReplaceableReads: on NTFS a replace with POSIX semantics can leave
+// the record's name absent for tens of milliseconds (measured on GitHub's
+// runners, T117 follow-up), so reads of replaceable records hold the
+// directory lock.
+const lockReplaceableReads = true

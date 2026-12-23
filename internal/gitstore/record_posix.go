@@ -82,3 +82,6 @@ func unlockRecordDirectory(d *os.File) { _ = syscall.Flock(int(d.Fd()), syscall.
 func privateRecordFile(info fs.FileInfo) bool {
 	return info.Mode().IsRegular() && info.Mode().Perm() == 0o600
 }
+
+// lockReplaceableReads: rename(2) replaces the name atomically.
+const lockReplaceableReads = false

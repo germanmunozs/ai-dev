@@ -222,11 +222,6 @@ jobs:
           $findings | Format-Table -AutoSize -Wrap | Out-String | Write-Host
           if ($findings.Count -gt 0) { exit 1 }
 
-      # TEMPORARY: measurement for the replace-gap investigation.
-      - name: Measure the replace gap
-        env:
-          AI_DEV_MEASURE_REPLACE: '1'
-        run: go test -count=1 -v -run '^TestMeasureReplaceGap$' ./internal/winfs | grep -E '^MEASURE|^(ok|FAIL|---)'
       - name: Tests
         env:
           AI_DEV_REQUIRE_PWSH: '1'
