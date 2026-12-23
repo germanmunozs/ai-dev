@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager_test
 
@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -35,8 +36,9 @@ func newRealGit(t *testing.T) *realGit {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := &realGit{t: t, project: filepath.Join(base, "project"), home: filepath.Join(base, "home"),
-		state: filepath.Join(base, "state", "git"), reader: gitprocess.Reader{Runner: gitprocess.Runner{}}}
+	base = filepath.ToSlash(base) // Git's form on Windows
+	g := &realGit{t: t, project: testPath(base, "project"), home: testPath(base, "home"),
+		state: testPath(base, "state", "git"), reader: gitprocess.Reader{Runner: gitprocess.Runner{}}}
 	for _, dir := range []string{g.project, g.home} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -49,7 +51,7 @@ func newRealGit(t *testing.T) *realGit {
 	if err != nil {
 		t.Skipf("no usable Git: %v", err)
 	}
-	if g.tool, err = gitprocess.Identify(context.Background(), mode, path, nil, g.environment, []byte("/")); err != nil {
+	if g.tool, err = gitprocess.Identify(context.Background(), mode, path, nil, g.environment, []byte(base)); err != nil {
 		t.Skipf("Git cannot be identified: %v", err)
 	}
 	for _, capability := range []string{"initial-branch", "object-format", "ref-format"} {
@@ -67,7 +69,7 @@ func (g *realGit) inspect(ctx context.Context) (gitmanager.GitInspection, error)
 func (g *realGit) inspectCandidates(ctx context.Context, candidates [][]byte) (gitmanager.GitInspection, error) {
 	return gitmanager.Inspect(ctx, gitmanager.InspectorDependencies{Git: g.reader, ObserveFilesystem: gitstore.ObserveFilesystem},
 		gitmanager.InspectRequest{ProjectDir: g.project, WorkingDir: "/", Tool: g.tool, Environment: g.environment,
-			User: gitmanager.UserContext{Home: []byte(g.home)}, InspectionID: "inspection-1", InspectedAt: time.Unix(100, 0).UTC(),
+			User: gitmanager.UserContext{Home: []byte(g.home), Windows: runtime.GOOS == "windows"}, InspectionID: "inspection-1", InspectedAt: time.Unix(100, 0).UTC(),
 			Candidates: candidates})
 }
 
@@ -90,23 +92,23 @@ func (g *realGit) apply(store gitmanager.GitStore, file []byte, digest gitmanage
 // the process environment, do not alter the authorized initialization.
 func TestDeterministicInitializationUnderHostileAmbientConfiguration(t *testing.T) {
 	g := newRealGit(t)
-	template := filepath.Join(g.home, "template")
-	if err := os.MkdirAll(filepath.Join(template, "hooks"), 0o755); err != nil {
+	template := testPath(g.home, "template")
+	if err := os.MkdirAll(testPath(template, "hooks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{"hooks/post-checkout": "#!/bin/sh\nexit 1\n", "description": "HOSTILE\n", "info/exclude": "*\n"} {
-		_ = os.MkdirAll(filepath.Dir(filepath.Join(template, name)), 0o755)
-		if err := os.WriteFile(filepath.Join(template, name), []byte(content), 0o755); err != nil {
+		_ = os.MkdirAll(testParent(testPath(template, name)), 0o755)
+		if err := os.WriteFile(testPath(template, name), []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	hostile := "[init]\n\tdefaultBranch = hostile\n\ttemplateDir = " + template + "\n\tdefaultObjectFormat = sha256\n\tdefaultRefFormat = reftable\n" +
 		"[core]\n\tsharedRepository = group\n"
-	if err := os.WriteFile(filepath.Join(g.home, ".gitconfig"), []byte(hostile), 0o644); err != nil {
+	if err := os.WriteFile(testPath(g.home, ".gitconfig"), []byte(hostile), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for name, value := range map[string]string{"GIT_TEMPLATE_DIR": template, "GIT_DEFAULT_HASH": "sha256", "GIT_DEFAULT_REF_FORMAT": "reftable",
-		"GIT_CONFIG_GLOBAL": filepath.Join(g.home, ".gitconfig"), "GIT_CONFIG_PARAMETERS": "'init.defaultbranch'='hostile'"} {
+		"GIT_CONFIG_GLOBAL": testPath(g.home, ".gitconfig"), "GIT_CONFIG_PARAMETERS": "'init.defaultbranch'='hostile'"} {
 		t.Setenv(name, value)
 	}
 
@@ -142,25 +144,34 @@ func TestDeterministicInitializationUnderHostileAmbientConfiguration(t *testing.
 	if result.Status != gitmanager.ApplyStatusApplied || result.ExitCode != 0 {
 		t.Fatalf("result %+v", result)
 	}
-	config, err := os.ReadFile(filepath.Join(g.project, gitmanager.ProjectConfigPath))
+	config, err := os.ReadFile(testPath(g.project, gitmanager.ProjectConfigPath))
 	if err != nil || !strings.Contains(string(config), `"strategy":"basic"`) {
 		t.Fatalf("project configuration %q %v", config, err)
 	}
 	for _, path := range []string{".ai-dev", gitmanager.ProjectConfigPath} {
 		want := map[string]os.FileMode{".ai-dev": os.ModeDir | 0o755, gitmanager.ProjectConfigPath: 0o644}[path]
-		if info, err := os.Lstat(filepath.Join(g.project, path)); err != nil || info.Mode() != want {
-			t.Fatalf("%s mode %v %v", path, info.Mode(), err)
+		info, err := os.Lstat(testPath(g.project, path))
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		got := info.Mode()
+		if runtime.GOOS == "windows" {
+			// Windows has no permission bits; only the type is compared.
+			got, want = got.Type(), want.Type()
+		}
+		if got != want {
+			t.Fatalf("%s mode %v, want %v", path, info.Mode(), want)
 		}
 	}
-	if entries, _ := os.ReadDir(filepath.Join(g.project, ".ai-dev")); len(entries) != 1 {
+	if entries, _ := os.ReadDir(testPath(g.project, ".ai-dev")); len(entries) != 1 {
 		t.Fatalf("configuration temporaries remain: %v", entries)
 	}
-	gitDir := filepath.Join(g.project, ".git")
-	if head, err := os.ReadFile(filepath.Join(gitDir, "HEAD")); err != nil || string(head) != "ref: refs/heads/trunk-x\n" {
+	gitDir := testPath(g.project, ".git")
+	if head, err := os.ReadFile(testPath(gitDir, "HEAD")); err != nil || string(head) != "ref: refs/heads/trunk-x\n" {
 		t.Fatalf("HEAD %q %v", head, err)
 	}
 	for _, absent := range []string{"description", "hooks", "info", "logs", "reftable"} {
-		if _, err := os.Lstat(filepath.Join(gitDir, absent)); !os.IsNotExist(err) {
+		if _, err := os.Lstat(testPath(gitDir, absent)); !os.IsNotExist(err) {
 			t.Errorf(".git/%s exists: %v", absent, err)
 		}
 	}
@@ -168,7 +179,7 @@ func TestDeterministicInitializationUnderHostileAmbientConfiguration(t *testing.
 	// ref format extension.
 	allowed := map[string]bool{"repositoryformatversion": true, "filemode": true, "bare": true, "logallrefupdates": true,
 		"ignorecase": true, "precomposeunicode": true, "symlinks": true}
-	config, err = os.ReadFile(filepath.Join(gitDir, "config"))
+	config, err = os.ReadFile(testPath(gitDir, "config"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +198,7 @@ func TestDeterministicInitializationUnderHostileAmbientConfiguration(t *testing.
 	if !strings.Contains(string(config), "repositoryformatversion = 0\n") {
 		t.Fatalf("configuration %q", config)
 	}
-	if info, err := os.Stat(filepath.Join(gitDir, "refs", "heads")); err != nil || !info.IsDir() {
+	if info, err := os.Stat(testPath(gitDir, "refs", "heads")); err != nil || !info.IsDir() {
 		t.Fatalf("files ref store: %v", err)
 	}
 
@@ -197,7 +208,7 @@ func TestDeterministicInitializationUnderHostileAmbientConfiguration(t *testing.
 	if again.Status != gitmanager.ApplyStatusRefused || again.Reason != gitmanager.ReasonPlanStale {
 		t.Fatalf("second apply %+v", again)
 	}
-	if head, _ := os.ReadFile(filepath.Join(gitDir, "HEAD")); string(head) != "ref: refs/heads/trunk-x\n" {
+	if head, _ := os.ReadFile(testPath(gitDir, "HEAD")); string(head) != "ref: refs/heads/trunk-x\n" {
 		t.Fatalf("HEAD changed to %q", head)
 	}
 }

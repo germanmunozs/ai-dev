@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitstore
 
@@ -10,8 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -62,7 +62,7 @@ func TestPublishCreatesPrivateImmutableRecord(t *testing.T) {
 		t.Fatalf("digest %q want %q", digest, want)
 	}
 	info, err := os.Lstat(filepath.Join(dir, "a.json"))
-	if err != nil || info.Mode().Perm() != 0o600 || !info.Mode().IsRegular() {
+	if err != nil || !hasPrivateMode(info, 0o600) || !info.Mode().IsRegular() {
 		t.Fatalf("record mode %v, %v", info.Mode(), err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(dir, "a.json")); !bytes.Equal(got, data) {
@@ -140,7 +140,7 @@ func TestReplaceComparesAndSwapsUnderLock(t *testing.T) {
 		t.Fatalf("steps %v, want %v", *trace, want)
 	}
 	info, _ := os.Lstat(filepath.Join(dir, "auth.json"))
-	if got, _ := os.ReadFile(filepath.Join(dir, "auth.json")); string(got) != "v2" || info.Mode().Perm() != 0o600 {
+	if got, _ := os.ReadFile(filepath.Join(dir, "auth.json")); string(got) != "v2" || !hasPrivateMode(info, 0o600) {
 		t.Fatalf("record %q mode %v", got, info.Mode())
 	}
 	if err := r.replace("records", "auth.json", swap("v1", "v3")); !errors.Is(err, gitmanager.ErrAuthorizationConflict) {
@@ -199,7 +199,7 @@ func TestRecordWritesUnderExhaustedSpace(t *testing.T) {
 		}
 	}
 	accept := func([]byte) ([]byte, error) { return []byte("v2-longer-record"), nil }
-	for _, errno := range []error{syscall.ENOSPC, syscall.EDQUOT} {
+	for _, errno := range append([]error{syscall.ENOSPC, syscall.EDQUOT}, platformStoreFaults...) {
 		for _, step := range []string{"open-temporary", "write", "short-write", "sync-file", "close", "link"} {
 			t.Run(fmt.Sprintf("publish %s %v", step, errno), func(t *testing.T) {
 				r, dir, _ := newTestRecords(t)
@@ -300,7 +300,13 @@ func TestReadRefusesUnsafeRecords(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "dir.json"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"open.json", "link.json", "dir.json", "missing.json"} {
+	names := []string{"link.json", "dir.json", "missing.json"}
+	if runtime.GOOS != "windows" {
+		// File modes have no meaning on Windows, where a record is private
+		// through the state root's owner-only DACL.
+		names = append(names, "open.json")
+	}
+	for _, name := range names {
 		if _, err := r.read("records", name); err == nil {
 			t.Errorf("%s read", name)
 		}
@@ -338,47 +344,6 @@ func TestTruncatedTemporariesAreEvidenceNotRecords(t *testing.T) {
 	}
 	if data, err := os.ReadFile(stale); err != nil || string(data) != `{"trunc` {
 		t.Fatal("crash evidence was altered")
-	}
-}
-
-func TestEnsurePrivateDirectory(t *testing.T) {
-	base := privateTempDir(t)
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	previous := syscall.Umask(0o022)
-	defer syscall.Umask(previous)
-	if err := ensurePrivateDirectory(root, "fresh"); err != nil {
-		t.Fatal(err)
-	}
-	if info, _ := os.Lstat(filepath.Join(base, "fresh")); info.Mode().Perm() != 0o700 {
-		t.Fatalf("created with %v", info.Mode())
-	}
-	if err := ensurePrivateDirectory(root, "fresh"); err != nil {
-		t.Fatalf("existing private directory refused: %v", err)
-	}
-	if err := os.Mkdir(filepath.Join(base, "shared"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := ensurePrivateDirectory(root, "shared"); err == nil {
-		t.Fatal("shared directory accepted")
-	}
-	if err := os.Symlink(filepath.Join(base, "fresh"), filepath.Join(base, "linked")); err != nil {
-		t.Fatal(err)
-	}
-	if err := ensurePrivateDirectory(root, "linked"); err == nil {
-		t.Fatal("symlinked directory accepted")
-	}
-	if err := os.WriteFile(filepath.Join(base, "file"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := ensurePrivateDirectory(root, "file"); err == nil {
-		t.Fatal("regular file accepted as a directory")
-	}
-	if !strings.HasPrefix(temporaryPrefix, ".") {
-		t.Fatal("temporaries must be hidden names")
 	}
 }
 

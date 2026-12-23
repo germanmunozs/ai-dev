@@ -52,6 +52,17 @@ func FeatureExists(root fs.FS, featureID string) bool {
 // have already confirmed FeatureExists. It never writes, creates, deletes,
 // or renames anything.
 func ResolveRecord(root fs.FS, featureID string) (state State, invalid bool) {
+	return resolveRecord(root, featureID, true)
+}
+
+// ResolveRecordLocked is ResolveRecord for the gate store's commit, which
+// holds the feature directory's lock: no replace can be in flight, so a
+// missing record is absent and there is no writer to wait for.
+func ResolveRecordLocked(root fs.FS, featureID string) (state State, invalid bool) {
+	return resolveRecord(root, featureID, false)
+}
+
+func resolveRecord(root fs.FS, featureID string, awaitWriter bool) (state State, invalid bool) {
 	dir, ok := FeatureDir(featureID)
 	if !ok {
 		return "", true // defensive: callers normally stop at FeatureExists
@@ -62,6 +73,11 @@ func ResolveRecord(root fs.FS, featureID string) (state State, invalid bool) {
 	}
 	recordPath := path.Join(dir, RecordFileName)
 	info, err := lstatRoot.Lstat(recordPath)
+	if errors.Is(err, fs.ErrNotExist) && awaitWriter && awaitRecordWriter(root, dir) {
+		// A replace may have hidden the record for an instant; look again
+		// once its writer is done (Windows only, T117 follow-up).
+		info, err = lstatRoot.Lstat(recordPath)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return Draft, false // FR-005: record absent -> initial state
 	}

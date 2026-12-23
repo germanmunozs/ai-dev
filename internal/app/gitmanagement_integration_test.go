@@ -39,7 +39,7 @@ func realEngine(t *testing.T, f *gitAppFixture) *gitAppFixture {
 	f.deps.Reader, f.deps.Commands, f.deps.Runner = gitprocess.Reader{Runner: gitprocess.Runner{}}, gitprocess.Builder{}, gitprocess.Runner{}
 	f.deps.RandomSource, f.deps.Executor = rand.Reader, nil
 	f.deps.IdentifyGit = func(ctx context.Context, environment gitmanager.EnvironmentProfile) (gitmanager.GitToolIdentity, error) {
-		return gitprocess.Identify(ctx, mode, path, nil, environment, []byte("/"))
+		return gitprocess.Identify(ctx, mode, path, nil, environment, gitmanager.FilesystemRoot(environment))
 	}
 	return f
 }

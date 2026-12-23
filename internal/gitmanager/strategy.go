@@ -339,7 +339,7 @@ func validateBranchName(ctx context.Context, git GitReader, inspection GitInspec
 		return reject(ReasonGitCapabilityMissing, "branch names cannot be validated without Git")
 	}
 	result, err := git.Read(ctx, GitReadRequest{
-		Row: GitReadCheckRefFormat, Tool: inspection.ToolIdentity, Environment: environment, Directory: []byte("/"),
+		Row: GitReadCheckRefFormat, Tool: inspection.ToolIdentity, Environment: environment, Directory: FilesystemRoot(environment),
 		BranchName: []byte(name),
 	})
 	if err != nil || result.ExitCode != 0 {
@@ -364,4 +364,14 @@ func (d *strategyDecision) adoptConfiguredBranch(observation RepositoryObservati
 	if err == nil && contentDigest(data) == config.ContentDigest {
 		d.branchParameters[parameter] = branch
 	}
+}
+
+// FilesystemRoot is where a Git row that needs no repository runs: "/", or
+// on Windows the root of the state root's drive (C:/), the same place
+// there.
+func FilesystemRoot(environment EnvironmentProfile) []byte {
+	if root := environment.StateRoot.Bytes(); isDrivePath(root) {
+		return append([]byte(nil), root[:3]...)
+	}
+	return []byte("/")
 }

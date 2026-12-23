@@ -1,4 +1,4 @@
-//go:build unix
+//go:build unix || windows
 
 package gitmanager
 
@@ -7,13 +7,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
-// The sentinel helpers are shell scripts that Git runs. They come to
-// Windows with Git Management (Feature 020, phase 9: T114, T090), built
-// as Go programs; until then Git Management refuses on Windows.
+// The sentinels Git runs are the T018 program (internal/testutil/sentinel)
+// on every platform (Feature 020, T114). The file keeps its name: the 008
+// boundary test lets only it and testhelpers_test.go start processes.
 
 func TestHostileGitSentinelsRecordRealGitInvocations(t *testing.T) {
 	git, err := exec.LookPath("git")
@@ -35,6 +36,9 @@ func TestHostileGitSentinelsRecordRealGitInvocations(t *testing.T) {
 	for _, test := range tests {
 		test := test
 		t.Run(test.mechanism, func(t *testing.T) {
+			if test.mechanism == "pager" && runtime.GOOS == "windows" {
+				t.Skip("posix-mechanism: Git pages only to a terminal, which these tests drive through a POSIX pseudo-terminal")
+			}
 			repository := newIsolatedGitRepository(t, git)
 			sentinels := newHostileGitSentinels(t)
 			observation := test.trigger(t, git, repository, sentinels)

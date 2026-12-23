@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"path"
 	"reflect"
+	"runtime"
 	"testing"
 	"testing/fstest"
 )
@@ -60,6 +61,12 @@ func TestFeaturePathRefactorPreservesOrderedCalls(t *testing.T) {
 			t.Fatalf("EvaluateState = %+v, want draft state_reported", got)
 		}
 		wantCalls := []string{"Lstat:" + featurePath, "Lstat:" + recordPath}
+		if runtime.GOOS == "windows" {
+			// The feature directory is opened to find its gate lock, which
+			// a replace in flight would hold (awaitRecordWriter); this
+			// filesystem yields no *os.File, so nothing more follows.
+			wantCalls = append(wantCalls, "Open:"+featurePath)
+		}
 		if !reflect.DeepEqual(rec.calls, wantCalls) {
 			t.Fatalf("calls = %v, want %v", rec.calls, wantCalls)
 		}

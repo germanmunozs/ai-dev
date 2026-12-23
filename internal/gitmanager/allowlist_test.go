@@ -1,13 +1,11 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
 import (
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -28,8 +26,8 @@ func (f *planFixture) commitPlan(files map[string]string, commit *CommitRequest)
 		if strings.HasSuffix(name, ".sh") {
 			mode = 0o755
 		}
-		mustMkdir(f.t, filepath.Dir(filepath.Join(f.root, name)))
-		if err := os.WriteFile(filepath.Join(f.root, name), []byte(content), mode); err != nil {
+		mustMkdir(f.t, testParent(testPath(f.root, name)))
+		if err := os.WriteFile(testPath(f.root, name), []byte(content), mode); err != nil {
 			f.t.Fatal(err)
 		}
 	}
@@ -67,7 +65,13 @@ func TestInitialCommitAllowlist(t *testing.T) {
 		readme.Ignored || readme.ApprovalKind != ApprovalKindNormal {
 		t.Fatalf("README %+v", readme)
 	}
-	if files["bin/run.sh"].Mode != "100755" {
+	// NTFS has no executable bit; Git for Windows, with core.filemode=false,
+	// records such a file as 100644 too.
+	executable := "100755"
+	if runtime.GOOS == "windows" {
+		executable = "100644"
+	}
+	if files["bin/run.sh"].Mode != executable {
 		t.Fatalf("executable mode %+v", files["bin/run.sh"])
 	}
 	if log := files["trace.log"]; !log.Ignored || log.ApprovalKind != ApprovalKindIgnored {
@@ -131,17 +135,15 @@ func TestInitialCommitRefusesNonLiteralPaths(t *testing.T) {
 		"pipe":              {include: "a|b", reason: ReasonPathUnrepresentable},
 		"control":           {include: "a\x01b", reason: ReasonPathUnrepresentable},
 		"dot component":     {include: "./README.md", reason: ReasonPathUnrepresentable},
-		"directory":         {include: "docs", setup: func(root string) { mustMkdir(t, filepath.Join(root, "docs")) }, reason: ReasonRepositoryStateIncompatible},
+		"directory":         {include: "docs", setup: func(root string) { mustMkdir(t, testPath(root, "docs")) }, reason: ReasonRepositoryStateIncompatible},
 		"missing":           {include: "missing.txt", reason: ReasonRepositoryStateIncompatible},
-		"final symlink":     {include: "link.txt", setup: func(root string) { os.Symlink("README.md", filepath.Join(root, "link.txt")) }, reason: ReasonRepositoryStateIncompatible},
-		"symlink component": {include: "alias/README.md", setup: func(root string) { os.Symlink(".", filepath.Join(root, "alias")) }, reason: ReasonPathUnrepresentable},
+		"final symlink":     {include: "link.txt", setup: func(root string) { os.Symlink("README.md", testPath(root, "link.txt")) }, reason: ReasonRepositoryStateIncompatible},
+		"symlink component": {include: "alias/README.md", setup: func(root string) { os.Symlink(".", testPath(root, "alias")) }, reason: ReasonPathUnrepresentable},
 		"fifo": {include: "pipe", setup: func(root string) {
-			if err := syscall.Mkfifo(filepath.Join(root, "pipe"), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			makeFifo(t, testPath(root, "pipe"))
 		}, reason: ReasonRepositoryStateIncompatible},
 		"file over the bound": {include: "big.bin", setup: func(root string) {
-			file, err := os.Create(filepath.Join(root, "big.bin"))
+			file, err := os.Create(testPath(root, "big.bin"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -150,8 +152,11 @@ func TestInitialCommitRefusesNonLiteralPaths(t *testing.T) {
 		}, reason: ReasonRepositoryStateIncompatible},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "fifo" && runtime.GOOS == "windows" {
+				t.Skip("posix-mechanism: NTFS has no FIFO")
+			}
 			f := newPlanFixture(t)
-			mustWrite(t, filepath.Join(f.root, "README.md"), "# p\n")
+			mustWrite(t, testPath(f.root, "README.md"), "# p\n")
 			if test.setup != nil {
 				test.setup(f.root)
 			}
@@ -159,7 +164,7 @@ func TestInitialCommitRefusesNonLiteralPaths(t *testing.T) {
 			if rejection == nil || rejection.Reason != test.reason {
 				t.Fatalf("got %+v, want %s", rejection, test.reason)
 			}
-			if _, err := os.Lstat(filepath.Join(f.root, ".git")); !os.IsNotExist(err) {
+			if _, err := os.Lstat(testPath(f.root, ".git")); !os.IsNotExist(err) {
 				t.Fatal("planning created .git")
 			}
 		})
@@ -185,7 +190,7 @@ func TestInitialCommitPathEquivalence(t *testing.T) {
 // still ignored and needs the reinforced approval (F008-FR-090, 160).
 func TestInitialCommitGloballyIgnoredFile(t *testing.T) {
 	f := newPlanFixture(t)
-	mustWrite(t, filepath.Join(f.home, ".config", "git", "ignore"), "local.env\n")
+	mustWrite(t, testPath(f.home, ".config", "git", "ignore"), "local.env\n")
 	plan := mustCommitPlan(t, f, map[string]string{"local.env": "MODE=dev\n"}, commitRequest("local.env"))
 	for _, file := range plan.ImmutableIntent.AuthorizedFiles() {
 		if file.PathUTF8 == "local.env" && (!file.Ignored || file.ApprovalKind != ApprovalKindIgnored) {
@@ -198,10 +203,10 @@ func TestInitialCommitGloballyIgnoredFile(t *testing.T) {
 // refused rather than frozen with bytes nobody inspected.
 func TestInitialCommitFileChangedAfterInspection(t *testing.T) {
 	f := newPlanFixture(t)
-	mustWrite(t, filepath.Join(f.root, "README.md"), "# p\n")
+	mustWrite(t, testPath(f.root, "README.md"), "# p\n")
 	f.request.Candidates = CommitCandidates([]string{"README.md"})
 	inspection := f.inspect()
-	mustWrite(t, filepath.Join(f.root, "README.md"), "# changed\n")
+	mustWrite(t, testPath(f.root, "README.md"), "# changed\n")
 	req := basicNewRepo()
 	req.InitialCommit = commitRequest("README.md")
 	_, rejection := Plan(t.Context(), f.deps, req, inspection, validEnvironmentProfile(), PlanMetadata{PlanID: "plan-1", GeneratedAt: time.Unix(200, 0).UTC()})

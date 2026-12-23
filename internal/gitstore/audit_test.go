@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitstore
 
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -131,6 +132,9 @@ func TestInconsistentEventDirectoriesAreRejected(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "non-private event" && runtime.GOOS == "windows" {
+				t.Skip("posix-mechanism: file modes have no meaning on Windows, where records are private through the state root's DACL")
+			}
 			r, dir, _ := newTestRecords(t)
 			setup(t, r, dir)
 			if _, _, err := r.listEvents("records"); !errors.Is(err, ErrInconsistentEvents) {
@@ -209,7 +213,7 @@ func TestCreateAttemptAndResult(t *testing.T) {
 		t.Fatalf("attempt record %q %v", data, err)
 	}
 	for _, sub := range []string{"", "events"} {
-		if info, err := os.Lstat(filepath.Join(dir, sub)); err != nil || info.Mode().Perm() != 0o700 {
+		if info, err := os.Lstat(filepath.Join(dir, sub)); err != nil || !hasPrivateMode(info, 0o700) {
 			t.Fatalf("%s: %v %v", sub, info, err)
 		}
 	}

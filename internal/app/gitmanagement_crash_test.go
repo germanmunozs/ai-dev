@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package app
 
@@ -82,21 +82,16 @@ func (c *crashPoints) hit() {
 	}
 	delivered := make(chan os.Signal, 1)
 	signal.Notify(delivered, c.signal)
-	syscall.Kill(-syscall.Getpgrp(), c.signal)
+	signalOwnGroup(c.signal)
 	<-delivered
 	// os/signal cancels a NotifyContext asynchronously; waiting lets the
 	// cancellation land at this point rather than one operation later.
 	time.Sleep(100 * time.Millisecond)
 	if c.twice {
-		syscall.Kill(-syscall.Getpgrp(), c.signal)
+		signalOwnGroup(c.signal)
 		select {}
 	}
 	signal.Stop(delivered)
-}
-
-func crashNow() {
-	syscall.Kill(os.Getpid(), syscall.SIGKILL)
-	select {}
 }
 
 // crashingStore wraps every durable store step of the real store.
@@ -299,7 +294,7 @@ func (c crashCase) child(t *testing.T, point, trace string, extra ...string) (*o
 		crashPointEnv+"="+point, crashTraceEnv+"="+trace)
 	cmd.Env = append(cmd.Env, extra...)
 	// The child leads its own process group, as a terminal job does.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	startInOwnGroup(cmd)
 	output, err := cmd.CombinedOutput()
 	var exitErr *exec.ExitError
 	if err != nil && !errors.As(err, &exitErr) {
@@ -398,7 +393,7 @@ func TestRealEngineCrashRecovery(t *testing.T) {
 				t.Parallel()
 				c := newCrashCase(t)
 				state, output := c.child(t, point, "")
-				if status, ok := state.Sys().(syscall.WaitStatus); !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+				if !killedByCrash(state) {
 					t.Fatalf("the child was not killed at %s: %v\n%s", point, state, output)
 				}
 				checkCrashRecovery(t, c)

@@ -3,30 +3,10 @@
 package gitmanager
 
 import (
-	"errors"
 	"io"
 	"os"
 	"syscall"
 )
-
-// fileOps are the filesystem steps of the dispatcher's own mutations: the
-// index.lock protocol, the prepared index and the project configuration.
-// Tests substitute single steps to inject faults; production uses osFiles.
-type fileOps struct {
-	openFile func(path string, flag int, perm os.FileMode) (*os.File, error)
-	fstat    func(*os.File) (syscall.Stat_t, error)
-	chmod    func(*os.File, os.FileMode) error
-	write    func(*os.File, []byte) (int, error)
-	sync     func(*os.File) error
-	// readFile reads a regular file without following a symlink and
-	// returns the identity of what it read.
-	readFile func(path string) ([]byte, syscall.Stat_t, error)
-	mkdir    func(path string, perm os.FileMode) error
-	rename   func(oldpath, newpath string) error
-	link     func(oldpath, newpath string) error
-	remove   func(path string) error
-	syncDir  func(path string) error
-}
 
 var osFiles = fileOps{
 	openFile: os.OpenFile,
@@ -41,21 +21,6 @@ var osFiles = fileOps{
 	remove:   os.Remove,
 	syncDir:  syncDirectory,
 }
-
-// files returns the dispatcher's filesystem steps.
-func (d *OperationDispatcher) files() fileOps {
-	if d.fileOps == nil {
-		return osFiles
-	}
-	return *d.fileOps
-}
-
-// errCreatedUnverified reports an effect this attempt may have made but
-// cannot prove: an exclusively created entry whose identity could then not
-// be read, or a publication that reported failure after it may have
-// happened. Nothing unproven is removed, and the operation is
-// indeterminate rather than failed.
-var errCreatedUnverified = errors.New("an exclusively created entry could not be identified")
 
 func readNoFollow(path string) ([]byte, syscall.Stat_t, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
@@ -79,3 +44,30 @@ func syncDirectory(path string) error {
 	defer dir.Close()
 	return dir.Sync()
 }
+
+// fileStat is a descriptor's identity and metadata.
+type fileStat = syscall.Stat_t
+
+// Open flags of the dispatcher's steps: never follow a final symlink, never
+// leak the descriptor, and never block on a FIFO when reading.
+const (
+	noFollowFlags          = syscall.O_NOFOLLOW | syscall.O_CLOEXEC
+	readNoFollowFlags      = syscall.O_NOFOLLOW | syscall.O_CLOEXEC | syscall.O_NONBLOCK
+	directoryNoFollowFlags = syscall.O_DIRECTORY | syscall.O_NOFOLLOW | syscall.O_CLOEXEC
+)
+
+// lstatFile is the identity of path itself.
+func lstatFile(path string) (fileStat, error) {
+	var st syscall.Stat_t
+	err := syscall.Lstat(path, &st)
+	return st, err
+}
+
+func regularStat(st fileStat) bool { return st.Mode&syscall.S_IFMT == syscall.S_IFREG }
+
+func sameInode(a, b syscall.Stat_t) bool {
+	return deviceNumber(&a) == deviceNumber(&b) && a.Ino == b.Ino
+}
+
+// planOutputNameCheck is not used off Windows.
+var planOutputNameCheck func(string) error

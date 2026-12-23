@@ -147,11 +147,12 @@ func configFlag(observation RepositoryObservation, key string, fallback bool) bo
 
 // pathBehaviour is the case and Unicode behaviour paths will have in the
 // repository. A new repository on macOS gets core.ignorecase and
-// core.precomposeunicode from git init, so both are assumed.
+// core.precomposeunicode from git init, so both are assumed; on Windows
+// git init writes core.ignorecase=true on NTFS (research-git.md G-03.5).
 func pathBehaviour(observation RepositoryObservation) (ignoreCase, precompose bool) {
 	darwin := runtime.GOOS == "darwin"
 	if observation.RepositoryKind == RepositoryKindAbsent {
-		return darwin, darwin
+		return darwin || runtime.GOOS == "windows", darwin
 	}
 	return configFlag(observation, "core.ignorecase", false), configFlag(observation, "core.precomposeunicode", false)
 }
@@ -190,6 +191,7 @@ func resolveAllowlist(inspection GitInspection, includes []string, config []byte
 	if !conversion.ByteIdentityProven || conversion.ExternalCodeRequired {
 		return nil, reject(ReasonAttributesIncompatible, "attributes or conversions could change the committed bytes")
 	}
+	autocrlf := effectiveAutoCRLF(conversion)
 	identities := map[string]WorktreePathIdentity{}
 	for _, identity := range observation.WorktreePathIdentities() {
 		identities[strings.TrimSuffix(string(identity.Path.Bytes()), "/")] = identity
@@ -248,6 +250,12 @@ func resolveAllowlist(inspection GitInspection, includes []string, config []byte
 				return nil, reject(ReasonConfigurationConflict, ".ai-dev/config.json must hold the planned bytes with mode 100644")
 			}
 		}
+		// Under an effective core.autocrlf the bytes are proven unchanged
+		// only for files without a CR; this checks the bytes committed, not
+		// those the inspection read (T117 review R1).
+		if autocrlf && bytes.IndexByte(data, '\r') >= 0 {
+			return nil, reject(ReasonAttributesIncompatible, "core.autocrlf would convert an allowlisted file that holds a CR byte")
+		}
 		file.ContentSHA256, file.BlobOID = contentDigest(data), blobOID(format, data)
 		findings = append(findings, secretFindings([]byte(path), data)...)
 		files = append(files, file)
@@ -291,4 +299,16 @@ func literalAncestors(identities map[string]WorktreePathIdentity, path string) *
 		}
 	}
 	return nil
+}
+
+// effectiveAutoCRLF reports an effective core.autocrlf of true or input:
+// the last setting, as Git reads it.
+func effectiveAutoCRLF(conversion ConversionSettings) bool {
+	value, found := "", false
+	for _, setting := range conversion.Settings() {
+		if setting.Key == "core.autocrlf" {
+			value, found = setting.EffectiveValueRedacted, true
+		}
+	}
+	return found && (configTrue(value) || strings.EqualFold(value, "input"))
 }

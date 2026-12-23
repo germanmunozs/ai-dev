@@ -1,9 +1,8 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -78,7 +77,7 @@ func TestPreflightPhases(t *testing.T) {
 	if _, rejection := approvedBytes(plan, true); rejection == nil || rejection.Reason != ReasonConcurrentChange {
 		t.Fatalf("barrier without the configuration: %+v", rejection)
 	}
-	mustWrite(t, filepath.Join(f.root, "a.txt"), "changed\n")
+	mustWrite(t, testPath(f.root, "a.txt"), "changed\n")
 	if _, rejection := approvedBytes(plan, false); rejection == nil || rejection.Reason != ReasonPlanStale {
 		t.Fatalf("phase 1 after a change: %+v", rejection)
 	}

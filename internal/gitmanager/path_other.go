@@ -1,8 +1,11 @@
-//go:build !((darwin && !ios) || (linux && !android))
+//go:build !((darwin && !ios) || (linux && !android) || windows)
 
 package gitmanager
 
-import "runtime"
+import (
+	"io/fs"
+	"runtime"
+)
 
 // ResolveProjectRoot fails closed on platforms without the descriptor and
 // identity guarantees inspection relies on.
@@ -22,10 +25,13 @@ func readTreeSource(scope string, path []byte, precedence uint64, _ *Budget) sou
 	return failedSource(scope, path, precedence, SourceReadUnsupported)
 }
 
-func currentEUID() uint32                             { return 0 }
+func currentOwners() []OwnerIdentity                  { return nil }
 func pathExists(string) bool                          { return false }
+func physicalPath(string) (string, error)             { return "", errUnsupportedPlatform }
+func pathModeHolds(fs.FileMode, string) bool          { return false }
+func regularFileHasCR(string) (bool, bool)            { return false, false }
 func pathPresence(string) (bool, bool)                { return false, false }
-func fileOwner(string) (uint32, error)                { return 0, errUnsupportedPlatform }
+func fileOwner(string) (OwnerIdentity, error)         { return "", errUnsupportedPlatform }
 func headBranch(string) []byte                        { return nil }
 func sequencerState(string) SequencerState            { return SequencerUnknown }
 func lockState(string) LockFileState                  { return LockFileUnobservable }
