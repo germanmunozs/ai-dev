@@ -10,88 +10,78 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/windows"
 )
 
 // TEMPORARY (investigation of the TestConcurrentReplaceAndSharedRead
-// flake): counts how often a reader finds a replaced file missing, by
-// rename primitive, writer count and reader kind. Runs only with
-// AI_DEV_MEASURE_REPLACE=1.
+// flake): the test's own pattern (replaceWith, OpenShared and a full
+// read) run longer, with one serialized writer, as production replaces,
+// or eight concurrent ones, as the test does; each miss is logged with its
+// time. Runs only with AI_DEV_MEASURE_REPLACE=1.
 func TestMeasureReplaceGap(t *testing.T) {
 	if os.Getenv("AI_DEV_MEASURE_REPLACE") != "1" {
 		t.Skip("not-yet: T092: a temporary measurement, removed before T092")
 	}
-	renames := map[string]func(from, to string) error{
-		"posix": Rename,
-		"movefileex": func(from, to string) error {
-			return windows.MoveFileEx(windows.StringToUTF16Ptr(from), windows.StringToUTF16Ptr(to), windows.MOVEFILE_REPLACE_EXISTING)
-		},
-	}
-	readers := map[string]func(path string) error{
-		"openshared": func(path string) error {
-			f, err := OpenShared(path)
-			if err == nil {
-				f.Close()
-			}
-			return err
-		},
-		"lstat": func(path string) error { _, err := os.Lstat(path); return err },
-	}
-	for _, renameName := range []string{"posix", "movefileex"} {
-		for _, writers := range []int{1, 8} {
-			for _, readerName := range []string{"openshared", "lstat"} {
-				dir := t.TempDir()
-				target := filepath.Join(dir, "record.json")
-				if err := os.WriteFile(target, bytes.Repeat([]byte("a"), 4096), 0o600); err != nil {
-					t.Fatal(err)
+	start := time.Now()
+	for _, writers := range []int{1, 8} {
+		dir := t.TempDir()
+		target := filepath.Join(dir, "record.json")
+		versions := [][]byte{bytes.Repeat([]byte("a"), 4096), bytes.Repeat([]byte("b"), 4096)}
+		if err := os.WriteFile(target, versions[0], 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var reads, missing, otherErr, replaced, replaceErr atomic.Int64
+		var serial sync.Mutex
+		var logMu sync.Mutex
+		var misses []string
+		stop := time.Now().Add(30 * time.Second)
+		var wg sync.WaitGroup
+		for i := range writers {
+			wg.Go(func() {
+				for time.Now().Before(stop) {
+					if writers == 1 {
+						serial.Lock()
+					}
+					err := replaceWith(dir, target, versions[i%2])()
+					if writers == 1 {
+						serial.Unlock()
+					}
+					if err != nil {
+						replaceErr.Add(1)
+						continue
+					}
+					replaced.Add(1)
 				}
-				var reads, missing, otherErr, renamesDone, renameErr atomic.Int64
-				stop := time.Now().Add(3 * time.Second)
-				var wg sync.WaitGroup
-				var serial sync.Mutex
-				for w := range writers {
-					wg.Go(func() {
-						for time.Now().Before(stop) {
-							tmp := filepath.Join(dir, fmt.Sprintf(".tmp-%d", w))
-							if err := os.WriteFile(tmp, bytes.Repeat([]byte("b"), 4096), 0o600); err != nil {
-								renameErr.Add(1)
-								continue
-							}
-							if writers == 1 {
-								serial.Lock()
-							}
-							err := RenameRetry(func() error { return renames[renameName](tmp, target) })
-							if writers == 1 {
-								serial.Unlock()
-							}
-							if err != nil {
-								renameErr.Add(1)
-								os.Remove(tmp)
-								continue
-							}
-							renamesDone.Add(1)
+			})
+		}
+		for r := range 8 {
+			wg.Go(func() {
+				for time.Now().Before(stop) {
+					f, err := OpenShared(target)
+					reads.Add(1)
+					if err == nil {
+						var buf bytes.Buffer
+						_, err = buf.ReadFrom(f)
+						f.Close()
+					}
+					switch {
+					case errors.Is(err, os.ErrNotExist):
+						missing.Add(1)
+						logMu.Lock()
+						if len(misses) < 20 {
+							misses = append(misses, fmt.Sprintf("reader %d at %s", r, time.Since(start)))
 						}
-					})
+						logMu.Unlock()
+					case err != nil:
+						otherErr.Add(1)
+					}
 				}
-				for range 8 {
-					wg.Go(func() {
-						for time.Now().Before(stop) {
-							err := readers[readerName](target)
-							reads.Add(1)
-							switch {
-							case errors.Is(err, os.ErrNotExist):
-								missing.Add(1)
-							case err != nil:
-								otherErr.Add(1)
-							}
-						}
-					})
-				}
-				wg.Wait()
-				fmt.Printf("MEASURE rename=%s writers=%d reader=%s renames=%d rename_errors=%d reads=%d missing=%d other_errors=%d\n",
-					renameName, writers, readerName, renamesDone.Load(), renameErr.Load(), reads.Load(), missing.Load(), otherErr.Load())
-			}
+			})
+		}
+		wg.Wait()
+		fmt.Printf("MEASURE writers=%d replaced=%d replace_errors=%d reads=%d missing=%d other_errors=%d\n",
+			writers, replaced.Load(), replaceErr.Load(), reads.Load(), missing.Load(), otherErr.Load())
+		for _, m := range misses {
+			fmt.Printf("MEASURE   miss %s\n", m)
 		}
 	}
 }
