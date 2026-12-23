@@ -307,6 +307,18 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-23 — Phase 9 (PR #140): the `TestConcurrentReplaceAndSharedRead` flake, investigated and fixed at the owner's request after its third occurrence (CI run 51110438657, `windows-11-arm`). Evidence: CI run 51359375780 (commit `274b097`), every job green.
+  - Measurement: a temporary test, removed in `785fc24`, ran in CI runs 51330362231, 51336581533 and 51341873823. A replace with POSIX semantics is not always atomic for opens by name. During a few of the slower replaces (50–184 ms against a 0.2–0.7 ms median), the replaced name is absent for 25–36 ms. This happened on both runners, with one serialized writer (as production replaces) as well as with eight, and no reader ever saw a partial version.
+  - Effect on Windows before the fix:
+    - `plan` and `reconcile` could refuse with `authorization_missing` while an authorization was being replaced.
+    - `workflow state`, the cockpit and `watch` could show a feature as Draft for one read.
+    - Gate commits read and write under their lock, and the update cache already treats absence as stale, so neither was affected.
+  - Fix, with the owner's decision ("Lock del escritor"), Windows only, recorded as research R-04's amendment:
+    - `records.readReplaceable` reads Git authorizations under the record directory's lock.
+    - `winfs.WaitDirectoryUnlocked` with `workflow.ResolveRecord`: a missing record waits for the feature directory's gate lock, if its lock file exists, and is looked up again.
+    - The gate commit uses `ResolveRecordLocked`, and the gate writer retries a held lock for 50 ms.
+    - macOS and Linux are unchanged.
+  - Tests: `TestConcurrentReplaceAndSharedRead` now follows the protocol, plus `TestWaitDirectoryUnlocked`, `TestResolveRecordWaitsForTheGateWriterWindows` and `TestReadReplaceableDuringReplacesWindows`. On Windows, `TestFeaturePathRefactorPreservesOrderedCalls` expects the one extra `Open` of the feature directory for an absent record.
 - 2026-12-22 — Phase 9 (PR #140, draft): T091 done. Evidence: windows-evidence run 51102763058 and CI run 51102762348 (commit `86ac9de`), every job green. On both Windows runners (Git 2.56.1.windows.2) scenarios 1–11 pass, and Linux's scenario 5 passes for the comparison.
   - Scenario 11 runs these tests, each of which must pass, not skip:
     - `internal/app`: `TestRealEngineNonInteractiveFlow`, `TestRealEngineAssistant`, `TestRealEngineCrashRecovery`, `TestRealEngineInterrupts`, `TestRealEngineSecondInterruptExits`, `TestGitManagementFixturesRunOnWindows`, `TestLongPathsInspectAndPlanWindows`.
