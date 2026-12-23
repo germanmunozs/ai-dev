@@ -276,7 +276,7 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Phase 10: Polish and release v0.9.0 (plan phase 8)
 
-- [ ] T092 Remove the v0.8.0 refusal of T082 on supported Windows; documentation EN/ES for Git Management on Windows (README status row 008, `docs/features/008-*`, known limitations), CHANGELOG.
+- [X] T092 Remove the v0.8.0 refusal of T082 on supported Windows; documentation EN/ES for Git Management on Windows (README status row 008, `docs/features/008-*`, known limitations), CHANGELOG.
 - [ ] T093 Independent review of phase 9 against 008's threat model and the addendum; findings and resolution here. Record the implementing agent, the reviewing agent and, if both are from the same vendor, why (M1).
 - [ ] T094 Run `windows-evidence` with scenario 11; owner reads it and records the check here.
 - [ ] T095 Release v0.9.0 per the repository's release process, each step on the owner's explicit instruction; spec status updated to "Implemented".
@@ -307,6 +307,16 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-23 — Phase 10 (PR #142, draft): T092 done. Evidence: CI run 51391969927 (commit after `5078280`), every job green; windows-evidence run 51379218984 (commit `5078280`), every scenario on both Windows runners.
+  - Removed the T082 refusal with `windowsGitEnabled` and `EnableWindowsGitForTest`. `ResolveStateRoot` refuses Windows' root only on another host (`windowsOnlyDetail`), and the fallback platforms' details name macOS, Linux and Windows.
+  - Tests:
+    - The refusal tests are gone.
+    - The cockpit's Repository area runs on Windows as elsewhere.
+    - `TestInitInspectSubprocess` (`cmd/ai-dev`) runs on Windows. It is the first test to inspect with the runners' own Git for Windows, not a test-built verified layout.
+    - Evidence scenario 10 checks Git state on a network share (`TestObserveFilesystemWindows`) in place of the refusal.
+  - Documentation EN/ES: README status rows and platforms, 008 (platforms, the autocrlf rule), 020's Git Management section, known limitations, CHANGELOG `[Unreleased]`.
+  - Deviation (runs 51379219062 and 51389406785): `TestInitInspectSubprocess` first gave ai-dev only `HOME`, `LOCALAPPDATA`, `PATH` and `SYSTEMROOT`. Windows expands the ProgramData known folder from `ALLUSERSPROFILE`, so the must-be-absent `%ProgramData%/Git/config` could not be located and the verified layout failed closed (`attributes_incompatible`). A temporary diagnosis, since removed, showed that the real layouts are as research-git.md G-01 describes: PortableGit 2.45.0 (`mingw64`), and the runners' `ucrt64` (x64) and `clangarm64` (arm64) installations, each with identical `bin` and `libexec/git-core` copies of `git.exe`, an empty or absent MSYS2 `etc`, and no `%ProgramData%\Git`. The test now passes Windows' standard variables, with the person's folders in the test.
+  - Finding (fails closed, recorded): an ai-dev started without `ALLUSERSPROFILE` refuses Git Management on Windows with that `attributes_incompatible`.
 - 2026-12-23 — Phase 9 (PR #140): the `TestConcurrentReplaceAndSharedRead` flake, investigated and fixed at the owner's request after its third occurrence (CI run 51110438657, `windows-11-arm`). Evidence: CI run 51359375780 (commit `274b097`), every job green.
   - Measurement: a temporary test, removed in `785fc24`, ran in CI runs 51330362231, 51336581533 and 51341873823. A replace with POSIX semantics is not always atomic for opens by name. During a few of the slower replaces (50–184 ms against a 0.2–0.7 ms median), the replaced name is absent for 25–36 ms. This happened on both runners, with one serialized writer (as production replaces) as well as with eight, and no reader ever saw a partial version.
   - Effect on Windows before the fix:
