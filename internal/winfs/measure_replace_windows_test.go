@@ -20,7 +20,7 @@ import (
 // AI_DEV_MEASURE_REPLACE=1.
 func TestMeasureReplaceGap(t *testing.T) {
 	if os.Getenv("AI_DEV_MEASURE_REPLACE") != "1" {
-		t.Skip("not-yet: T092")
+		t.Skip("not-yet: T092: a temporary measurement, removed before T092")
 	}
 	renames := map[string]func(from, to string) error{
 		"posix": Rename,
