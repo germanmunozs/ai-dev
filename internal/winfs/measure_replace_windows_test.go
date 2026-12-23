@@ -6,82 +6,104 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // TEMPORARY (investigation of the TestConcurrentReplaceAndSharedRead
-// flake): the test's own pattern (replaceWith, OpenShared and a full
-// read) run longer, with one serialized writer, as production replaces,
-// or eight concurrent ones, as the test does; each miss is logged with its
-// time. Runs only with AI_DEV_MEASURE_REPLACE=1.
+// flake): with one serialized writer, as production replaces, how long
+// each episode of a missing target lasts, and whether a replace was in
+// flight, timed with the performance counter. Runs only with
+// AI_DEV_MEASURE_REPLACE=1.
 func TestMeasureReplaceGap(t *testing.T) {
 	if os.Getenv("AI_DEV_MEASURE_REPLACE") != "1" {
 		t.Skip("not-yet: T092: a temporary measurement, removed before T092")
 	}
-	start := time.Now()
-	for _, writers := range []int{1, 8} {
+	kernel32 := windows.NewLazySystemDLL("kernel32.dll")
+	qpf, qpc := kernel32.NewProc("QueryPerformanceFrequency"), kernel32.NewProc("QueryPerformanceCounter")
+	var freq int64
+	if r, _, err := qpf.Call(uintptr(unsafe.Pointer(&freq))); r == 0 {
+		t.Fatal(err)
+	}
+	now := func() int64 {
+		var c int64
+		qpc.Call(uintptr(unsafe.Pointer(&c)))
+		return c
+	}
+	toDuration := func(ticks int64) time.Duration { return time.Duration(ticks * int64(time.Second) / freq) }
+	for round := range 2 {
 		dir := t.TempDir()
 		target := filepath.Join(dir, "record.json")
 		versions := [][]byte{bytes.Repeat([]byte("a"), 4096), bytes.Repeat([]byte("b"), 4096)}
 		if err := os.WriteFile(target, versions[0], 0o600); err != nil {
 			t.Fatal(err)
 		}
-		var reads, missing, otherErr, replaced, replaceErr atomic.Int64
-		var serial sync.Mutex
-		var logMu sync.Mutex
-		var misses []string
+		var inFlight, reads, missing, replaced atomic.Int64
+		var mu sync.Mutex
+		var replaceTimes, episodes []time.Duration
+		inFlightAtStart, episodesTotal := 0, 0
 		stop := time.Now().Add(30 * time.Second)
 		var wg sync.WaitGroup
-		for i := range writers {
-			wg.Go(func() {
-				for time.Now().Before(stop) {
-					if writers == 1 {
-						serial.Lock()
-					}
-					err := replaceWith(dir, target, versions[i%2])()
-					if writers == 1 {
-						serial.Unlock()
-					}
-					if err != nil {
-						replaceErr.Add(1)
-						continue
-					}
+		wg.Go(func() {
+			for i := 0; time.Now().Before(stop); i++ {
+				begin := now()
+				inFlight.Add(1)
+				err := replaceWith(dir, target, versions[i%2])()
+				inFlight.Add(-1)
+				took := toDuration(now() - begin)
+				if err == nil {
 					replaced.Add(1)
 				}
-			})
-		}
-		for r := range 8 {
+				mu.Lock()
+				replaceTimes = append(replaceTimes, took)
+				mu.Unlock()
+			}
+		})
+		for range 8 {
 			wg.Go(func() {
+				var episodeStart int64
+				episodeInFlight := false
 				for time.Now().Before(stop) {
 					f, err := OpenShared(target)
 					reads.Add(1)
 					if err == nil {
-						var buf bytes.Buffer
-						_, err = buf.ReadFrom(f)
 						f.Close()
 					}
 					switch {
 					case errors.Is(err, os.ErrNotExist):
 						missing.Add(1)
-						logMu.Lock()
-						if len(misses) < 20 {
-							misses = append(misses, fmt.Sprintf("reader %d at %s", r, time.Since(start)))
+						if episodeStart == 0 {
+							episodeStart, episodeInFlight = now(), inFlight.Load() > 0
 						}
-						logMu.Unlock()
-					case err != nil:
-						otherErr.Add(1)
+					case episodeStart != 0:
+						d := toDuration(now() - episodeStart)
+						mu.Lock()
+						episodes = append(episodes, d)
+						episodesTotal++
+						if episodeInFlight {
+							inFlightAtStart++
+						}
+						mu.Unlock()
+						episodeStart = 0
 					}
 				}
 			})
 		}
 		wg.Wait()
-		fmt.Printf("MEASURE writers=%d replaced=%d replace_errors=%d reads=%d missing=%d other_errors=%d\n",
-			writers, replaced.Load(), replaceErr.Load(), reads.Load(), missing.Load(), otherErr.Load())
-		for _, m := range misses {
-			fmt.Printf("MEASURE   miss %s\n", m)
+		sort.Slice(replaceTimes, func(i, j int) bool { return replaceTimes[i] > replaceTimes[j] })
+		sort.Slice(episodes, func(i, j int) bool { return episodes[i] > episodes[j] })
+		fmt.Printf("MEASURE round=%d replaced=%d reads=%d missing=%d episodes=%d in_flight_at_start=%d\n",
+			round, replaced.Load(), reads.Load(), missing.Load(), episodesTotal, inFlightAtStart)
+		fmt.Printf("MEASURE   slowest replaces %v\n", replaceTimes[:min(8, len(replaceTimes))])
+		if len(replaceTimes) > 0 {
+			fmt.Printf("MEASURE   median replace %v\n", replaceTimes[len(replaceTimes)/2])
 		}
+		fmt.Printf("MEASURE   longest episodes %v\n", episodes[:min(8, len(episodes))])
 	}
 }
