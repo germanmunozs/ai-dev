@@ -436,6 +436,25 @@ jobs:
           git --exec-path
           & $env:AI_DEV_PORTABLE_GIT --version
 
+      # TEMPORARY: what the Windows toolchain layout check sees.
+      - name: Diagnose the Git for Windows layout
+        shell: pwsh
+        run: |
+          foreach ($root in @((Join-Path $env:RUNNER_TEMP 'PortableGit-2.45.0'), 'C:\Program Files\Git')) {
+            "== $root"
+            & (Join-Path $root 'cmd\git.exe') --exec-path
+            foreach ($f in 'cmd\git.exe','mingw64\bin\git.exe','mingw64\libexec\git-core\git.exe','clangarm64\bin\git.exe','clangarm64\libexec\git-core\git.exe','bin\git.exe') {
+              $p = Join-Path $root $f
+              if (Test-Path -LiteralPath $p) { "{0} {1} {2}" -f $f, (Get-Item -LiteralPath $p).Length, (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash } else { "$f absent" }
+            }
+            foreach ($d in 'etc','mingw64\etc','clangarm64\etc') {
+              $p = Join-Path $root $d
+              if (Test-Path -LiteralPath $p) { "-- $d"; Get-ChildItem -LiteralPath $p -Force -File | ForEach-Object { "   $($_.Name) $($_.Length)" } } else { "-- $d absent" }
+            }
+          }
+          "ProgramData: $env:ProgramData"
+          foreach ($p in (Join-Path $env:ProgramData 'Git'), (Join-Path $env:ProgramData 'Git\config')) { "$p exists: $(Test-Path -LiteralPath $p)" }
+
       - name: Production filesystem for temporary directories
         run: |
           $temp = Join-Path $env:RUNNER_TEMP 'go-tmp'
