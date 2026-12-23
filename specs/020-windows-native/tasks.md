@@ -307,7 +307,7 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
-- 2026-12-23 — Phase 10 (PR #142, draft): T092 done. Evidence: CI run 51391969927 (commit after `5078280`), every job green; windows-evidence run 51379218984 (commit `5078280`), every scenario on both Windows runners.
+- 2026-12-23 — Phase 10 (PR #142, draft): T092 done. Evidence: CI run 51391969927 (commit `df7621f`), every job green; windows-evidence run 51379218984 (commit `5078280`), every scenario on both Windows runners.
   - Removed the T082 refusal with `windowsGitEnabled` and `EnableWindowsGitForTest`. `ResolveStateRoot` refuses Windows' root only on another host (`windowsOnlyDetail`), and the fallback platforms' details name macOS, Linux and Windows.
   - Tests:
     - The refusal tests are gone.
