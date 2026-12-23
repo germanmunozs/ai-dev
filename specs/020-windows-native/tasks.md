@@ -307,6 +307,9 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-23 — Phase 10 (PR #142): T095 step 1. CHANGELOG `[0.9.0] - 2026-12-23` (EN/ES, with `golang.org/x/sys` v0.51.0 from #141), and spec 020's status set to Implemented (`35136b0`). Evidence: CI run 51412671831 (commit `8891516`), every job green.
+  - Deviation: CI run 51404770964 failed on `windows-11-arm` in `TestResolveRecordWaitsForTheGateWriterWindows`. The replace gap's second case: NTFS hid the record after its `Lstat` found it and before the read, so it resolved as invalid. Fixed in `8891516`: a record missing at either step waits for the gate writer and resolves once more. With no wait (macOS, Linux, `ResolveRecordLocked`) the outcomes are unchanged.
+  - The remaining steps (PR `dev` → `main`, tag `v0.9.0`) wait for the owner's instruction.
 - 2026-12-23 — Phase 10 (PR #142, draft): T094 done. Evidence: windows-evidence run 51399792865, dispatched on commit `946675b`, every job green.
   - On `windows-latest` (win25-vs2026 20261213.340.1, amd64) and `windows-11-arm` (win11-vs2026-arm64 20261213.244.1), each with Git 2.56.1.windows.2, scenarios 1–11 pass, including scenario 11 (Git Management). Linux's scenario 5 passes for the comparison (ubuntu26 20261214.36.1, Git 2.56.1).
   - The owner read the report and recorded the check on 2026-12-23 ("leí el informe").
