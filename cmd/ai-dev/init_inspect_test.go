@@ -165,7 +165,8 @@ func TestInitInspectSubprocess(t *testing.T) {
 	if output.Schema != "ai-dev.git-inspect-output/v1" || inspection.Kind != "normal" || inspection.Head.State != "attached" ||
 		!kinds["unstaged"] || !kinds["untracked"] || !kinds["ignored"] || inspection.Convert.Risk != "external_code" ||
 		len(inspection.Remotes) != 1 || inspection.Remotes[0].Fetch[0].Display != "https://<redacted>@example.com/r.git" {
-		t.Fatalf("inspection %+v", output)
+		text, _, _ := run("init", "inspect")
+		t.Fatalf("inspection %+v\n%s\n%s", output, stdout, text)
 	}
 	if _, _, code := run("init", "inspect"); code != 0 {
 		t.Fatalf("text exit %d", code)
