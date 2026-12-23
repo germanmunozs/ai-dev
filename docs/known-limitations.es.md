@@ -2,7 +2,11 @@
 
 [English](known-limitations.md) · **Español**
 
-- **Plataformas:** solo macOS (APFS) y Linux (ext4 local) son filesystems de producción para Git Management. En Windows, Git Management llega de forma nativa en v0.9.0; hasta entonces `ai-dev init` se rechaza allí (`platform_unsupported`) y se usa WSL2, con el proyecto en el filesystem de Linux. El uso en WSL2 no tiene evidencia propia: se apoya en la de Linux/ext4.
+- **Plataformas:** macOS (APFS), Linux (ext4 local) y, desde v0.9.0, Windows (NTFS local en un disco fijo) son los filesystems de producción para Git Management. El uso en WSL2, con el proyecto en el filesystem de Linux, no tiene evidencia propia: se apoya en la de Linux/ext4.
+- **Git Management en Windows (008, 020):**
+  - *Git:* solo Git for Windows 2.45 o posterior, con la estructura de su instalador o de PortableGit (el lanzador `cmd\git.exe` y el Git de `mingw64`, `ucrt64` o `clangarm64`, verificado por digest). Cualquier otra build de Git se rechaza (`attributes_incompatible`: la estructura de la toolchain no es una instalación verificada).
+  - *Finales de línea:* el instalador de Git for Windows fija `core.autocrlf=true` para todo el sistema. Con un `core.autocrlf` efectivo de `true` o `input`, un commit inicial solo se planifica si todos los archivos incluidos son archivos regulares sin ningún byte CR; si no, `attributes_incompatible`. Esta regla se aplica en todas las plataformas.
+  - *Evidencia:* de los runners `windows-latest` y `windows-11-arm` de GitHub, con Git 2.45.0, 2.46.0 y el Git de los runners; la comprobación de propiedad como usuario estándar solo corre en `windows-latest`.
 - **Plantillas de guía (007, 020):** solo se garantizan para shells POSIX (sh, dash, bash y zsh, con las opciones probadas) y PowerShell (Windows PowerShell 5.1 y PowerShell 7). fish y `cmd.exe` no están cubiertos.
 - **Windows nativo (020):**
   - *Evidencia:* de los runners `windows-latest` (Windows Server 2025) y `windows-11-arm` de GitHub, donde la consola se maneja a través de una pseudoconsola. Windows 10 22H2 de escritorio, la consola clásica y Windows Terminal usados a mano, y el ratón en el cockpit, no tienen evidencia propia.

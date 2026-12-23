@@ -10,9 +10,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- Git Management (008) on native Windows (020): `ai-dev init` and its subcommands (`inspect`, `plan`, `apply`, `reconcile`) work on Windows 10 22H2 or later, Windows 11 and Windows Server 2022 or later, amd64 and arm64, with Git for Windows 2.45 or later, on local NTFS volumes of fixed disks, with the same plans, authorizations, audit records, reason codes, JSON and exit codes as on macOS and Linux. The state lives in `%LOCALAPPDATA%\ai-dev\state\git`. ai-dev identifies Git for Windows' `cmd\git.exe` launcher without running it, runs the real Git beside it after verifying it by digest, and refuses any other Git build. Ownership is checked by SID, as Git for Windows' `safe.directory` does, and `core.longpaths` is honoured. The cockpit's Repository panel works on Windows.
+
 ### Changed
 
 - `scripts/install-dev.sh` marks development builds as `v0.8.1-dev+<commit>` instead of `v0.7.1-dev+<commit>`.
+- Git Management (008), on every platform: an effective `core.autocrlf` of `true` or `input` no longer refuses every initial commit with `attributes_incompatible`. The commit is planned when every included file is a regular file without a CR byte, since Git then commits exactly the file's bytes, and still refused otherwise. The value is the last one Git reads, as Git takes it. Git for Windows' installer sets `core.autocrlf=true` system-wide.
+- Git Management (008): a plan file that names a Windows drive path (`C:/…`) now decodes on macOS and Linux and is refused later, by the runner or as a state-root mismatch, instead of at decoding.
+
+### Fixed
+
+- Native Windows (020): a replace of a record could leave its name absent for tens of milliseconds on NTFS, measured on GitHub's runners. A reader could then take a Human Gates record for an absent one, so `workflow state`, the cockpit and `watch` showed Draft for one read. Readers now wait for the writer's lock and look again.
 
 ## [0.8.0] - 2026-12-15
 

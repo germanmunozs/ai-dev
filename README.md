@@ -32,7 +32,7 @@ An agent finishing successfully, an artifact existing or a transition being vali
 | 005 SDD Workflow | `ai-dev workflow next` | Implemented (read-only) |
 | 006 Human Gates | `ai-dev workflow approve`, `ai-dev workflow abandon` | Implemented |
 | 007 Workflow Orchestration | `ai-dev workflow guide` | Guided mode implemented (read-only); autonomous mode deferred until it passes its safety gates |
-| 008 Git Management | `ai-dev init …`, `ai-dev git commit validate` | Implemented, independently reviewed, with evidence on macOS/APFS, Linux/ext4 (VM) and Git 2.45.0 in CI |
+| 008 Git Management | `ai-dev init …`, `ai-dev git commit validate` | Implemented, independently reviewed, with evidence on macOS/APFS, Linux/ext4 (VM), Windows/NTFS (GitHub runners, from v0.9.0) and Git 2.45.0 in CI |
 | 009 CLI Help and Version | `ai-dev version`, `ai-dev help` | Implemented |
 | 010 Command Help and Shell Completion | `ai-dev <command> --help`, `ai-dev help <command>`, `ai-dev completion` | Implemented |
 | 011 Agent Detection and Role Configuration | `ai-dev setup`, `ai-dev setup show`, `ai-dev setup apply` | Implemented |
@@ -44,7 +44,7 @@ An agent finishing successfully, an artifact existing or a transition being vali
 | 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implemented; the real-toolchain verification (SC-002) is pending |
 | 018 TUI Multipanel Layout | `ai-dev tui` (numbered panels, panel keys, mouse, command log) | Implemented |
 | 019 Self-Update | `ai-dev update` (verified self-update), new-version notice | Implemented |
-| 020 Native Windows | every command on Windows, `install.ps1`, `workflow guide --shell`, `completion powershell` | Implemented; Git Management on native Windows arrives in v0.9.0 |
+| 020 Native Windows | every command on Windows, `install.ps1`, `workflow guide --shell`, `completion powershell` | Implemented; Git Management on native Windows from v0.9.0 |
 
 Each feature has its specification, plan, contracts, data model and tasks in [`specs/`](specs/).
 
@@ -52,8 +52,8 @@ Each feature has its specification, plan, contracts, data model and tasks in [`s
 
 - **Go 1.27.5**, only to build from source (see [`go.mod`](go.mod)); installing from a release does not need it. The only third-party dependencies are the cockpit's (012), pinned under the [dependency policy](docs/development.md#third-party-dependencies).
 - **Platforms:** macOS, Linux and Windows (10 22H2 or later, 11, Server 2022 or later), amd64 and arm64. Operations with durable state fail closed (`platform_unsupported`) on other platforms, such as iOS and Android.
-- **Windows:** natively, from Windows PowerShell 5.1 or PowerShell 7, on local NTFS volumes ([020](docs/features/020-windows-native.md)). Git Management (008) arrives on native Windows in v0.9.0; until then, `ai-dev init` refuses there and you use it inside **WSL2**, with a Linux distribution and that distribution's Git. Under WSL2 the project and `HOME` must be on the Linux filesystem (for example `~/projects/…`, which is ext4). A project under `/mnt/c/…` is mounted as `9p` (drvfs) and Git Management refuses it (`filesystem_unsupported`), because it is not a local production filesystem.
-- **Git ≥ 2.45** for Git Management (it uses `init --ref-format` and `config --end-of-options`).
+- **Windows:** natively, from Windows PowerShell 5.1 or PowerShell 7, on local NTFS volumes ([020](docs/features/020-windows-native.md)). Git Management (008) runs natively from v0.9.0, with Git for Windows; before v0.9.0, `ai-dev init` refuses there. ai-dev also works inside **WSL2**, with a Linux distribution and that distribution's Git. Under WSL2 the project and `HOME` must be on the Linux filesystem (for example `~/projects/…`, which is ext4). A project under `/mnt/c/…` is mounted as `9p` (drvfs) and Git Management refuses it (`filesystem_unsupported`), because it is not a local production filesystem.
+- **Git ≥ 2.45** for Git Management (it uses `init --ref-format` and `config --end-of-options`); on Windows, Git for Windows 2.45 or later.
   - Verified Git installations: Apple (Xcode or Command Line Tools), `/usr` and Debian/Ubuntu (`/usr/lib/git-core`), `/usr/local` and Homebrew. With any other layout, inspection is refused (`attributes_incompatible`), because ai-dev cannot exactly evaluate the configuration compiled into that Git.
 - Optional, depending on what you use: `specify` (Spec Kit) and at least one supported coding agent (see [002](docs/features/002-coding-agent-execution.md#002--coding-agent-execution)).
 

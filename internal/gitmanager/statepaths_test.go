@@ -3,6 +3,7 @@ package gitmanager
 import (
 	"bytes"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -68,10 +69,16 @@ func TestResolveStateRoot(t *testing.T) {
 		{"relative HOME", "linux", map[string]string{"HOME": "home/u"}, ReasonAuditUnavailable},
 		{"HOME with double slash", "darwin", map[string]string{"HOME": "/Users//u"}, ReasonAuditUnavailable},
 		{"macOS missing HOME", "darwin", map[string]string{"XDG_STATE_HOME": "/x"}, ReasonAuditUnavailable},
-		{"Windows", "windows", map[string]string{"HOME": "/home/u"}, ReasonPlatformUnsupported},
 		{"iOS", "ios", map[string]string{"HOME": "/home/u"}, ReasonPlatformUnsupported},
 		{"Android", "android", map[string]string{"HOME": "/home/u"}, ReasonPlatformUnsupported},
 		{"too long", "linux", map[string]string{"XDG_STATE_HOME": "/" + strings.Repeat("a/", 2100)}, ReasonAuditUnavailable},
+	}
+	if runtime.GOOS != "windows" {
+		refusals = append(refusals, struct {
+			name, goos string
+			env        map[string]string
+			reason     Reason
+		}{"Windows on another host", "windows", map[string]string{"LOCALAPPDATA": `C:\Users\u\AppData\Local`}, ReasonPlatformUnsupported})
 	}
 	for _, refusal := range refusals {
 		t.Run(refusal.name, func(t *testing.T) {
@@ -80,9 +87,9 @@ func TestResolveStateRoot(t *testing.T) {
 			if !errors.As(err, &rootErr) || rootErr.Reason != refusal.reason {
 				t.Fatalf("got %v, want %s", err, refusal.reason)
 			}
-			// F020-FR-020: Windows names the release and WSL2.
-			if refusal.goos == "windows" && rootErr.Detail != WindowsDeferral {
-				t.Fatalf("detail %q, want %q", rootErr.Detail, WindowsDeferral)
+			// Feature 020: Windows' state root is resolved only on Windows.
+			if refusal.goos == "windows" && rootErr.Detail != windowsOnlyDetail {
+				t.Fatalf("detail %q, want %q", rootErr.Detail, windowsOnlyDetail)
 			}
 		})
 	}

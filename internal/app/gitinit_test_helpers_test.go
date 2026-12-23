@@ -119,9 +119,7 @@ func newGitAppFixtureAt(t *testing.T, base string) *gitAppFixture {
 	}
 	env := map[string]string{"HOME": f.home}
 	if runtime.GOOS == "windows" {
-		// Git Management's Windows code, behind the T082 refusal until
-		// T092, and its state root under LOCALAPPDATA.
-		t.Cleanup(gitmanager.EnableWindowsGitForTest())
+		// Git Management's state root on Windows is under LOCALAPPDATA.
 		env["LOCALAPPDATA"] = filepath.Join(base, "localappdata")
 	}
 	root, err := gitmanager.ResolveStateRoot(runtime.GOOS, func(name string) (string, bool) { value, ok := env[name]; return value, ok })

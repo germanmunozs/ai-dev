@@ -57,9 +57,6 @@ func gitCommand(t *testing.T, dir string, env []string, args ...string) {
 }
 
 func TestInitInspectSubprocess(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("not-yet: T092: Git Management refuses on Windows until v0.9.0")
-	}
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git not available")
@@ -89,6 +86,11 @@ func TestInitInspectSubprocess(t *testing.T) {
 		}
 	}
 	env := []string{"HOME=" + home, "XDG_STATE_HOME=" + stateHome, "PATH=" + filepath.Dir(gitPath) + ":/usr/bin:/bin"}
+	if runtime.GOOS == "windows" {
+		// Git for Windows' launcher directory alone on PATH, and the state
+		// root under LOCALAPPDATA.
+		env = []string{"HOME=" + home, "LOCALAPPDATA=" + stateHome, "PATH=" + filepath.Dir(gitPath), "SYSTEMROOT=" + os.Getenv("SYSTEMROOT")}
+	}
 	gitEnv := append([]string{"GIT_CONFIG_NOSYSTEM=1"}, env...)
 	gitCommand(t, project, gitEnv, "init", "-q", "-b", "main")
 	gitCommand(t, project, gitEnv, "config", "user.email", "t@example.com")

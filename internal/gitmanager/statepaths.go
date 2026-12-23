@@ -4,33 +4,15 @@ import (
 	"bytes"
 	"fmt"
 	"runtime"
-	"sync"
-	"sync/atomic"
 )
 
 // EnvironmentProfileVersion names the private Git subprocess environment
 // layout that EnvironmentProfile freezes.
 const EnvironmentProfileVersion = "ai-dev.git-environment/v1"
 
-// WindowsDeferral is the detail of Git Management's platform_unsupported
-// refusal on native Windows until v0.9.0 (F020-FR-020).
-const WindowsDeferral = "Git Management on native Windows arrives in ai-dev v0.9.0; until then use ai-dev inside WSL2"
-
-// windowsGitEnabled counts the Windows tests that reach Git Management's
-// Windows code while the T082 refusal stays in production (Feature 020,
-// T099): the refusal lifts while it is above zero. A count, not a flag,
-// because parallel tests enable and restore it. T092 removes it.
-var windowsGitEnabled atomic.Int32
-
-// EnableWindowsGitForTest lets another package's tests reach Git
-// Management's Windows code while the T082 refusal stays in production
-// (Feature 020, T116), and returns the function that restores the refusal.
-// Production never calls it; T092 removes it with windowsGitEnabled.
-func EnableWindowsGitForTest() (restore func()) {
-	windowsGitEnabled.Add(1)
-	var once sync.Once
-	return func() { once.Do(func() { windowsGitEnabled.Add(-1) }) }
-}
+// windowsOnlyDetail refuses Windows' state root on another host: its
+// paths are resolved and checked only by Windows' primitives.
+const windowsOnlyDetail = "the Windows Git state root is resolved only on Windows"
 
 // StateRootError reports why the canonical Git state root cannot be
 // resolved. Inspect turns it into a warning; plan and apply refuse with
@@ -50,8 +32,8 @@ func (e *StateRootError) Error() string {
 //   - macOS: $HOME/Library/Application Support/ai-dev/state/git
 //   - Linux: $XDG_STATE_HOME/ai-dev/git, or $HOME/.local/state/ai-dev/git
 //     when XDG_STATE_HOME is unset or empty
-//   - Windows: %LOCALAPPDATA%/ai-dev/state/git in Git's path form, only
-//     while windowsGitEnabled; otherwise the v0.9.0 deferral (T082)
+//   - Windows: %LOCALAPPDATA%/ai-dev/state/git in Git's path form (from
+//     v0.9.0, Feature 020)
 //
 // The root ends in exactly one "git" segment. A base must be absolute and
 // is never resolved against the working directory; trailing slashes are
@@ -69,8 +51,8 @@ func ResolveStateRoot(goos string, lookupEnv func(string) (string, bool)) (Obser
 			base, suffix = lookupHome(lookupEnv), ".local/state/ai-dev/git"
 		}
 	case "windows":
-		if windowsGitEnabled.Load() == 0 || runtime.GOOS != "windows" {
-			return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: WindowsDeferral}
+		if runtime.GOOS != "windows" {
+			return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: windowsOnlyDetail}
 		}
 		base, suffix = lookupLocalAppData(lookupEnv), "ai-dev/state/git"
 	default:

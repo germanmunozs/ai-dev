@@ -82,25 +82,12 @@ func TestAbsoluteWindowsBase(t *testing.T) {
 	}
 }
 
-func enableWindowsGit(t *testing.T) {
-	t.Helper()
-	t.Cleanup(EnableWindowsGitForTest())
-}
-
 func TestResolveStateRootWindows(t *testing.T) {
 	env := func(values map[string]string) func(string) (string, bool) {
 		return func(name string) (string, bool) { v, ok := values[name]; return v, ok }
 	}
 	local := map[string]string{"LOCALAPPDATA": `C:\Users\u\AppData\Local`, "HOME": "/home/u", "XDG_STATE_HOME": "/state"}
 
-	// The T082 refusal stays until T092.
-	_, err := ResolveStateRoot("windows", env(local))
-	var rootErr *StateRootError
-	if !errors.As(err, &rootErr) || rootErr.Reason != ReasonPlatformUnsupported || rootErr.Detail != WindowsDeferral {
-		t.Fatalf("without windowsGitEnabled: %v, want the deferral", err)
-	}
-
-	enableWindowsGit(t)
 	root, err := ResolveStateRoot("windows", env(local))
 	if err != nil {
 		t.Fatal(err)
@@ -118,6 +105,7 @@ func TestResolveStateRootWindows(t *testing.T) {
 		"device":   {"LOCALAPPDATA": `C:\Users\u\CON`},
 	} {
 		_, err := ResolveStateRoot("windows", env(values))
+		var rootErr *StateRootError
 		if !errors.As(err, &rootErr) || rootErr.Reason != ReasonAuditUnavailable {
 			t.Errorf("%s: %v, want an %s refusal", name, err, ReasonAuditUnavailable)
 		}

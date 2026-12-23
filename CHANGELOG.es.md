@@ -10,9 +10,19 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 ## [Unreleased]
 
+### Added
+
+- Git Management (008) en Windows nativo (020): `ai-dev init` y sus subcomandos (`inspect`, `plan`, `apply`, `reconcile`) funcionan en Windows 10 22H2 o posterior, Windows 11 y Windows Server 2022 o posterior, amd64 y arm64, con Git for Windows 2.45 o posterior, en volúmenes NTFS locales de discos fijos, con los mismos planes, autorizaciones, registros de auditoría, códigos de motivo, JSON y códigos de salida que en macOS y Linux. El estado vive en `%LOCALAPPDATA%\ai-dev\state\git`. ai-dev identifica el lanzador `cmd\git.exe` de Git for Windows sin ejecutarlo, ejecuta el Git real que hay a su lado tras verificarlo por digest y rechaza cualquier otra build de Git. La propiedad se comprueba por SID, como hace `safe.directory` en Git for Windows, y se respeta `core.longpaths`. El panel Repository del cockpit funciona en Windows.
+
 ### Changed
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.8.1-dev+<commit>` en lugar de `v0.7.1-dev+<commit>`.
+- Git Management (008), en todas las plataformas: un `core.autocrlf` efectivo de `true` o `input` ya no rechaza todo commit inicial con `attributes_incompatible`. El commit se planifica si todos los archivos incluidos son archivos regulares sin ningún byte CR, porque entonces Git confirma exactamente los bytes del archivo, y se sigue rechazando en otro caso. El valor es el último que lee Git, como Git lo toma. El instalador de Git for Windows fija `core.autocrlf=true` para todo el sistema.
+- Git Management (008): un archivo de plan que nombra una ruta de unidad de Windows (`C:/…`) ahora se decodifica en macOS y Linux y se rechaza más tarde, por el runner o por no coincidir con la raíz de estado, en lugar de al decodificarlo.
+
+### Fixed
+
+- Windows nativo (020): reemplazar un registro podía dejar su nombre ausente durante decenas de milisegundos en NTFS, según lo medido en los runners de GitHub. Un lector podía tomar entonces un registro de Human Gates por ausente, así que `workflow state`, el cockpit y `watch` mostraban Draft durante una lectura. Ahora los lectores esperan el lock del escritor y vuelven a mirar.
 
 ## [0.8.0] - 2026-12-15
 

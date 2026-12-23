@@ -32,7 +32,7 @@ Each scenario records its command, exit code and output in the report. "As on Li
 7. **Watch and open.** `ai-dev watch` sees a spec created and a record changed; `ai-dev open` against a Neovim started with `--listen \\.\pipe\…`.
 8. **New project and advisor.** `ai-dev new plan` and `new apply` for a stack whose generator is a fake `.exe`; `ai-dev advise plan` and `advise apply`.
 9. **Update.** From the previous build to the commit's build through a local release stand-in; `ai-dev.exe` reports the new version; the next start leaves no `.ai-dev.old-*.exe`.
-10. **Refusals.** A project under `\\localhost\C$\…` (UNC) and on a `subst` drive of a network path: `filesystem_unsupported`. `ai-dev init` (v0.8.0): `platform_unsupported` naming v0.9.0 and WSL2.
+10. **Refusals.** A project under `\\localhost\C$\…` (UNC) and on a `subst` drive of a network path: `filesystem_unsupported`. Git Management's state on a network share: not a local filesystem. (Until v0.9.0, this scenario also checked that `ai-dev init` refused with `platform_unsupported`, naming v0.9.0 and WSL2.)
 11. **Git Management** (from v0.9.0): the 008 quickstart, with Git for Windows.
 
 ## Reading the report (owner)
