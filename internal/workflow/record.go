@@ -71,35 +71,43 @@ func resolveRecord(root fs.FS, featureID string, awaitWriter bool) (state State,
 	if !ok {
 		return "", true // do not fall back to link-following Stat behavior
 	}
-	recordPath := path.Join(dir, RecordFileName)
-	info, err := lstatRoot.Lstat(recordPath)
-	if errors.Is(err, fs.ErrNotExist) && awaitWriter && awaitRecordWriter(root, dir) {
-		// A replace may have hidden the record for an instant; look again
-		// once its writer is done (Windows only, T117 follow-up).
-		info, err = lstatRoot.Lstat(recordPath)
+	state, invalid, missing := readRecord(root, lstatRoot, path.Join(dir, RecordFileName))
+	if missing && awaitWriter && awaitRecordWriter(root, dir) {
+		// A replace may have hidden the record for an instant, before or
+		// after its Lstat; look again once its writer is done (Windows
+		// only, T117 follow-up).
+		state, invalid, _ = readRecord(root, lstatRoot, path.Join(dir, RecordFileName))
 	}
+	return state, invalid
+}
+
+// readRecord resolves the record once. missing reports that the record
+// was not found, by its Lstat (absent: Draft) or by the read that followed
+// a successful Lstat (a read failure: invalid).
+func readRecord(root fs.FS, lstatRoot fs.ReadLinkFS, recordPath string) (state State, invalid, missing bool) {
+	info, err := lstatRoot.Lstat(recordPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Draft, false // FR-005: record absent -> initial state
+		return Draft, false, true // FR-005: record absent -> initial state
 	}
 	if err != nil {
-		return "", true // FR-007: I/O failure
+		return "", true, false // FR-007: I/O failure
 	}
 	if info.Mode()&fs.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return "", true // FR-007: symlink/non-regular record is present but invalid
+		return "", true, false // FR-007: symlink/non-regular record is present but invalid
 	}
 	data, err := fs.ReadFile(root, recordPath)
 	if err != nil {
-		return "", true // FR-007: read failure
+		return "", true, errors.Is(err, fs.ErrNotExist) // FR-007: read failure
 	}
 	value, ok := stateField(data)
 	if !ok {
-		return "", true // FR-007: unparseable, or state field absent, duplicated, or not a string
+		return "", true, false // FR-007: unparseable, or state field absent, duplicated, or not a string
 	}
 	matched, ok := Recognized(value) // FR-006/FR-007: exact, case-sensitive; rejects empty/whitespace/non-exact
 	if !ok {
-		return "", true
+		return "", true, false
 	}
-	return matched, false
+	return matched, false, false
 }
 
 // stateField extracts the record's top-level "state" member. Unlike
