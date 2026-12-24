@@ -2,7 +2,7 @@
 # specs/020-windows-native/quickstart.md on GitHub's Windows runners, run on
 # demand. The release archives are built for the commit (as v0.0.0) on
 # Linux, as release.yml builds them; each Windows runner installs its own
-# archive and runs scenarios 1–10 through internal/testutil/evidence, and
+# archive and runs scenarios 1–11 through internal/testutil/evidence, and
 # Linux runs scenario 5 for the "as on Linux" comparison. Each runner
 # uploads its report (report.json, report.md); the workflow fails if any
 # scenario fails.
@@ -94,7 +94,7 @@ jobs:
           pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$archive' -DestinationPath '$RUNNER_TEMP/nvim'"
           echo "$RUNNER_TEMP/nvim/$asset/bin" >> "$GITHUB_PATH"
 
-      - name: Scenarios 1–10
+      - name: Scenarios 1–11
         env:
           AI_DEV_EVIDENCE_DIST: ${{ runner.temp }}/dist
         run: go run ./internal/testutil/evidence -out "$RUNNER_TEMP/evidence"

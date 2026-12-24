@@ -3,15 +3,16 @@ package gitmanager
 import (
 	"bytes"
 	"fmt"
+	"runtime"
 )
 
 // EnvironmentProfileVersion names the private Git subprocess environment
 // layout that EnvironmentProfile freezes.
 const EnvironmentProfileVersion = "ai-dev.git-environment/v1"
 
-// WindowsDeferral is the detail of Git Management's platform_unsupported
-// refusal on native Windows until v0.9.0 (F020-FR-020).
-const WindowsDeferral = "Git Management on native Windows arrives in ai-dev v0.9.0; until then use ai-dev inside WSL2"
+// windowsOnlyDetail refuses Windows' state root on another host: its
+// paths are resolved and checked only by Windows' primitives.
+const windowsOnlyDetail = "the Windows Git state root is resolved only on Windows"
 
 // StateRootError reports why the canonical Git state root cannot be
 // resolved. Inspect turns it into a warning; plan and apply refuse with
@@ -31,6 +32,8 @@ func (e *StateRootError) Error() string {
 //   - macOS: $HOME/Library/Application Support/ai-dev/state/git
 //   - Linux: $XDG_STATE_HOME/ai-dev/git, or $HOME/.local/state/ai-dev/git
 //     when XDG_STATE_HOME is unset or empty
+//   - Windows: %LOCALAPPDATA%/ai-dev/state/git in Git's path form (from
+//     v0.9.0, Feature 020)
 //
 // The root ends in exactly one "git" segment. A base must be absolute and
 // is never resolved against the working directory; trailing slashes are
@@ -48,14 +51,25 @@ func ResolveStateRoot(goos string, lookupEnv func(string) (string, bool)) (Obser
 			base, suffix = lookupHome(lookupEnv), ".local/state/ai-dev/git"
 		}
 	case "windows":
-		return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: WindowsDeferral}
+		if runtime.GOOS != "windows" {
+			return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: windowsOnlyDetail}
+		}
+		base, suffix = lookupLocalAppData(lookupEnv), "ai-dev/state/git"
 	default:
 		return ObservedPath{}, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: "unsupported operating system " + goos}
 	}
 	if base == "" {
-		return ObservedPath{}, &StateRootError{Reason: ReasonAuditUnavailable, Detail: "HOME is unset or empty"}
+		variable := "HOME"
+		if goos == "windows" {
+			variable = "LOCALAPPDATA"
+		}
+		return ObservedPath{}, &StateRootError{Reason: ReasonAuditUnavailable, Detail: variable + " is unset or empty"}
 	}
-	clean, err := absoluteBase([]byte(base))
+	absolute := absoluteBase
+	if goos == "windows" {
+		absolute = absoluteWindowsBase
+	}
+	clean, err := absolute([]byte(base))
 	if err != nil {
 		return ObservedPath{}, err
 	}
@@ -69,6 +83,11 @@ func ResolveStateRoot(goos string, lookupEnv func(string) (string, bool)) (Obser
 func lookupHome(lookupEnv func(string) (string, bool)) string {
 	home, _ := lookupEnv("HOME")
 	return home
+}
+
+func lookupLocalAppData(lookupEnv func(string) (string, bool)) string {
+	local, _ := lookupEnv("LOCALAPPDATA")
+	return local
 }
 
 // absoluteBase validates an environment-provided base directory and drops

@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package app
 
@@ -62,7 +62,7 @@ func TestRealEngineInterrupts(t *testing.T) {
 		t.Fatalf("only %d interrupt points in %s", len(points), data)
 	}
 	t.Run("points", func(t *testing.T) {
-		for _, signal := range []string{"SIGINT", "SIGTERM", "SIGHUP"} {
+		for _, signal := range interruptSignals {
 			for _, point := range points {
 				t.Run(signal+" "+point, func(t *testing.T) {
 					t.Parallel()
@@ -151,7 +151,7 @@ func TestRealEngineInterrupts(t *testing.T) {
 // so a hung operation can still be stopped. That is the crash path: the
 // attempt stays unclosed, nothing runs again, and reconcile reports it.
 func TestRealEngineSecondInterruptExits(t *testing.T) {
-	for _, signal := range []string{"SIGINTx2", "SIGTERMx2"} {
+	for _, signal := range secondInterruptSignals {
 		t.Run(signal, func(t *testing.T) {
 			c := newCrashCase(t)
 			state, output := c.child(t, "git-update-ref#1:before", "", crashSignalEnv+"="+signal)

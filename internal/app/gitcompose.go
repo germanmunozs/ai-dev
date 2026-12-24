@@ -28,7 +28,7 @@ func DefaultGitManagementDependencies() GitManagementDependencies {
 			if err != nil {
 				return gitmanager.GitToolIdentity{}, err
 			}
-			return gitprocess.Identify(ctx, mode, path, nil, environment, []byte("/"))
+			return gitprocess.Identify(ctx, mode, path, nil, environment, gitmanager.FilesystemRoot(environment))
 		},
 		OpenStore: func(root gitmanager.ObservedPath) (gitmanager.GitStore, func(), error) {
 			store, err := gitstore.Open(root)

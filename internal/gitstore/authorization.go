@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitstore
 
@@ -59,7 +59,7 @@ func (s *Store) LoadAuthorization(_ context.Context, project gitmanager.ProjectI
 	if err != nil {
 		return gitmanager.GitAuthorization{}, err
 	}
-	data, err := s.records.read(dir, name)
+	data, err := s.records.readReplaceable(dir, name)
 	if err != nil {
 		return gitmanager.GitAuthorization{}, missingAuthorization(err)
 	}

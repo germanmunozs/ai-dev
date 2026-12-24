@@ -1,6 +1,9 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
+
+// The index.lock protocol and the prepared index, shared by macOS, Linux
+// and Windows; the identity primitives are per platform.
 
 import (
 	"context"
@@ -9,7 +12,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"syscall"
 )
 
 // indexLock is the descriptor-owned .git/index.lock of one attempt
@@ -19,7 +21,7 @@ type indexLock struct {
 	files     fileOps
 	path      string
 	file      *os.File
-	identity  syscall.Stat_t
+	identity  fileStat
 	installed bool
 }
 
@@ -32,7 +34,7 @@ func acquireIndexLock(files fileOps, gitDir string) (*indexLock, error) {
 	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		return nil, errors.New("index.lock exists")
 	}
-	file, err := files.openFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o644)
+	file, err := files.openFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|noFollowFlags, 0o644)
 	if err != nil {
 		return nil, err
 	}
@@ -48,12 +50,8 @@ func acquireIndexLock(files fileOps, gitDir string) (*indexLock, error) {
 // created and holds open.
 func (l *indexLock) owned() bool {
 	held, err := l.files.fstat(l.file)
-	var named syscall.Stat_t
-	return err == nil && syscall.Lstat(l.path, &named) == nil && sameInode(held, l.identity) && sameInode(named, l.identity)
-}
-
-func sameInode(a, b syscall.Stat_t) bool {
-	return deviceNumber(&a) == deviceNumber(&b) && a.Ino == b.Ino
+	named, namedErr := lstatFile(l.path)
+	return err == nil && namedErr == nil && sameInode(held, l.identity) && sameInode(named, l.identity)
 }
 
 // install is steps 7–11: copy the verified bytes through the retained
@@ -112,7 +110,7 @@ func (l *indexLock) release(context.Context) error {
 type preparedIndex struct {
 	files     fileOps
 	dir, path string
-	identity  *syscall.Stat_t
+	identity  *fileStat
 }
 
 func newPreparedIndex(files fileOps, stateRoot []byte, random RandomSource) (*preparedIndex, error) {
@@ -136,13 +134,13 @@ func newPreparedIndex(files fileOps, stateRoot []byte, random RandomSource) (*pr
 // read reads the index Git wrote, without following a symlink, and
 // records its identity for release.
 func (p *preparedIndex) read() ([]byte, error) {
-	file, err := p.files.openFile(p.path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
+	file, err := p.files.openFile(p.path, os.O_RDONLY|readNoFollowFlags, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
 	identity, err := p.files.fstat(file)
-	if err != nil || identity.Mode&syscall.S_IFMT != syscall.S_IFREG || identity.Size > maxIndexBytes {
+	if err != nil || !regularStat(identity) || identity.Size > maxIndexBytes {
 		return nil, errors.New("prepared index is not a bounded regular file")
 	}
 	p.identity = &identity
@@ -157,8 +155,7 @@ func (p *preparedIndex) read() ([]byte, error) {
 // directory; anything else in it is left and reported.
 func (p *preparedIndex) release(context.Context) error {
 	if p.identity != nil {
-		var named syscall.Stat_t
-		if err := syscall.Lstat(p.path, &named); err != nil || !sameInode(named, *p.identity) {
+		if named, err := lstatFile(p.path); err != nil || !sameInode(named, *p.identity) {
 			return ErrOwnedResourceReplaced
 		}
 		if err := p.files.remove(p.path); err != nil {

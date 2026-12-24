@@ -1,12 +1,12 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
 import (
 	"bytes"
 	"os"
-	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -67,13 +67,13 @@ type configFixture struct {
 
 func newConfigFixture(t *testing.T) *configFixture {
 	base := physicalTempDir(t)
-	home := filepath.Join(base, "home")
+	home := testPath(base, "home")
 	mustMkdir(t, home)
-	gitDir := filepath.Join(base, "project", ".git")
+	gitDir := testPath(base, "project", ".git")
 	mustMkdir(t, gitDir)
 	return &configFixture{t: t, home: home, gitDir: gitDir, inputs: ConfigInputs{
-		Home: []byte(home), ToolchainSources: [][]byte{[]byte(filepath.Join(base, "toolchain", "gitconfig"))},
-		GitDir: []byte(gitDir), CommonDir: []byte(gitDir),
+		Home: []byte(home), ToolchainSources: [][]byte{[]byte(testPath(base, "toolchain", "gitconfig"))},
+		GitDir: []byte(gitDir), CommonDir: []byte(gitDir), Windows: runtime.GOOS == "windows",
 	}}
 }
 
@@ -90,9 +90,9 @@ func (f *configFixture) evaluate() ConfigEvaluation {
 func TestEvaluateConfigPrecedence(t *testing.T) {
 	f := newConfigFixture(t)
 	f.write(string(f.inputs.ToolchainSources[0]), "[core]\n\tautocrlf = true\n\tk = toolchain\n")
-	f.write(filepath.Join(f.home, ".config", "git", "config"), "[core]\n\tk = xdg\n")
-	f.write(filepath.Join(f.home, ".gitconfig"), "[core]\n\tk = global\n")
-	f.write(filepath.Join(f.gitDir, "config"), "[core]\n\tk = local\n")
+	f.write(testPath(f.home, ".config", "git", "config"), "[core]\n\tk = xdg\n")
+	f.write(testPath(f.home, ".gitconfig"), "[core]\n\tk = global\n")
+	f.write(testPath(f.gitDir, "config"), "[core]\n\tk = local\n")
 	evaluation := f.evaluate()
 	if evaluation.State != ObservationObserved || len(evaluation.Incompatibilities) != 0 {
 		t.Fatalf("evaluation %+v", evaluation)
@@ -121,8 +121,8 @@ func TestEvaluateConfigPrecedence(t *testing.T) {
 		}
 	}
 	// An explicit XDG_CONFIG_HOME replaces the default location.
-	f.inputs.XDGConfigHome = []byte(filepath.Join(f.home, "xdg"))
-	f.write(filepath.Join(f.home, "xdg", "git", "config"), "[core]\n\tx = 1\n")
+	f.inputs.XDGConfigHome = []byte(testPath(f.home, "xdg"))
+	f.write(testPath(f.home, "xdg", "git", "config"), "[core]\n\tx = 1\n")
 	if _, _, found := f.evaluate().Last("core.x"); !found {
 		t.Fatal("explicit XDG configuration ignored")
 	}
@@ -130,14 +130,14 @@ func TestEvaluateConfigPrecedence(t *testing.T) {
 
 func TestEvaluateConfigIncludes(t *testing.T) {
 	f := newConfigFixture(t)
-	f.write(filepath.Join(f.home, "inc", "rel.inc"), "[a]\n\trel = 1\n")
-	f.write(filepath.Join(f.home, "tilde.inc"), "[a]\n\ttilde = 1\n")
-	f.write(filepath.Join(f.home, "gitdir.inc"), "[a]\n\tgitdir = 1\n")
-	f.write(filepath.Join(f.home, "nogitdir.inc"), "[a]\n\tnogitdir = 1\n")
-	f.write(filepath.Join(f.home, "casefold.inc"), "[a]\n\tcasefold = 1\n")
-	f.write(filepath.Join(f.home, "branch.inc"), "[a]\n\tbranch = 1\n")
-	projectDir := filepath.Dir(f.gitDir)
-	f.write(filepath.Join(f.home, ".gitconfig"), strings.Join([]string{
+	f.write(testPath(f.home, "inc", "rel.inc"), "[a]\n\trel = 1\n")
+	f.write(testPath(f.home, "tilde.inc"), "[a]\n\ttilde = 1\n")
+	f.write(testPath(f.home, "gitdir.inc"), "[a]\n\tgitdir = 1\n")
+	f.write(testPath(f.home, "nogitdir.inc"), "[a]\n\tnogitdir = 1\n")
+	f.write(testPath(f.home, "casefold.inc"), "[a]\n\tcasefold = 1\n")
+	f.write(testPath(f.home, "branch.inc"), "[a]\n\tbranch = 1\n")
+	projectDir := testParent(f.gitDir)
+	f.write(testPath(f.home, ".gitconfig"), strings.Join([]string{
 		"[include]", "\tpath = inc/rel.inc", "\tpath = ~/tilde.inc", "\tpath = missing.inc",
 		"[includeIf \"gitdir:" + projectDir + "/\"]", "\tpath = gitdir.inc",
 		"[includeIf \"gitdir:/nowhere/\"]", "\tpath = nogitdir.inc",
@@ -146,6 +146,9 @@ func TestEvaluateConfigIncludes(t *testing.T) {
 		"[a]", "\tafter = 1", "",
 	}, "\n"))
 	f.inputs.Branch = []byte("feature/x")
+	if runtime.GOOS == "windows" {
+		t.Skip("posix-mechanism: case-sensitive includeIf \"gitdir:\" refuses on Windows (research-git.md G-02.4); configeval_windows_test.go covers the conditions there")
+	}
 	evaluation := f.evaluate()
 	if evaluation.State != ObservationObserved || len(evaluation.Incompatibilities) != 0 {
 		t.Fatalf("evaluation %+v", evaluation.Incompatibilities)
@@ -190,31 +193,31 @@ func TestEvaluateConfigIncludes(t *testing.T) {
 func TestEvaluateConfigFailsClosed(t *testing.T) {
 	for name, setup := range map[string]func(f *configFixture){
 		"hasconfig": func(f *configFixture) {
-			f.write(filepath.Join(f.home, ".gitconfig"), "[includeIf \"hasconfig:remote.*.url:https://x/**\"]\n\tpath = x\n")
+			f.write(testPath(f.home, ".gitconfig"), "[includeIf \"hasconfig:remote.*.url:https://x/**\"]\n\tpath = x\n")
 		},
 		"unknown condition": func(f *configFixture) {
-			f.write(filepath.Join(f.home, ".gitconfig"), "[includeIf \"bogus:x\"]\n\tpath = x\n")
+			f.write(testPath(f.home, ".gitconfig"), "[includeIf \"bogus:x\"]\n\tpath = x\n")
 		},
 		"cycle": func(f *configFixture) {
-			f.write(filepath.Join(f.home, ".gitconfig"), "[include]\n\tpath = ~/.gitconfig\n")
+			f.write(testPath(f.home, ".gitconfig"), "[include]\n\tpath = ~/.gitconfig\n")
 		},
 		"depth": func(f *configFixture) {
 			for i := 0; i < 12; i++ {
-				f.write(filepath.Join(f.home, "d"+string(rune('a'+i))), "[include]\n\tpath = d"+string(rune('a'+i+1))+"\n")
+				f.write(testPath(f.home, "d"+string(rune('a'+i))), "[include]\n\tpath = d"+string(rune('a'+i+1))+"\n")
 			}
-			f.write(filepath.Join(f.home, ".gitconfig"), "[include]\n\tpath = da\n")
+			f.write(testPath(f.home, ".gitconfig"), "[include]\n\tpath = da\n")
 		},
-		"syntax": func(f *configFixture) { f.write(filepath.Join(f.home, ".gitconfig"), "[core\n") },
+		"syntax": func(f *configFixture) { f.write(testPath(f.home, ".gitconfig"), "[core\n") },
 		"oversized": func(f *configFixture) {
-			f.write(filepath.Join(f.home, ".gitconfig"), "[a]\n\tk = "+strings.Repeat("x", 1<<20)+"\n")
+			f.write(testPath(f.home, ".gitconfig"), "[a]\n\tk = "+strings.Repeat("x", 1<<20)+"\n")
 		},
 		"include without value": func(f *configFixture) {
-			f.write(filepath.Join(f.home, ".gitconfig"), "[include]\n\tpath\n")
+			f.write(testPath(f.home, ".gitconfig"), "[include]\n\tpath\n")
 		},
 		"user tilde": func(f *configFixture) {
-			f.write(filepath.Join(f.home, ".gitconfig"), "[include]\n\tpath = ~other/x\n")
+			f.write(testPath(f.home, ".gitconfig"), "[include]\n\tpath = ~other/x\n")
 		},
-		"directory source":      func(f *configFixture) { mustMkdir(f.t, filepath.Join(f.home, ".gitconfig")) },
+		"directory source":      func(f *configFixture) { mustMkdir(f.t, testPath(f.home, ".gitconfig")) },
 		"environment overrides": func(f *configFixture) { f.inputs.EnvironmentOverrides = true },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -226,9 +229,11 @@ func TestEvaluateConfigFailsClosed(t *testing.T) {
 			}
 		})
 	}
-	if os.Geteuid() != 0 {
+	// chmod 0 denies reads to a user who is not root on POSIX; on Windows
+	// it does not deny them, so the case is POSIX-only.
+	if os.Geteuid() != 0 && runtime.GOOS != "windows" {
 		f := newConfigFixture(t)
-		path := f.write(filepath.Join(f.home, ".gitconfig"), "[a]\n\tk = v\n")
+		path := f.write(testPath(f.home, ".gitconfig"), "[a]\n\tk = v\n")
 		if err := os.Chmod(path, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +245,7 @@ func TestEvaluateConfigFailsClosed(t *testing.T) {
 
 func TestEvaluateConfigWorktreeExtension(t *testing.T) {
 	f := newConfigFixture(t)
-	f.write(filepath.Join(f.gitDir, "config"), "[extensions]\n\tworktreeConfig = true\n")
+	f.write(testPath(f.gitDir, "config"), "[extensions]\n\tworktreeConfig = true\n")
 	evaluation := f.evaluate()
 	if !hasReason(evaluation.Incompatibilities, ReasonWorktreeConfigUnsupported) {
 		t.Fatalf("incompatibilities %+v", evaluation.Incompatibilities)
@@ -250,7 +255,7 @@ func TestEvaluateConfigWorktreeExtension(t *testing.T) {
 // No credential, token or userinfo survives into the recorded entries.
 func TestEvaluateConfigRedaction(t *testing.T) {
 	f := newConfigFixture(t)
-	f.write(filepath.Join(f.gitDir, "config"), strings.Join([]string{
+	f.write(testPath(f.gitDir, "config"), strings.Join([]string{
 		"[remote \"origin\"]", "\turl = https://alice:s3cret-token@example.com/org/repo.git?private_token=qtok#frag",
 		"\tpushurl = git@example.com:org/repo.git",
 		"[url \"https://bob:urltoken@mirror.example/\"]", "\tinsteadOf = https://example.com/",
@@ -317,12 +322,12 @@ func hasReason(list []Incompatibility, reason Reason) bool {
 // Git 2.54 "git check-ignore --no-index" over the same files.
 func ignoreFixture(t *testing.T) (string, IgnoreInputs) {
 	base := physicalTempDir(t)
-	root := filepath.Join(base, "w")
-	mustWrite(t, filepath.Join(root, ".gitignore"), "*.log\n!keep.log\nbuild/\n/anchored.txt\ndocs/**/*.tmp\n\\#hash\ntrailing\\ \nfoo/bar\n!build/keep.c\n# comment\n\n   \n")
-	mustWrite(t, filepath.Join(root, "sub", ".gitignore"), "!important.log\n*.dat\n/local-only\r\n")
-	mustWrite(t, filepath.Join(root, ".git", "info", "exclude"), "secret.txt\n")
-	mustWrite(t, filepath.Join(base, "excludes"), "*.bak\n")
-	return root, IgnoreInputs{Root: []byte(root), GitDir: []byte(filepath.Join(root, ".git")), ExcludesFile: []byte(filepath.Join(base, "excludes"))}
+	root := testPath(base, "w")
+	mustWrite(t, testPath(root, ".gitignore"), "*.log\n!keep.log\nbuild/\n/anchored.txt\ndocs/**/*.tmp\n\\#hash\ntrailing\\ \nfoo/bar\n!build/keep.c\n# comment\n\n   \n")
+	mustWrite(t, testPath(root, "sub", ".gitignore"), "!important.log\n*.dat\n/local-only\r\n")
+	mustWrite(t, testPath(root, ".git", "info", "exclude"), "secret.txt\n")
+	mustWrite(t, testPath(base, "excludes"), "*.bak\n")
+	return root, IgnoreInputs{Root: []byte(root), GitDir: []byte(testPath(root, ".git")), ExcludesFile: []byte(testPath(base, "excludes"))}
 }
 
 func TestIgnoreEvaluatorMatchesGit(t *testing.T) {
@@ -367,10 +372,10 @@ func TestIgnoreEvaluatorCaseAndRefusals(t *testing.T) {
 	if got := NewIgnoreEvaluator(inputs, nil).Evaluate([]byte("A.LOG"), false); !got.Ignored {
 		t.Fatal("case-insensitive match missed")
 	}
-	if err := os.Remove(filepath.Join(root, "sub", ".gitignore")); err != nil {
+	if err := os.Remove(testPath(root, "sub", ".gitignore")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(root, ".gitignore"), filepath.Join(root, "sub", ".gitignore")); err != nil {
+	if err := os.Symlink(testPath(root, ".gitignore"), testPath(root, "sub", ".gitignore")); err != nil {
 		t.Fatal(err)
 	}
 	inputs.IgnoreCase = false
@@ -389,11 +394,11 @@ func TestExcludesFilePath(t *testing.T) {
 	if path, ok := ExcludesFilePath(f.evaluate(), f.inputs.Home, []byte("/x")); !ok || string(path) != "/x/git/ignore" {
 		t.Fatalf("XDG default %q %t", path, ok)
 	}
-	f.write(filepath.Join(f.home, ".gitconfig"), "[core]\n\texcludesFile = ~/ignores\n")
+	f.write(testPath(f.home, ".gitconfig"), "[core]\n\texcludesFile = ~/ignores\n")
 	if path, ok := ExcludesFilePath(f.evaluate(), f.inputs.Home, nil); !ok || string(path) != f.home+"/ignores" {
 		t.Fatalf("configured %q %t", path, ok)
 	}
-	f.write(filepath.Join(f.home, ".gitconfig"), "[core]\n\texcludesFile = relative\n")
+	f.write(testPath(f.home, ".gitconfig"), "[core]\n\texcludesFile = relative\n")
 	if _, ok := ExcludesFilePath(f.evaluate(), f.inputs.Home, nil); ok {
 		t.Fatal("relative excludesFile accepted")
 	}
@@ -403,12 +408,12 @@ func TestExcludesFilePath(t *testing.T) {
 // from Git 2.54 "git check-attr -a" over the same files.
 func attributeFixture(t *testing.T) (string, AttributeInputs) {
 	base := physicalTempDir(t)
-	root := filepath.Join(base, "w")
-	mustWrite(t, filepath.Join(root, ".gitattributes"), "[attr]mymacro text -diff\n*.txt text\n*.bin binary\ndocs/*.md eol=crlf\n\"sp ace.c\" filter=lfs\n*.mac mymacro diff\nsub/*.txt eol=lf\n")
-	mustWrite(t, filepath.Join(root, "sub", ".gitattributes"), "*.txt -text\nlocal.c ident\n")
-	mustWrite(t, filepath.Join(root, ".git", "info", "attributes"), "*.c whitespace=fix\n")
-	mustWrite(t, filepath.Join(base, "global"), "*.go linguist=go\n*.txt merge=union\n")
-	return root, AttributeInputs{Root: []byte(root), GitDir: []byte(filepath.Join(root, ".git")), GlobalFile: []byte(filepath.Join(base, "global")), GlobalExplicit: true}
+	root := testPath(base, "w")
+	mustWrite(t, testPath(root, ".gitattributes"), "[attr]mymacro text -diff\n*.txt text\n*.bin binary\ndocs/*.md eol=crlf\n\"sp ace.c\" filter=lfs\n*.mac mymacro diff\nsub/*.txt eol=lf\n")
+	mustWrite(t, testPath(root, "sub", ".gitattributes"), "*.txt -text\nlocal.c ident\n")
+	mustWrite(t, testPath(root, ".git", "info", "attributes"), "*.c whitespace=fix\n")
+	mustWrite(t, testPath(base, "global"), "*.go linguist=go\n*.txt merge=union\n")
+	return root, AttributeInputs{Root: []byte(root), GitDir: []byte(testPath(root, ".git")), GlobalFile: []byte(testPath(base, "global")), GlobalExplicit: true}
 }
 
 func TestAttributeEvaluatorMatchesGit(t *testing.T) {
@@ -450,14 +455,14 @@ func TestAttributeEvaluatorFailsClosed(t *testing.T) {
 		"bad escape":       "\"a\\q\" text\n",
 	} {
 		root, inputs := attributeFixture(t)
-		mustWrite(t, filepath.Join(root, ".gitattributes"), content)
+		mustWrite(t, testPath(root, ".gitattributes"), content)
 		evaluator := NewAttributeEvaluator(inputs, nil)
 		if _, _, ok := evaluator.Attributes([]byte("a.c")); ok {
 			t.Errorf("%s accepted", name)
 		}
 	}
 	root, inputs := attributeFixture(t)
-	mustWrite(t, filepath.Join(root, "sub", ".gitattributes"), "[attr]m text\n")
+	mustWrite(t, testPath(root, "sub", ".gitattributes"), "[attr]m text\n")
 	if _, _, ok := NewAttributeEvaluator(inputs, nil).Attributes([]byte("sub/x")); ok {
 		t.Error("macro definition in a subdirectory accepted")
 	}
@@ -469,9 +474,9 @@ func TestAttributeEvaluatorFailsClosed(t *testing.T) {
 
 func TestConversionRisk(t *testing.T) {
 	f := newConfigFixture(t)
-	f.write(filepath.Join(f.home, ".gitconfig"), "[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n[filter \"smudgeonly\"]\n\tsmudge = x\n[filter \"strict\"]\n\trequired\n")
+	f.write(testPath(f.home, ".gitconfig"), "[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n[filter \"smudgeonly\"]\n\tsmudge = x\n[filter \"strict\"]\n\trequired\n")
 	config := f.evaluate()
-	f.write(filepath.Join(f.home, ".gitconfig"), "[core]\n\tautocrlf = input\n")
+	f.write(testPath(f.home, ".gitconfig"), "[core]\n\tautocrlf = input\n")
 	autocrlf := f.evaluate()
 	set, unset, value := attrState{kind: 's'}, attrState{kind: 'u'}, func(v string) attrState { return attrState{kind: 'v', value: v} }
 	for name, test := range map[string]struct {

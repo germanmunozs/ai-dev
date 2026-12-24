@@ -1,13 +1,15 @@
-//go:build !((darwin && !ios) || (linux && !android))
+//go:build !((darwin && !ios) || (linux && !android) || windows)
 
 package gitmanager
 
-import "runtime"
+import (
+	"io/fs"
+)
 
 // ResolveProjectRoot fails closed on platforms without the descriptor and
 // identity guarantees inspection relies on.
 func ResolveProjectRoot(string, string) (ProjectRoot, error) {
-	return ProjectRoot{}, inspectFailure(ReasonPlatformUnsupported, "%s", unsupportedDetail("project inspection requires macOS or Linux"))
+	return ProjectRoot{}, inspectFailure(ReasonPlatformUnsupported, "project inspection requires macOS, Linux or Windows")
 }
 
 func locateRepository([]byte) repositoryLocation {
@@ -22,10 +24,13 @@ func readTreeSource(scope string, path []byte, precedence uint64, _ *Budget) sou
 	return failedSource(scope, path, precedence, SourceReadUnsupported)
 }
 
-func currentEUID() uint32                             { return 0 }
+func currentOwners() []OwnerIdentity                  { return nil }
 func pathExists(string) bool                          { return false }
+func physicalPath(string) (string, error)             { return "", errUnsupportedPlatform }
+func pathModeHolds(fs.FileMode, string) bool          { return false }
+func regularFileHasCR(string) (bool, bool)            { return false, false }
 func pathPresence(string) (bool, bool)                { return false, false }
-func fileOwner(string) (uint32, error)                { return 0, errUnsupportedPlatform }
+func fileOwner(string) (OwnerIdentity, error)         { return "", errUnsupportedPlatform }
 func headBranch(string) []byte                        { return nil }
 func sequencerState(string) SequencerState            { return SequencerUnknown }
 func lockState(string) LockFileState                  { return LockFileUnobservable }
@@ -37,19 +42,11 @@ func readIndex(string, int) (IndexObservationInput, string) {
 	return IndexObservationInput{Presence: IndexUnreadable, LockState: LockFileUnobservable}, "platform unsupported"
 }
 
-// unsupportedDetail names v0.9.0 and WSL2 on Windows (F020-FR-020).
-func unsupportedDetail(elsewhere string) string {
-	if runtime.GOOS == "windows" {
-		return WindowsDeferral
-	}
-	return elsewhere
-}
-
 var errUnsupportedPlatform = inspectFailure(ReasonPlatformUnsupported, "platform unsupported")
 
 // WritePlanOutput fails closed on unsupported platforms.
 func WritePlanOutput(PlanOutputRequest, []byte) (string, *PlanRejection) {
-	return "", reject(ReasonPlatformUnsupported, "%s", unsupportedDetail("plan output requires macOS or Linux"))
+	return "", reject(ReasonPlatformUnsupported, "plan output requires macOS, Linux or Windows")
 }
 
 func readLiteralFile([]byte, string, int64) (FileContent, error) {

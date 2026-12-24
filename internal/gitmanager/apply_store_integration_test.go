@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager_test
 
@@ -10,12 +10,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/germanmunozs/ai-dev/internal/gitmanager"
+	"github.com/germanmunozs/ai-dev/internal/gitprocess"
 	"github.com/germanmunozs/ai-dev/internal/gitstore"
 )
 
@@ -69,34 +71,54 @@ type integration struct {
 	inspection func() gitmanager.GitInspection
 }
 
+// integrationTool is a fixed POSIX toolchain identity off Windows. On
+// Windows, where only a verified Git for Windows layout is known, it is the
+// runner's Git, identified for real.
+func integrationTool(t *testing.T, base string) (gitmanager.GitToolIdentity, error) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return gitmanager.NewGitToolIdentity(gitmanager.GitToolIdentityInput{
+			InvocationMode: gitmanager.InvocationModeDirect, InvocationPath: "/usr/bin/git",
+			InvocationPathDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", InvocationDevice: "1",
+			InvocationInode: "2", EffectiveExecutablePath: "/usr/bin/git",
+			EffectiveExecutableDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			Version:                   "2.54.0", ExecPath: "/usr/libexec/git-core",
+			Capabilities:         []string{"config-end-of-options", "initial-branch", "object-format", "path-format", "ref-format"},
+			EnvironmentSelectors: map[string]string{},
+		})
+	}
+	environment, err := gitmanager.NewEnvironmentProfile(gitmanager.NewObservedPath([]byte(testPath(base, "identify", "git"))))
+	if err != nil {
+		return gitmanager.GitToolIdentity{}, err
+	}
+	path, mode, err := gitprocess.LocateGit(os.Getenv("PATH"))
+	if err != nil {
+		return gitmanager.GitToolIdentity{}, err
+	}
+	return gitprocess.Identify(context.Background(), mode, path, nil, environment, []byte(base))
+}
+
 func newIntegration(t *testing.T) *integration {
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, home := filepath.Join(base, "project"), filepath.Join(base, "home")
+	base = filepath.ToSlash(base) // Git's form on Windows
+	project, home := testPath(base, "project"), testPath(base, "home")
 	for _, dir := range []string{project, home} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A credential in the user's configuration must never reach a record.
-	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[remote \"x\"]\n\turl = https://u:SECRET-TOKEN@h/r\n"), 0o644); err != nil {
+	if err := os.WriteFile(testPath(home, ".gitconfig"), []byte("[remote \"x\"]\n\turl = https://u:SECRET-TOKEN@h/r\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tool, err := gitmanager.NewGitToolIdentity(gitmanager.GitToolIdentityInput{
-		InvocationMode: gitmanager.InvocationModeDirect, InvocationPath: "/usr/bin/git",
-		InvocationPathDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", InvocationDevice: "1",
-		InvocationInode: "2", EffectiveExecutablePath: "/usr/bin/git",
-		EffectiveExecutableDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-		Version:                   "2.54.0", ExecPath: "/usr/libexec/git-core",
-		Capabilities:         []string{"config-end-of-options", "initial-branch", "object-format", "path-format", "ref-format"},
-		EnvironmentSelectors: map[string]string{},
-	})
+	tool, err := integrationTool(t, base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stateRoot := filepath.Join(base, "state", "git")
+	stateRoot := testPath(base, "state", "git")
 	environment, err := gitmanager.NewEnvironmentProfile(gitmanager.NewObservedPath([]byte(stateRoot)))
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +131,7 @@ func newIntegration(t *testing.T) *integration {
 	inspect := func() gitmanager.GitInspection {
 		inspection, err := gitmanager.Inspect(context.Background(), gitmanager.InspectorDependencies{Git: refFormatReader{}, ObserveFilesystem: gitstore.ObserveFilesystem},
 			gitmanager.InspectRequest{ProjectDir: project, WorkingDir: "/", Tool: tool, Environment: environment,
-				User: gitmanager.UserContext{Home: []byte(home)}, InspectionID: "inspection-1", InspectedAt: time.Unix(100, 0).UTC()})
+				User: gitmanager.UserContext{Home: []byte(home), Windows: runtime.GOOS == "windows"}, InspectionID: "inspection-1", InspectedAt: time.Unix(100, 0).UTC()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,11 +173,11 @@ func (it *integration) apply(issue *gitmanager.IssueRequest) gitmanager.GitApply
 }
 
 func (it *integration) attemptDir(id gitmanager.ApplyID) string {
-	return filepath.Join(it.stateRoot, "attempts", string(id))
+	return testPath(it.stateRoot, "attempts", string(id))
 }
 
 func (it *integration) events(id gitmanager.ApplyID) []string {
-	entries, err := os.ReadDir(filepath.Join(it.attemptDir(id), "events"))
+	entries, err := os.ReadDir(testPath(it.attemptDir(id), "events"))
 	if err != nil {
 		it.t.Fatal(err)
 	}
@@ -203,7 +225,7 @@ func TestAuditStoreIntegration(t *testing.T) {
 	result := it.apply(&gitmanager.IssueRequest{AuthorizedBy: "operator"})
 	dir := it.attemptDir(result.ApplyID)
 	for _, name := range []string{"attempt.json", "result.json"} {
-		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.Mode().Perm() != 0o600 {
+		if info, err := os.Stat(testPath(dir, name)); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 			t.Fatalf("%s: %v %v", name, info, err)
 		}
 	}
@@ -217,9 +239,9 @@ func TestAuditStoreIntegration(t *testing.T) {
 		t.Fatalf("events\n%v\nwant\n%v", events, want)
 	}
 	// The terminal CAS bound the digest of the durable prepared record.
-	entries, _ := os.ReadDir(filepath.Join(dir, "events"))
+	entries, _ := os.ReadDir(testPath(dir, "events"))
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
-	prepared, err := os.ReadFile(filepath.Join(dir, "events", entries[len(entries)-2].Name()))
+	prepared, err := os.ReadFile(testPath(dir, "events", entries[len(entries)-2].Name()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +251,7 @@ func TestAuditStoreIntegration(t *testing.T) {
 	}
 	// A refused attempt is recorded before its result is returned.
 	refused := it.apply(nil)
-	if _, err := os.Stat(filepath.Join(it.attemptDir(refused.ApplyID), "result.json")); err != nil {
+	if _, err := os.Stat(testPath(it.attemptDir(refused.ApplyID), "result.json")); err != nil {
 		t.Fatalf("refusal not recorded: %v", err)
 	}
 	// No credential reaches any durable record.

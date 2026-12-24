@@ -299,7 +299,7 @@ func (v EnvironmentProfile) Validate() error {
 		return err
 	}
 	root := v.StateRoot.Bytes()
-	if root[0] != '/' || bytes.HasSuffix(root, []byte("/")) {
+	if !IsAbsolutePath(root) || bytes.HasSuffix(root, []byte("/")) {
 		return invalid("environment state root")
 	}
 	leaf := func(name string) []byte { return append(append(cloneSlice(root), '/'), name...) }

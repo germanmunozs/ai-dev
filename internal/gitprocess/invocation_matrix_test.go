@@ -3,6 +3,8 @@ package gitprocess
 import (
 	"errors"
 	"reflect"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,7 +135,13 @@ func TestOperationMatrixRows(t *testing.T) {
 			if !reflect.DeepEqual(invocation.Args, row.args) {
 				t.Fatalf("argv\n got %q\nwant %q", invocation.Args, row.args)
 			}
-			if invocation.Executable != "/usr/bin/git" || invocation.Directory != testProject {
+			// A launcher is run itself, except on Windows, where every
+			// invocation runs the real Git (Feature 020, research-git.md G-01.2).
+			executable := "/usr/bin/git"
+			if runtime.GOOS == "windows" {
+				executable = "/opt/git/libexec/git-core/git"
+			}
+			if invocation.Executable != executable || invocation.Directory != testProject {
 				t.Fatalf("executable %q directory %q", invocation.Executable, invocation.Directory)
 			}
 			if string(invocation.Stdin) != string(row.params.Stdin) {
@@ -165,7 +173,7 @@ func TestOperationMatrixRows(t *testing.T) {
 // editors or askpass programs, literal pathspecs, the frozen private
 // HOME/XDG leaves, and the frozen toolchain selectors.
 func commonEnvironment() []string {
-	return []string{
+	return append(slices.Clone(platformEnvironment), []string{
 		"DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer",
 		"GCM_INTERACTIVE=never",
 		"GIT_ASKPASS=",
@@ -182,7 +190,7 @@ func commonEnvironment() []string {
 		"PAGER=cat",
 		"SSH_ASKPASS=",
 		"XDG_CONFIG_HOME=" + testXDG,
-	}
+	}...)
 }
 
 func assertEnvironment(t *testing.T, got, want []string) {
