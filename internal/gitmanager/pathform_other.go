@@ -8,5 +8,5 @@ func IsHostAbsolutePath(path []byte) bool { return len(path) > 0 && path[0] == '
 
 // absoluteWindowsBase is reached only on Windows.
 func absoluteWindowsBase([]byte) ([]byte, error) {
-	return nil, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: WindowsDeferral}
+	return nil, &StateRootError{Reason: ReasonPlatformUnsupported, Detail: windowsOnlyDetail}
 }

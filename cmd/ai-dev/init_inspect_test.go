@@ -57,9 +57,6 @@ func gitCommand(t *testing.T, dir string, env []string, args ...string) {
 }
 
 func TestInitInspectSubprocess(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("not-yet: T092: Git Management refuses on Windows until v0.9.0")
-	}
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git not available")
@@ -89,6 +86,17 @@ func TestInitInspectSubprocess(t *testing.T) {
 		}
 	}
 	env := []string{"HOME=" + home, "XDG_STATE_HOME=" + stateHome, "PATH=" + filepath.Dir(gitPath) + ":/usr/bin:/bin"}
+	if runtime.GOOS == "windows" {
+		// Git for Windows' launcher directory alone on PATH, the state root
+		// under LOCALAPPDATA, the person's folders in the test, and the
+		// machine's own variables: Windows expands %ProgramData%, whose
+		// Git\config must be absent, from ALLUSERSPROFILE.
+		env = []string{"HOME=" + home, "USERPROFILE=" + home, "APPDATA=" + filepath.Join(home, "AppData", "Roaming"),
+			"LOCALAPPDATA=" + stateHome, "PATH=" + filepath.Dir(gitPath)}
+		for _, name := range []string{"SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "ALLUSERSPROFILE", "PROGRAMDATA", "TEMP", "TMP"} {
+			env = append(env, name+"="+os.Getenv(name))
+		}
+	}
 	gitEnv := append([]string{"GIT_CONFIG_NOSYSTEM=1"}, env...)
 	gitCommand(t, project, gitEnv, "init", "-q", "-b", "main")
 	gitCommand(t, project, gitEnv, "config", "user.email", "t@example.com")
@@ -163,7 +171,8 @@ func TestInitInspectSubprocess(t *testing.T) {
 	if output.Schema != "ai-dev.git-inspect-output/v1" || inspection.Kind != "normal" || inspection.Head.State != "attached" ||
 		!kinds["unstaged"] || !kinds["untracked"] || !kinds["ignored"] || inspection.Convert.Risk != "external_code" ||
 		len(inspection.Remotes) != 1 || inspection.Remotes[0].Fetch[0].Display != "https://<redacted>@example.com/r.git" {
-		t.Fatalf("inspection %+v", output)
+		text, _, _ := run("init", "inspect")
+		t.Fatalf("inspection %+v\n%s", output, text)
 	}
 	if _, _, code := run("init", "inspect"); code != 0 {
 		t.Fatalf("text exit %d", code)

@@ -2,14 +2,14 @@
 
 **English** · [Español](020-windows-native.es.md)
 
-Feature 020 runs ai-dev natively on Windows, from Windows PowerShell 5.1 or PowerShell 7, with the same commands, outcomes, reason codes, JSON and exit codes as on macOS and Linux. Git Management (008) is the exception until v0.9.0: on native Windows it keeps refusing, and WSL2 remains the way to use it.
+Feature 020 runs ai-dev natively on Windows, from Windows PowerShell 5.1 or PowerShell 7, with the same commands, outcomes, reason codes, JSON and exit codes as on macOS and Linux. Git Management (008) joins them in v0.9.0 ([below](#git-management)).
 
 ## Supported Windows
 
 - **Versions:** Windows 10 22H2 or later, Windows 11, Windows Server 2022 or later; amd64 and arm64. 32-bit Windows and Windows on ARM before Windows 11 are not supported.
 - **Shells:** Windows PowerShell 5.1 and PowerShell 7, in the console host or Windows Terminal. `cmd.exe` is not a supported shell for the guide's templates.
 - **Volumes:** operations that keep state (Human Gates, the agents configuration, the update cache, plan outputs, `new` and `advise apply`) work only on local NTFS volumes of fixed disks. A network share, a mapped network drive, a `subst` drive of a network path, `\\wsl$`, a removable drive, FAT, exFAT, ReFS and Dev Drive are refused with `filesystem_unsupported`.
-- **Git:** Git for Windows 2.45 or later, for `ai-dev doctor`'s repository checks. Git Management itself comes in v0.9.0.
+- **Git:** Git for Windows 2.45 or later, for `ai-dev doctor`'s repository checks and, from v0.9.0, Git Management.
 - **Evidence:** every pull request runs the whole suite on GitHub's `windows-latest` (Windows Server 2025, amd64) and `windows-11-arm` runners, and the [`windows-evidence`](../../.github/workflows/windows-evidence.yml) workflow runs the end-to-end scenarios of [`quickstart.md`](../../specs/020-windows-native/quickstart.md) there. Windows 10 desktop, the classic console host and Windows Terminal used by hand have no evidence of their own ([known limitations](../known-limitations.md)).
 
 ## Install
@@ -44,15 +44,17 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall    # removes ai-
 - **Neovim:** `ai-dev open` speaks to the parent Neovim over its named pipe (`\\.\pipe\…`), only when the pipe and the Neovim process behind it are yours.
 - **Watching:** `ai-dev watch` uses the Windows change notifications. While it runs, Windows does not let the watched project be renamed or deleted.
 
-## Git Management until v0.9.0
+## Git Management
 
-Every `ai-dev init` command refuses on native Windows with the same `platform_unsupported` refusal as any other unsupported platform; only the detail differs:
+From v0.9.0, `ai-dev init` and its subcommands work on native Windows as on macOS and Linux ([008](008-git-management.md)): the same plans, digests, authorizations, audit records, reason codes, JSON and exit codes. What is particular to Windows:
 
-```text
-ai-dev: init inspect: git state root unavailable (platform_unsupported): Git Management on native Windows arrives in ai-dev v0.9.0; until then use ai-dev inside WSL2
-```
+- **Git:** Git for Windows 2.45 or later. `ai-dev` identifies the `git.exe` on `PATH` (Git for Windows' `cmd\git.exe` launcher), never runs the launcher, and runs the real Git beside it (`mingw64`, `ucrt64` or `clangarm64`), whose files it verifies by digest. Any other Git build is refused.
+- **Where it works:** the project and `%LOCALAPPDATA%` on local NTFS volumes of fixed disks; a network share, a mapped drive or a `subst` drive of a network path is `filesystem_unsupported`. The state lives in `%LOCALAPPDATA%\ai-dev\state\git`, readable only by you.
+- **Ownership:** the project and its `.git` must belong to you or, when your token has the Administrators group enabled, to Administrators, as Git for Windows' `safe.directory` check requires; otherwise `dubious_ownership`.
+- **Configuration:** the configuration Git for Windows reads (its `etc\gitconfig`, your global `.gitconfig`, and `%APPDATA%\Git` or `$HOME\.config\git` depending on the Git version) is evaluated without running anything it names. `core.longpaths` is honoured, so long paths work when you have enabled it.
+- **Line endings:** Git for Windows' installer sets `core.autocrlf=true`. An initial commit is then planned only when every included file is a regular file without a CR byte ([008](008-git-management.md#optional-initial-commit)).
 
-The cockpit's Repository panel shows the same refusal. `ai-dev git commit validate` runs no Git and works on Windows.
+The cockpit's Repository panel shows the inspection, as on macOS and Linux. Before v0.9.0, every `ai-dev init` command refused on native Windows with `platform_unsupported`, naming v0.9.0 and WSL2.
 
 ## Going back
 

@@ -2,7 +2,11 @@
 
 **English** · [Español](known-limitations.es.md)
 
-- **Platforms:** only macOS (APFS) and Linux (local ext4) are production filesystems for Git Management. On Windows, Git Management arrives natively in v0.9.0; until then `ai-dev init` refuses there (`platform_unsupported`) and you use WSL2, with the project on the Linux filesystem. Use under WSL2 has no evidence of its own: it relies on the Linux/ext4 evidence.
+- **Platforms:** macOS (APFS), Linux (local ext4) and, from v0.9.0, Windows (local NTFS on a fixed disk) are the production filesystems for Git Management. Use under WSL2, with the project on the Linux filesystem, has no evidence of its own: it relies on the Linux/ext4 evidence.
+- **Git Management on Windows (008, 020):**
+  - *Git:* only Git for Windows 2.45 or later, as its installer or PortableGit lays it out (the `cmd\git.exe` launcher and the `mingw64`, `ucrt64` or `clangarm64` Git, verified by digest). Any other Git build is refused (`attributes_incompatible`: the toolchain layout is not a verified installation).
+  - *Line endings:* Git for Windows' installer sets `core.autocrlf=true` system-wide. With an effective `core.autocrlf` of `true` or `input`, an initial commit is planned only when every included file is a regular file without a CR byte; otherwise `attributes_incompatible`. This rule applies on every platform.
+  - *Evidence:* from GitHub's `windows-latest` and `windows-11-arm` runners, with Git 2.45.0, 2.46.0 and the runners' Git; the ownership check as a standard user runs only on `windows-latest`.
 - **Guide templates (007, 020):** guaranteed only for POSIX shells (sh, dash, bash and zsh, with the tested options) and PowerShell (Windows PowerShell 5.1 and PowerShell 7). fish and `cmd.exe` are not covered.
 - **Native Windows (020):**
   - *Evidence:* from GitHub's `windows-latest` (Windows Server 2025) and `windows-11-arm` runners, where the console is driven through a pseudo-console. Windows 10 22H2 desktop, the classic console host and Windows Terminal used by hand, and the mouse in the cockpit, have no evidence of their own.
