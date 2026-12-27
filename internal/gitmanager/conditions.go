@@ -79,7 +79,7 @@ func evaluateCondition(c Condition, inspection GitInspection) conditionResult {
 	case ConditionReflogAbsent:
 		ref, ok := decodedSubject(c)
 		common := string(o.CommonDir.Bytes())
-		if !ok || !normal || !strings.HasPrefix(common, "/") {
+		if !ok || !normal || !IsHostAbsolutePath([]byte(common)) {
 			return conditionUnverifiable
 		}
 		return presence(strings.TrimSuffix(common, "/")+"/logs/"+ref, false)
@@ -105,7 +105,7 @@ func evaluateCondition(c Condition, inspection GitInspection) conditionResult {
 		case ConditionPathContent:
 			return known(observed.Identity.Mode.IsRegular() && string(observed.ContentDigest) == c.Expected)
 		default:
-			return known(octalMode(observed.Identity.Mode) == c.Expected)
+			return known(pathModeHolds(observed.Identity.Mode, c.Expected))
 		}
 	case ConditionIndexAbsent, ConditionIndexEmpty:
 		// Read directly: once HEAD has a commit, status reports an absent
@@ -206,7 +206,7 @@ const maxObjectBytes = 64<<20 + 64
 // object that is not loose is unverifiable when packs exist, since only a
 // loose object can have been written by this attempt's plumbing.
 func looseObjectType(commonDir string, oid ObjectOID, format ObjectFormat, want string) conditionResult {
-	if !strings.HasPrefix(commonDir, "/") || oid.ValidateFor(format) != nil {
+	if !IsHostAbsolutePath([]byte(commonDir)) || oid.ValidateFor(format) != nil {
 		return conditionUnverifiable
 	}
 	data, present, ok := readVerificationFile(commonDir + "/objects/" + string(oid[:2]) + "/" + string(oid[2:]))
@@ -290,7 +290,7 @@ func projectPath(inspection GitInspection, c Condition) (string, bool) {
 		return "", false
 	}
 	root := string(inspection.ProjectIdentity.ReversiblePathBytes())
-	if !strings.HasPrefix(root, "/") {
+	if !IsHostAbsolutePath([]byte(root)) {
 		return "", false
 	}
 	return strings.TrimSuffix(root, "/") + "/" + strings.TrimSuffix(rel, "/"), true

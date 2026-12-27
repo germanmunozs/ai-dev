@@ -3,6 +3,7 @@ package gitmanager
 import (
 	"bytes"
 	"fmt"
+	"slices"
 )
 
 // InspectError reports why inspection could not establish a required fact,
@@ -25,9 +26,13 @@ type ProjectRoot struct {
 	// Aliased reports that the requested path named the root through a
 	// symlink or a non-canonical spelling.
 	Aliased            bool
-	OwnerUID           uint32
+	Owner              OwnerIdentity
 	OwnedByCurrentUser bool
 }
+
+// OwnerIdentity is the owner of a file: the decimal UID on macOS and
+// Linux, the owner SID (S-1-…) on Windows.
+type OwnerIdentity string
 
 // repositoryLocation is the in-process classification of the repository
 // that governs a project root. Paths are physical.
@@ -40,14 +45,15 @@ type repositoryLocation struct {
 }
 
 // ownershipIncompatibilities reports dubious ownership of the project root
-// or its Git directory. It is reported, never repaired, and never resolved
+// or its Git directory: an owner outside current, the owners Git accepts
+// for this process. It is reported, never repaired, and never resolved
 // through safe.directory (F008-FR-019).
-func ownershipIncompatibilities(rootUID, gitDirUID, euid uint32, hasGitDir bool) []Incompatibility {
+func ownershipIncompatibilities(root, gitDir OwnerIdentity, current []OwnerIdentity, hasGitDir bool) []Incompatibility {
 	var found []Incompatibility
-	if rootUID != euid {
+	if !slices.Contains(current, root) {
 		found = append(found, Incompatibility{Reason: ReasonDubiousOwnership, Subject: "project root is not owned by the current user"})
 	}
-	if hasGitDir && gitDirUID != euid {
+	if hasGitDir && !slices.Contains(current, gitDir) {
 		found = append(found, Incompatibility{Reason: ReasonDubiousOwnership, Subject: "Git directory is not owned by the current user"})
 	}
 	return found

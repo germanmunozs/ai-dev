@@ -32,7 +32,7 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
 | 005 SDD Workflow | `ai-dev workflow next` | Implementada (solo lectura) |
 | 006 Human Gates | `ai-dev workflow approve`, `ai-dev workflow abandon` | Implementada |
 | 007 Workflow Orchestration | `ai-dev workflow guide` | Modo guiado implementado (solo lectura); modo autónomo diferido hasta superar sus gates de seguridad |
-| 008 Git Management | `ai-dev init …`, `ai-dev git commit validate` | Implementada, revisada de forma independiente y con evidencia en macOS/APFS, Linux/ext4 (VM) y Git 2.45.0 en CI |
+| 008 Git Management | `ai-dev init …`, `ai-dev git commit validate` | Implementada, revisada de forma independiente y con evidencia en macOS/APFS, Linux/ext4 (VM), Windows/NTFS (runners de GitHub, desde v0.9.0) y Git 2.45.0 en CI |
 | 009 CLI Help and Version | `ai-dev version`, `ai-dev help` | Implementada |
 | 010 Command Help and Shell Completion | `ai-dev <comando> --help`, `ai-dev help <comando>`, `ai-dev completion` | Implementada |
 | 011 Agent Detection and Role Configuration | `ai-dev setup`, `ai-dev setup show`, `ai-dev setup apply` | Implementada |
@@ -44,7 +44,7 @@ Que un agente termine con éxito, que exista un artefacto o que una transición 
 | 017 Project Initializer | `ai-dev new`, `new options`, `new plan`, `new apply` | Implementada; falta la verificación con toolchains reales (SC-002) |
 | 018 TUI Multipanel Layout | `ai-dev tui` (paneles numerados, teclas de panel, ratón, command log) | Implementada |
 | 019 Self-Update | `ai-dev update` (autoactualización verificada), aviso de versión nueva | Implementada |
-| 020 Native Windows | todos los comandos en Windows, `install.ps1`, `workflow guide --shell`, `completion powershell` | Implementada; Git Management en Windows nativo llega en v0.9.0 |
+| 020 Native Windows | todos los comandos en Windows, `install.ps1`, `workflow guide --shell`, `completion powershell` | Implementada; Git Management en Windows nativo desde v0.9.0 |
 
 Cada feature tiene su especificación, plan, contratos, modelo de datos y tareas en [`specs/`](specs/).
 
@@ -52,8 +52,8 @@ Cada feature tiene su especificación, plan, contratos, modelo de datos y tareas
 
 - **Go 1.27.5**, solo para compilar desde el código (ver [`go.mod`](go.mod)); instalar desde un release no lo necesita. Las únicas dependencias de terceros son las del cockpit (012), fijadas según la [política de dependencias](docs/development.es.md#dependencias-de-terceros).
 - **Plataformas:** macOS, Linux y Windows (10 22H2 o posterior, 11, Server 2022 o posterior), amd64 y arm64. Las operaciones con estado duradero fallan de forma cerrada (`platform_unsupported`) en otras plataformas, como iOS y Android.
-- **Windows:** de forma nativa, desde Windows PowerShell 5.1 o PowerShell 7, en volúmenes NTFS locales ([020](docs/features/020-windows-native.es.md)). Git Management (008) llega a Windows nativo en v0.9.0; hasta entonces, `ai-dev init` se rechaza allí y se usa dentro de **WSL2**, con una distribución Linux y el Git de esa distribución. En WSL2 el proyecto y `HOME` deben estar en el filesystem de Linux (por ejemplo `~/proyectos/…`, que es ext4). Un proyecto en `/mnt/c/…` se monta como `9p` (drvfs) y Git Management lo rechaza (`filesystem_unsupported`), porque no es un filesystem local de producción.
-- **Git ≥ 2.45** para Git Management (usa `init --ref-format` y `config --end-of-options`).
+- **Windows:** de forma nativa, desde Windows PowerShell 5.1 o PowerShell 7, en volúmenes NTFS locales ([020](docs/features/020-windows-native.es.md)). Git Management (008) funciona de forma nativa desde v0.9.0, con Git for Windows; antes de v0.9.0, `ai-dev init` se rechaza allí. ai-dev también funciona dentro de **WSL2**, con una distribución Linux y el Git de esa distribución. En WSL2 el proyecto y `HOME` deben estar en el filesystem de Linux (por ejemplo `~/proyectos/…`, que es ext4). Un proyecto en `/mnt/c/…` se monta como `9p` (drvfs) y Git Management lo rechaza (`filesystem_unsupported`), porque no es un filesystem local de producción.
+- **Git ≥ 2.45** para Git Management (usa `init --ref-format` y `config --end-of-options`); en Windows, Git for Windows 2.45 o posterior.
   - Instalaciones de Git verificadas: Apple (Xcode o Command Line Tools), `/usr` y Debian/Ubuntu (`/usr/lib/git-core`), `/usr/local` y Homebrew. Con cualquier otra disposición, la inspección se rechaza (`attributes_incompatible`), porque ai-dev no puede evaluar con exactitud la configuración que ese Git lleva compilada.
 - Opcionales, según lo que se use: `specify` (Spec Kit) y al menos un agente de programación soportado (ver [002](docs/features/002-coding-agent-execution.es.md#002--coding-agent-execution)).
 
@@ -65,7 +65,7 @@ Cada feature tiene su especificación, plan, contratos, modelo de datos y tareas
 curl -fsSLO https://raw.githubusercontent.com/germanmunozs/ai-dev/main/scripts/install.sh
 less install.sh                          # léelo antes de ejecutarlo
 sh install.sh                            # último release, en ~/.local/bin
-sh install.sh --version v0.7.0           # un release concreto
+sh install.sh --version v0.8.0           # un release concreto
 sh install.sh --prefix /opt/ai-dev/bin   # otro destino
 sh install.sh --uninstall                # quita el binario, solo si es ai-dev
 ```

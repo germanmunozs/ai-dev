@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/germanmunozs/ai-dev/internal/testutil/sentinel"
 )
 
 const syntheticCredential = "synthetic-credential-for-tests-only"
@@ -47,13 +49,17 @@ func newHostileGitSentinelsAt(t *testing.T, marker, witness string) hostileGitSe
 	t.Helper()
 	commandDirectory := t.TempDir()
 	commands := make(map[string]string)
+	// The sentinel program (T018) stands in for each command, on every
+	// platform; what it appends and how it responds comes from the file
+	// beside it, never from the environment Git gives it.
+	responses := map[string]string{
+		"askpass": sentinel.ResponseReply, "credential": sentinel.ResponseReply, "editor": sentinel.ResponseEditor,
+		"filter": sentinel.ResponseCat, "ssh": sentinel.ResponseFail, "gpg": sentinel.ResponseFail,
+		"pager": sentinel.ResponseDiscard, "fsmonitor": sentinel.ResponseNone,
+	}
 	for _, mechanism := range []string{"askpass", "editor", "pager", "ssh", "gpg", "fsmonitor", "filter", "credential"} {
-		path := filepath.Join(commandDirectory, mechanism+"-sentinel.sh")
-		contents := sentinelScript(mechanism, marker, witness)
-		if err := os.WriteFile(path, []byte(contents), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		commands[mechanism] = path
+		commands[mechanism] = sentinel.Install(t, commandDirectory, mechanism+"-sentinel",
+			sentinel.Spec{Mechanism: mechanism, Marker: marker, Witness: witness, Response: responses[mechanism]})
 	}
 	return hostileGitSentinels{
 		MarkerPath:  marker,
@@ -75,6 +81,8 @@ func newHostileGitSentinelsAt(t *testing.T, marker, witness string) hostileGitSe
 	}
 }
 
+// sentinelScript is a shell pager sentinel for the POSIX pseudo-terminal
+// tests, whose pager behaviors are shell commands (replacePagerSentinel).
 func sentinelScript(mechanism, marker, witness string) string {
 	response := ""
 	switch mechanism {
@@ -633,9 +641,14 @@ type commandObservation struct {
 
 func runIsolatedGit(t *testing.T, git, repository string, sentinels hostileGitSentinels, stdin string, extraEnv []string, args ...string) commandObservation {
 	t.Helper()
+	return runGit(git, repository, append(isolatedGitEnvironment(t), extraEnv...), stdin, args...)
+}
+
+// runGit runs git in dir with exactly env and returns its combined output.
+func runGit(git, dir string, env []string, stdin string, args ...string) commandObservation {
 	command := exec.Command(git, args...)
-	command.Dir = repository
-	command.Env = append(isolatedGitEnvironment(t), extraEnv...)
+	command.Dir = dir
+	command.Env = append([]string{}, env...)
 	command.Stdin = strings.NewReader(stdin)
 	output, err := command.CombinedOutput()
 	return commandObservation{output: string(output), err: err}
@@ -665,6 +678,31 @@ func newIsolatedGitRepository(t *testing.T, git string) string {
 		t.Fatalf("initialize isolated Git fixture: %v: %s", observation.err, observation.output)
 	}
 	return repository
+}
+
+// hostGits are the runner's Git and, when CI provides it, PortableGit
+// (AI_DEV_PORTABLE_GIT names its launcher).
+func hostGits(t *testing.T) []string {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("the runner has no Git: %v", err)
+	}
+	gits := []string{git}
+	if portable := os.Getenv("AI_DEV_PORTABLE_GIT"); portable != "" {
+		gits = append(gits, portable)
+	}
+	return gits
+}
+
+// gitExecPath is what git --exec-path reports in an isolated environment.
+func gitExecPath(t *testing.T, git string) string {
+	t.Helper()
+	observation := runIsolatedGit(t, git, t.TempDir(), hostileGitSentinels{}, "", nil, "--exec-path")
+	if observation.err != nil {
+		t.Fatalf("%s --exec-path: %v: %s", git, observation.err, observation.output)
+	}
+	return strings.TrimSuffix(observation.output, "\n")
 }
 
 func gitIdentityEnvironment() []string {

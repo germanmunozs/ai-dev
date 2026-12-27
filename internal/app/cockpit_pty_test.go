@@ -316,8 +316,8 @@ func TestCockpitRunsTheAgentInPTY(t *testing.T) {
 	c.waitAfter(mark, "The command exited with code 0.")
 	c.waitAfter(mark, "Run the agent of the next step (available)")
 	c.waitAfter(mark, "001-alpha")
-	c.waitAfter(mark, mouseOn)    // reporting is back with the screen
-	c.waitAfter(mark, "  exit 0") // the command log (F018-FR-011)
+	c.waitAfter(mark, mouseOn)  // reporting is back with the screen
+	c.waitAfter(mark, "exit 0") // the command log (F018-FR-011)
 	c.send("\x03")
 	if code := c.wait(); code != 0 {
 		t.Fatalf("exit %d", code)

@@ -1,6 +1,8 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
+
+// The project configuration writes, shared by macOS, Linux and Windows.
 
 import (
 	"context"
@@ -8,7 +10,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"syscall"
 )
 
 // createConfigDirectory creates .ai-dev beneath the physical root
@@ -20,7 +21,7 @@ func createConfigDirectory(files fileOps, root string) error {
 	if err := files.mkdir(path, 0o700); err != nil {
 		return err
 	}
-	dir, err := files.openFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	dir, err := files.openFile(path, os.O_RDONLY|directoryNoFollowFlags, 0)
 	if err != nil {
 		return err
 	}
@@ -39,7 +40,7 @@ func createConfigDirectory(files fileOps, root string) error {
 type configTemporary struct {
 	files     fileOps
 	path      string
-	identity  syscall.Stat_t
+	identity  fileStat
 	published bool
 }
 
@@ -49,8 +50,7 @@ func (c *configTemporary) release(context.Context) error {
 	if c.published {
 		return nil
 	}
-	var named syscall.Stat_t
-	if err := syscall.Lstat(c.path, &named); err != nil || !sameInode(named, c.identity) {
+	if named, err := lstatFile(c.path); err != nil || !sameInode(named, c.identity) {
 		return ErrOwnedResourceReplaced
 	}
 	return c.files.remove(c.path)
@@ -77,7 +77,7 @@ func writeProjectConfig(files fileOps, root string, data []byte, random RandomSo
 		return errors.New("random source failed")
 	}
 	path := dirPath + "/.config.json." + hex.EncodeToString(name) + ".tmp"
-	file, err := files.openFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	file, err := files.openFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|noFollowFlags, 0o600)
 	if err != nil {
 		return err
 	}
@@ -114,8 +114,7 @@ func writeProjectConfig(files fileOps, root string, data []byte, random RandomSo
 	}
 	// What is published is still that inode: the path was not swapped
 	// after the check.
-	var named syscall.Stat_t
-	if err := syscall.Lstat(path, &named); err != nil || !sameInode(named, identity) {
+	if named, err := lstatFile(path); err != nil || !sameInode(named, identity) {
 		return ErrOwnedResourceReplaced
 	}
 	if err := files.link(path, dirPath+"/config.json"); err != nil {

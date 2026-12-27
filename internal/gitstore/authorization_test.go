@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitstore
 
@@ -97,7 +97,7 @@ func TestIssueAndLoadAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Lstat(authorizationFile(path, authorization))
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || !hasPrivateMode(info, 0o600) {
 		t.Fatalf("authorization record: %v %v", info, err)
 	}
 	loaded, err := store.LoadAuthorization(ctx, authorization.ProjectIdentity.Digest(), testAuthorizationID)

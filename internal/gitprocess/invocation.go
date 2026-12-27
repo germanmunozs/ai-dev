@@ -124,7 +124,9 @@ func refuse(op Operation, reason gitmanager.Reason, detail string) error {
 // replayableKeys are the only configuration values that may be replayed:
 // each changes ordinary status, conversion or ignore results and none can
 // name a command. Anything else cannot be reproduced without risking
-// configured code, so the plan is refused.
+// configured code, so the plan is refused. core.longpaths matters only to
+// Git for Windows, which skips a path beyond 260 characters unless it is
+// true (Feature 020, research-git.md G-03.2).
 var replayableKeys = map[string]bool{
 	"core.attributesfile":         true,
 	"core.autocrlf":               true,
@@ -134,6 +136,7 @@ var replayableKeys = map[string]bool{
 	"core.excludesfile":           true,
 	"core.filemode":               true,
 	"core.ignorecase":             true,
+	"core.longpaths":              true,
 	"core.precomposeunicode":      true,
 	"core.safecrlf":               true,
 	"core.symlinks":               true,
@@ -218,7 +221,7 @@ func Build(op Operation, ctx Context, p Parameters) (gitmanager.GitInvocation, e
 		// repository (review R-04).
 		environment = append(environment, "GIT_DIR="+string(ctx.Directory)+"/.git")
 	}
-	return newInvocation(op, ctx.Tool.InvocationPath, args, ctx.Directory, environment, p.Stdin)
+	return newInvocation(op, invocationExecutable(ctx.Tool), args, ctx.Directory, environment, p.Stdin)
 }
 
 // BuildIdentify returns one of the two toolchain identification rows. They
@@ -242,7 +245,7 @@ func BuildIdentify(op Operation, executable string, selectors map[string]string,
 }
 
 func newInvocation(op Operation, executable string, args []string, directory []byte, environment []string, stdin []byte) (gitmanager.GitInvocation, error) {
-	if !strings.HasPrefix(executable, "/") || strings.ContainsRune(executable, 0) {
+	if !gitmanager.IsAbsolutePath([]byte(executable)) || strings.ContainsRune(executable, 0) {
 		return gitmanager.GitInvocation{}, refuse(op, gitmanager.ReasonPlanInvalid, "executable is not an absolute path")
 	}
 	if err := absolutePath(directory); err != nil {
@@ -445,7 +448,7 @@ func refName(name []byte) error {
 }
 
 func absolutePath(path []byte) error {
-	if len(path) == 0 || path[0] != '/' {
+	if !gitmanager.IsAbsolutePath(path) {
 		return fmt.Errorf("not an absolute path")
 	}
 	if bytes.IndexByte(path, 0) >= 0 {
@@ -534,6 +537,7 @@ func controlledEnvironment(op Operation, selectors map[string]string, environmen
 		"SSH_ASKPASS=",
 	}
 	entries = append(entries, environment.GitEnvironmentEntries()...)
+	entries = append(entries, platformEnvironment...)
 	for name, value := range selectors {
 		if name != "DEVELOPER_DIR" || strings.ContainsAny(value, "\x00\n") {
 			return nil, refuse(op, gitmanager.ReasonPlanInvalid, fmt.Sprintf("environment selector %q is not allowed", name))

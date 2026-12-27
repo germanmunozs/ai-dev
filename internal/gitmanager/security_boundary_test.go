@@ -69,6 +69,7 @@ var unsafeAllowed = map[string]bool{
 	"internal/system/procgroup_windows.go":                  true,
 	"internal/winfs/dacl_windows.go":                        true,
 	"internal/winfs/rename_windows.go":                      true,
+	"internal/winfs/describe_windows.go":                    true, // FILE_BASIC_INFO's change time
 	"internal/testutil/access/access_windows.go":            true, // a token's privileges, in tests
 	"internal/editor/endpoint_windows.go":                   true, // WaitNamedPipeW's name
 	"internal/testutil/fakeagent/program/script_windows.go": true, // the fake's own Job Object, in tests

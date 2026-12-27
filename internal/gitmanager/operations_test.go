@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -184,7 +183,7 @@ func TestDispatcherRevalidation(t *testing.T) {
 	if rejection := f.d.Revalidate(context.Background(), f.plan, init); rejection != nil {
 		t.Fatalf("revalidation of unchanged state: %s", rejection.Detail)
 	}
-	if err := os.Mkdir(filepath.Join(f.root, ".git"), 0o755); err != nil {
+	if err := os.Mkdir(testPath(f.root, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if rejection := f.d.Revalidate(context.Background(), f.plan, init); rejection == nil || rejection.Reason != ReasonConcurrentChange {

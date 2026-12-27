@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
@@ -8,9 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 )
 
@@ -30,7 +28,7 @@ func renderedConfig(t *testing.T, plan GitInitializationPlan) []byte {
 // (F008-FR-072–074, 185).
 func TestProjectConfigRendering(t *testing.T) {
 	f := newPlanFixture(t)
-	mustWrite(t, filepath.Join(f.home, ".gitconfig"), "[remote \"origin\"]\n\turl = https://user:secret@example.org/r.git\n")
+	mustWrite(t, testPath(f.home, ".gitconfig"), "[remote \"origin\"]\n\turl = https://user:secret@example.org/r.git\n")
 	plan := mustPlan(t, f, gitFlowRequest("avh")).Plan
 	data := renderedConfig(t, plan)
 	if _, valid := classifyProjectConfig(data); !valid {
@@ -47,7 +45,7 @@ func TestProjectConfigRendering(t *testing.T) {
 	// A clone at another path with the same configuration plans a verified
 	// no-op and keeps the project ID.
 	clone := newPlanFixture(t)
-	mustWrite(t, filepath.Join(clone.root, ProjectConfigPath), string(data))
+	mustWrite(t, testPath(clone.root, ProjectConfigPath), string(data))
 	again := mustPlan(t, clone, gitFlowRequest("avh")).Plan
 	if again.ImmutableIntent.ProjectID != plan.ImmutableIntent.ProjectID || !bytes.Equal(renderedConfig(t, again), data) {
 		t.Fatal("the clone does not reproduce the configuration")
@@ -66,8 +64,8 @@ func TestProjectConfigRendering(t *testing.T) {
 // umask, and the configuration is published without replacement with
 // exactly 0644; nothing else remains in .ai-dev (F008-FR-076).
 func TestProjectConfigWrite(t *testing.T) {
-	old := syscall.Umask(0o077)
-	defer syscall.Umask(old)
+	old := setUmask(0o077)
+	defer setUmask(old)
 	root := physicalTempDir(t)
 	if err := createConfigDirectory(osFiles, root); err != nil {
 		t.Fatal(err)
@@ -81,11 +79,11 @@ func TestProjectConfigWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]os.FileMode{".ai-dev": os.ModeDir | 0o755, ProjectConfigPath: 0o644} {
-		if info, err := os.Lstat(filepath.Join(root, path)); err != nil || info.Mode() != want {
+		if info, err := os.Lstat(testPath(root, path)); err != nil || !hasMode(info, want) {
 			t.Fatalf("%s: %v %v", path, info.Mode(), err)
 		}
 	}
-	if entries, _ := os.ReadDir(filepath.Join(root, ".ai-dev")); len(entries) != 1 || owned == nil || owned.release(context.Background()) != nil {
+	if entries, _ := os.ReadDir(testPath(root, ".ai-dev")); len(entries) != 1 || owned == nil || owned.release(context.Background()) != nil {
 		t.Fatalf("entries %v, temporary %+v", entries, owned)
 	}
 	// An existing configuration is never overwritten; the temporary is left
@@ -94,24 +92,24 @@ func TestProjectConfigWrite(t *testing.T) {
 	if !errors.Is(err, errConfigExists) {
 		t.Fatalf("overwrite: %v", err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(root, ProjectConfigPath)); string(data) != "{}\n" {
+	if data, _ := os.ReadFile(testPath(root, ProjectConfigPath)); string(data) != "{}\n" {
 		t.Fatalf("the configuration was replaced: %q", data)
 	}
 	if err := owned.release(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(root, ".ai-dev")); len(entries) != 1 {
+	if entries, _ := os.ReadDir(testPath(root, ".ai-dev")); len(entries) != 1 {
 		t.Fatalf("the temporary was not released: %v", entries)
 	}
 	// A directory replaced by a symlink is not written through.
 	other := physicalTempDir(t)
-	if err := os.Symlink(other, filepath.Join(other, "link")); err != nil {
+	if err := os.Symlink(other, testPath(other, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(other, filepath.Join(root, "alias")); err != nil {
+	if err := os.Symlink(other, testPath(root, "alias")); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeProjectConfig(osFiles, filepath.Join(root, "alias"), []byte("{}\n"), newFakeRandomSource(make([]byte, 64)), own); err == nil {
+	if err := writeProjectConfig(osFiles, testPath(root, "alias"), []byte("{}\n"), newFakeRandomSource(make([]byte, 64)), own); err == nil {
 		t.Fatal("a configuration was written beneath a symlinked root without .ai-dev")
 	}
 }
@@ -125,18 +123,18 @@ func TestDispatcherConfigurationWrite(t *testing.T) {
 	if outcome := f.d.Execute(context.Background(), plannedPermit(t, f.plan, mkdir.OperationID), f.plan, mkdir); outcome != OperationCompleted {
 		t.Fatalf("directory %v", outcome)
 	}
-	mustWrite(t, filepath.Join(f.root, ProjectConfigPath), "foreign\n")
+	mustWrite(t, testPath(f.root, ProjectConfigPath), "foreign\n")
 	if outcome := f.d.Execute(context.Background(), plannedPermit(t, f.plan, write.OperationID), f.plan, write); outcome != OperationFailed {
 		t.Fatalf("write over a foreign configuration %v", outcome)
 	}
-	if data, _ := os.ReadFile(filepath.Join(f.root, ProjectConfigPath)); string(data) != "foreign\n" {
+	if data, _ := os.ReadFile(testPath(f.root, ProjectConfigPath)); string(data) != "foreign\n" {
 		t.Fatal("a foreign configuration was overwritten")
 	}
-	os.Remove(filepath.Join(f.root, ProjectConfigPath))
+	os.Remove(testPath(f.root, ProjectConfigPath))
 	if outcome := f.d.Execute(context.Background(), plannedPermit(t, f.plan, write.OperationID), f.plan, write); outcome != OperationCompleted {
 		t.Fatalf("write %v", outcome)
 	}
-	if data, _ := os.ReadFile(filepath.Join(f.root, ProjectConfigPath)); !bytes.Equal(data, renderedConfig(t, f.plan)) {
+	if data, _ := os.ReadFile(testPath(f.root, ProjectConfigPath)); !bytes.Equal(data, renderedConfig(t, f.plan)) {
 		t.Fatalf("written %q", data)
 	}
 }
@@ -156,7 +154,7 @@ func TestExistingRepositoryAdoptsConfiguredBranch(t *testing.T) {
 			}
 			f := newPlanFixture(t)
 			f.unbornRepository("")
-			mustWrite(t, filepath.Join(f.root, ProjectConfigPath), configFor("main"))
+			mustWrite(t, testPath(f.root, ProjectConfigPath), configFor("main"))
 			plan := mustPlan(t, f, StrategyRequest{Strategy: test.strategy}).Plan
 			if branch := plan.ImmutableIntent.BranchParameters()[test.parameter]; branch != "main" {
 				t.Fatalf("adopted %s=%q", test.parameter, branch)
@@ -169,7 +167,7 @@ func TestExistingRepositoryAdoptsConfiguredBranch(t *testing.T) {
 			// HEAD names main, the configuration another branch: no adoption.
 			other := newPlanFixture(t)
 			other.unbornRepository("")
-			mustWrite(t, filepath.Join(other.root, ProjectConfigPath), configFor("trunk"))
+			mustWrite(t, testPath(other.root, ProjectConfigPath), configFor("trunk"))
 			_, rejection := other.plan(StrategyRequest{Strategy: test.strategy})
 			expectRejection(t, rejection, ReasonConfigurationConflict, 1)
 		})

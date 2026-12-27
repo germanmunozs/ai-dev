@@ -9,12 +9,15 @@ import (
 )
 
 // TestPlatformSelection proves which files each target compiles: the POSIX
-// implementation exactly on (darwin && !ios) || (linux && !android), and
-// the fail-closed fallback everywhere else (F008-FR-133–136, AC-019). It
+// primitives exactly on (darwin && !ios) || (linux && !android), the
+// Windows ones on windows (Feature 020), the shared implementation on both,
+// and the fail-closed fallback everywhere else (F008-FR-133–136, AC-019). It
 // evaluates build constraints in process with go/build, because Feature 008
 // tests may not start processes outside gitprocess.
 func TestPlatformSelection(t *testing.T) {
-	posix := []string{"filesystem_posix.go", "record_posix.go", "store_posix.go", "authorization.go", "audit.go", "lock_posix.go"}
+	posix := []string{"filesystem_posix.go", "record_posix.go", "store_posix.go", "lock_posix.go"}
+	windows := []string{"filesystem_windows.go", "record_windows.go", "store_windows.go", "lock_windows.go"}
+	native := []string{"authorization.go", "audit.go", "lock_native.go", "record_native.go", "store_native.go"}
 	for _, tc := range []struct {
 		goos, goarch string
 		supported    bool
@@ -26,6 +29,7 @@ func TestPlatformSelection(t *testing.T) {
 		{"ios", "arm64", false, ""},
 		{"android", "arm64", false, ""},
 		{"windows", "amd64", false, ""},
+		{"windows", "arm64", false, ""},
 		{"freebsd", "amd64", false, ""},
 	} {
 		t.Run(tc.goos+"/"+tc.goarch, func(t *testing.T) {
@@ -36,13 +40,19 @@ func TestPlatformSelection(t *testing.T) {
 				t.Fatalf("import for %s/%s: %v", tc.goos, tc.goarch, err)
 			}
 			files := pkg.GoFiles
-			for _, name := range posix {
-				if contains(files, name) != tc.supported {
-					t.Errorf("%s selected=%t, want %t (files %v)", name, contains(files, name), tc.supported, files)
+			onWindows := tc.goos == "windows"
+			for _, group := range []struct {
+				names []string
+				want  bool
+			}{{posix, tc.supported}, {windows, onWindows}, {native, tc.supported || onWindows}} {
+				for _, name := range group.names {
+					if contains(files, name) != group.want {
+						t.Errorf("%s selected=%t, want %t (files %v)", name, contains(files, name), group.want, files)
+					}
 				}
 			}
-			if contains(files, "unsupported_other.go") == tc.supported {
-				t.Errorf("fallback selected=%t on a supported=%t target", !tc.supported, tc.supported)
+			if fallback := !tc.supported && !onWindows; contains(files, "unsupported_other.go") != fallback {
+				t.Errorf("fallback selected=%t, want %t", !fallback, fallback)
 			}
 			if tc.osFile != "" && !contains(files, tc.osFile) {
 				t.Errorf("%s not selected", tc.osFile)
@@ -74,14 +84,8 @@ func TestUnsupportedPlatformFailsClosed(t *testing.T) {
 	if _, err := unsupportedOpen(gitmanager.NewObservedPath([]byte("/tmp/state"))); !errors.As(err, &platformErr) || platformErr.Reason != gitmanager.ReasonPlatformUnsupported {
 		t.Errorf("open: %v", err)
 	}
-	// F020-FR-020: only the detail differs on Windows.
-	for goos, want := range map[string]string{
-		"windows": gitmanager.WindowsDeferral,
-		"freebsd": "durable Git state is supported only on macOS and Linux",
-	} {
-		if err := unsupportedErrorOn(goos); !errors.As(err, &platformErr) || platformErr.Reason != gitmanager.ReasonPlatformUnsupported || platformErr.Detail != want {
-			t.Errorf("%s: %v, want %q", goos, err, want)
-		}
+	if err := unsupportedError(); !errors.As(err, &platformErr) || platformErr.Detail != "durable Git state is supported only on macOS, Linux and Windows" {
+		t.Errorf("detail: %v", err)
 	}
 }
 

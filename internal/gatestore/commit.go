@@ -83,7 +83,7 @@ func (s *fileStore) Commit(featureID string, expected workflow.State, entry gate
 	if !workflow.FeatureExists(rootFS, featureID) {
 		return gate.Conflict, nil
 	}
-	current, invalid := workflow.ResolveRecord(rootFS, featureID)
+	current, invalid := workflow.ResolveRecordLocked(rootFS, featureID)
 	if invalid || current != expected {
 		return gate.Conflict, nil
 	}

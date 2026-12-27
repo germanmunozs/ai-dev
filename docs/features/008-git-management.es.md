@@ -2,7 +2,7 @@
 
 [English](008-git-management.md) · **Español**
 
-Inicializa y configura repositorios Git de forma **supervisada, determinista y auditada** en macOS (APFS) y Linux (ext4 local). Separa estrictamente cuatro fases: **inspeccionar → planificar → autorizar → aplicar**, más una **reconciliación** de solo lectura.
+Inicializa y configura repositorios Git de forma **supervisada, determinista y auditada** en macOS (APFS), Linux (ext4 local) y, desde v0.9.0, Windows (NTFS local, con Git for Windows; ver [020](020-windows-native.es.md#git-management)). Separa estrictamente cuatro fases: **inspeccionar → planificar → autorizar → aplicar**, más una **reconciliación** de solo lectura.
 
 ```mermaid
 flowchart LR
@@ -74,6 +74,7 @@ Con `--initial-commit` se planifica un commit a partir de una lista explícita d
 - **Construcción del commit:** blobs, árboles y commit se calculan en proceso y se crean como objetos. La ref se actualiza con CAS sobre una ref inexistente.
 - **Índice:** se instala con un protocolo de 13 pasos sobre `index.lock`.
 - **Aprobación:** cada archivo exige su tupla (`--approve-file`, o `--approve-ignored-file` si está ignorado), además de `--confirm-initial-commit`.
+- **Finales de línea:** con un `core.autocrlf` efectivo de `true` o `input` (el instalador de Git for Windows fija `true`), el commit solo se planifica si todos los archivos incluidos son archivos regulares sin ningún byte CR, porque solo entonces los bytes confirmados son los del archivo; si no, el plan se rechaza con `attributes_incompatible`.
 
 ## Autorización y su ciclo de vida
 

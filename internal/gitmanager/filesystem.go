@@ -41,8 +41,9 @@ func (p FilesystemPrimitives) complete() bool {
 }
 
 // productionFilesystems are the only production profiles: local APFS on
-// macOS and local ext4 on Linux (plan m-07).
-var productionFilesystems = map[string]string{"darwin": "apfs", "linux": "ext4"}
+// macOS, local ext4 on Linux (plan m-07) and local NTFS on a fixed disk on
+// Windows (Feature 020, FR-003).
+var productionFilesystems = map[string]string{"darwin": "apfs", "linux": "ext4", "windows": "ntfs"}
 
 func productionType(obs FilesystemObservation) bool {
 	return productionFilesystems[obs.GOOS] == obs.FilesystemType && obs.Local && !obs.ReadOnly

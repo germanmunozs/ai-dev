@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -219,7 +218,7 @@ func TestApplyTreatsThePlanFileAsUntrusted(t *testing.T) {
 		t.Fatal("refusal not recorded")
 	}
 	// Drift between planning and apply is plan_stale.
-	mustWrite(t, filepath.Join(f.root, ".ai-dev", "config.json"), "{}")
+	mustWrite(t, testPath(f.root, ".ai-dev", "config.json"), "{}")
 	expectResult(t, f.issue(operator()), ApplyStatusRefused, ReasonPlanStale, 1)
 	if _, exists := f.durable(t); exists {
 		t.Fatal("a stale plan was authorized")

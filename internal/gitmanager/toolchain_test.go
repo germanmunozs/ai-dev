@@ -1,6 +1,10 @@
 package gitmanager
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -56,5 +60,48 @@ func TestResolveToolchainLayout(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TOOL-01 against the host's Git (and, on Windows in CI, PortableGit
+// 2.45.0; research-git.md G-01.1): the exec path it reports is a verified
+// layout with no file of unverified use. On Windows the installation's own
+// configuration and attributes exist where the layout says.
+func TestResolveToolchainLayoutRealGit(t *testing.T) {
+	binary := "git"
+	if runtime.GOOS == "windows" {
+		binary = "git.exe"
+	}
+	for _, git := range hostGits(t) {
+		t.Run(filepath.Base(filepath.Dir(git)), func(t *testing.T) {
+			execPath := gitExecPath(t, git)
+			contents, err := os.ReadFile(filepath.Join(filepath.FromSlash(execPath), binary))
+			if err != nil {
+				t.Fatal(err)
+			}
+			tool, err := NewGitToolIdentity(GitToolIdentityInput{
+				InvocationMode: InvocationModeDirect, InvocationPath: git, InvocationPathDigest: testSHA256,
+				InvocationDevice: "1", InvocationInode: "2", EffectiveExecutablePath: git, EffectiveExecutableDigest: contentDigest(contents),
+				Version: "2.45.0", ExecPath: execPath, Capabilities: []string{"init"}, EnvironmentSelectors: map[string]string{},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			layout, known := resolveToolchainLayout(tool)
+			if !known {
+				t.Fatalf("%s: the installation's layout is unknown", execPath)
+			}
+			if present := layout.presentUnverifiedFiles(); len(present) != 0 {
+				t.Fatalf("files of unverified use are present: %q", present)
+			}
+			if runtime.GOOS != "windows" {
+				return
+			}
+			for _, file := range append(slices.Clone(layout.ConfigFiles), layout.AttributeFiles...) {
+				if _, err := os.Stat(filepath.FromSlash(string(file))); err != nil {
+					t.Errorf("the installation's own file: %v", err)
+				}
+			}
+		})
 	}
 }

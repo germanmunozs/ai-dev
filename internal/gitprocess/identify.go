@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/germanmunozs/ai-dev/internal/gitmanager"
 )
@@ -40,7 +39,11 @@ var gitVersionPattern = regexp.MustCompile(`^git version (\d+)\.(\d+)\.(\d+)`)
 // launcher mode (the macOS /usr/bin/git shim) the effective executable is
 // the git binary of the exec path, and DEVELOPER_DIR is frozen to the
 // developer directory that exec path belongs to, so later invocations
-// resolve the same toolchain whatever xcode-select says.
+// resolve the same toolchain whatever xcode-select says. On Windows the
+// launcher (cmd\git.exe or bin\git.exe of a Git for Windows installation)
+// is identified but never run: the effective executable is the
+// installation's real Git, which every invocation runs directly, and no
+// selector is frozen (Feature 020, research-git.md G-01.2).
 func Identify(ctx context.Context, mode gitmanager.InvocationMode, invocationPath string, selectors map[string]string,
 	environment gitmanager.EnvironmentProfile, directory []byte) (gitmanager.GitToolIdentity, error) {
 	refuse := func(reason gitmanager.Reason, detail string) (gitmanager.GitToolIdentity, error) {
@@ -52,7 +55,19 @@ func Identify(ctx context.Context, mode gitmanager.InvocationMode, invocationPat
 	if !filepath.IsAbs(invocationPath) {
 		return refuse(gitmanager.ReasonPlanInvalid, "Git invocation path is not absolute")
 	}
-	versionOutput, err := runIdentify(ctx, OpIdentifyVersion, invocationPath, selectors, environment, directory)
+	invocationPath, err := hostGitPath(invocationPath)
+	if err != nil {
+		return refuse(gitmanager.ReasonPlanInvalid, err.Error())
+	}
+	// What runs: the invocation path itself, except for a Windows launcher,
+	// which is identified but never run (research-git.md G-01.2).
+	runPath := invocationPath
+	if mode == gitmanager.InvocationModeLauncher {
+		if runPath, err = launcherTarget(invocationPath, selectors); err != nil {
+			return refuse(gitmanager.ReasonGitCapabilityMissing, err.Error())
+		}
+	}
+	versionOutput, err := runIdentify(ctx, OpIdentifyVersion, runPath, selectors, environment, directory)
 	if err != nil {
 		return gitmanager.GitToolIdentity{}, err
 	}
@@ -60,7 +75,7 @@ func Identify(ctx context.Context, mode gitmanager.InvocationMode, invocationPat
 	if err != nil {
 		return gitmanager.GitToolIdentity{}, err
 	}
-	execPathOutput, err := runIdentify(ctx, OpIdentifyExecPath, invocationPath, selectors, environment, directory)
+	execPathOutput, err := runIdentify(ctx, OpIdentifyExecPath, runPath, selectors, environment, directory)
 	if err != nil {
 		return gitmanager.GitToolIdentity{}, err
 	}
@@ -73,7 +88,10 @@ func Identify(ctx context.Context, mode gitmanager.InvocationMode, invocationPat
 	if err != nil {
 		return refuse(gitmanager.ReasonGitCapabilityMissing, err.Error())
 	}
-	effectivePath, err := filepath.EvalSymlinks(filepath.Join(execPath, "git"))
+	effectivePath, err := filepath.EvalSymlinks(filepath.Join(execPath, gitBinaryName))
+	if err == nil {
+		effectivePath, err = hostGitPath(effectivePath)
+	}
 	if err != nil {
 		return refuse(gitmanager.ReasonGitCapabilityMissing, "Git binary of the exec path: "+err.Error())
 	}
@@ -96,22 +114,16 @@ func Identify(ctx context.Context, mode gitmanager.InvocationMode, invocationPat
 		if sameFile {
 			return refuse(gitmanager.ReasonGitCapabilityMissing, invocationPath+" is the Git binary itself, not a launcher")
 		}
-		developerDir, found := strings.CutSuffix(execPath, developerDirSuffix)
-		if !found || developerDir == "" {
-			return refuse(gitmanager.ReasonGitCapabilityMissing, "exec path "+execPath+" is not inside a developer directory")
-		}
-		if supplied, ok := selectors["DEVELOPER_DIR"]; ok && supplied != developerDir {
-			return refuse(gitmanager.ReasonGitCapabilityMissing, "DEVELOPER_DIR does not name the resolved developer directory")
-		}
-		selectors = map[string]string{"DEVELOPER_DIR": developerDir}
-		// The frozen selector must resolve to the same exec path.
-		frozen, err := runIdentify(ctx, OpIdentifyExecPath, invocationPath, selectors, environment, directory)
-		if err != nil {
+		if selectors, effectivePath, effective, err = freezeLauncher(ctx, launcherInput{
+			invocationPath: invocationPath, runPath: runPath, execPath: execPath,
+			effectivePath: effectivePath, effective: effective,
+			selectors: selectors, environment: environment, directory: directory,
+		}); err != nil {
 			return gitmanager.GitToolIdentity{}, err
 		}
-		if string(bytes.TrimSuffix(frozen, []byte("\n"))) != execPath {
-			return refuse(gitmanager.ReasonGitCapabilityMissing, "frozen DEVELOPER_DIR resolves to another exec path")
-		}
+	}
+	if err := requireToolchainArchitecture(effectivePath, version); err != nil {
+		return gitmanager.GitToolIdentity{}, err
 	}
 	tool, err := gitmanager.NewGitToolIdentity(gitmanager.GitToolIdentityInput{
 		InvocationMode: mode, InvocationPath: invocationPath, InvocationPathDigest: invocation.digest,
@@ -185,7 +197,7 @@ func executableIdentity(path string) (fileIdentity, error) {
 	if !info.Mode().IsRegular() {
 		return fileIdentity{}, fmt.Errorf("%s is not a regular file", path)
 	}
-	device, inode, err := deviceInode(info)
+	device, inode, err := deviceInode(file, info)
 	if err != nil {
 		return fileIdentity{}, err
 	}

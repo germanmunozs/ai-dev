@@ -1,4 +1,4 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
@@ -40,6 +40,13 @@ func TestFaultMatrix(t *testing.T) {
 		{"no space", syscall.ENOSPC, false},
 		{"unverifiable", ErrStoreOutcomeUnverifiable, false},
 		{"unverifiable after its effect", ErrStoreOutcomeUnverifiable, true},
+	}
+	for _, err := range platformIOFaults {
+		faults = append(faults, struct {
+			name  string
+			err   error
+			after bool
+		}{err.Error(), err, false})
 	}
 	cases := 0
 	for index, call := range calls {

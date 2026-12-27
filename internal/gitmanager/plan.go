@@ -174,8 +174,8 @@ func deriveOperations(commands GitCommandBuilder, intent ImmutableIntent, snapsh
 			AffectedRefs:    []ObservedRef{NewObservedRef([]byte("refs/heads/" + initial))},
 			Preconditions:   []Condition{{Kind: ConditionRepositoryAbsent}, {Kind: ConditionPathAbsent, Subject: pathSubject(".git")}},
 			ExpectedEffects: []Condition{repositoryNormal, headRef},
-			ExpectedPostconditions: []Condition{repositoryNormal, {Kind: ConditionHeadState, Expected: string(HeadStateUnborn)}, headRef,
-				{Kind: ConditionConfigValue, Subject: "core.bare", Expected: "false"}},
+			ExpectedPostconditions: append([]Condition{repositoryNormal, {Kind: ConditionHeadState, Expected: string(HeadStateUnborn)}, headRef,
+				{Kind: ConditionConfigValue, Subject: "core.bare", Expected: "false"}}, windowsInitPostconditions(root)...),
 			FailureOutcomes:             []Reason{ReasonOperationFailed, ReasonGitCapabilityMissing, ReasonConcurrentChange},
 			PartialEffectClassification: PartialEffectPartialPossible,
 		})

@@ -35,7 +35,8 @@ func TestFeature008ImportBoundaries(t *testing.T) {
 
 // checkFeature008Tree enforces production dependencies separately from test
 // dependencies. Production gitmanager may use only the standard library,
-// conventionalcommit and planoutput; production conventionalcommit and
+// conventionalcommit and planoutput, and its *_windows.go files also winfs
+// and x/sys/windows (Feature 020, T099); production conventionalcommit and
 // planoutput may use only the standard library. planoutput is 008's plan
 // output check, extracted unchanged so Feature 016 reuses it (016 R-08). Tests may import adapters for integration, but process execution is
 // allowed only in gitprocess tests and in the controlled hostile-sentinel
@@ -163,6 +164,10 @@ func checkFeatureSource(source featureSource) []error {
 				importPath == modulePath+"/internal/planoutput") {
 				allowed = true
 			}
+			if manager && strings.HasSuffix(source.filename, "_windows.go") &&
+				(importPath == modulePath+"/internal/winfs" || importPath == "golang.org/x/sys/windows") {
+				allowed = true
+			}
 			if !allowed {
 				findings = append(findings, fmt.Errorf("%s: forbidden production import %q", source.filename, importPath))
 			}
@@ -278,6 +283,32 @@ func TestFeature008BoundaryMutationMatrix(t *testing.T) {
 			}
 			t.Logf("%s detected as expected: %s; findings=%v", mutation.id, mutation.description, findings)
 		})
+	}
+}
+
+// Only gitmanager's *_windows.go files may import winfs and x/sys/windows,
+// and winfs stays without process execution (Feature 020, T099).
+func TestFeature008BoundaryWindowsFiles(t *testing.T) {
+	allowed := writeBoundaryTree(t, map[string]string{
+		"internal/gitmanager/path_windows.go": `package gitmanager; import _ "github.com/germanmunozs/ai-dev/internal/winfs"; import _ "golang.org/x/sys/windows"`,
+		"internal/winfs/names_windows.go":     `package winfs; import _ "golang.org/x/sys/windows"`,
+	})
+	if findings := checkFeature008Tree(allowed); len(findings) != 0 {
+		t.Fatalf("approved Windows graph rejected: %v", findings)
+	}
+	for name, files := range map[string]map[string]string{
+		"a portable file imports winfs":          {"internal/gitmanager/path.go": `package gitmanager; import _ "github.com/germanmunozs/ai-dev/internal/winfs"`},
+		"a portable file imports x/sys/windows":  {"internal/gitmanager/path.go": `package gitmanager; import _ "golang.org/x/sys/windows"`},
+		"a Windows file imports internal/system": {"internal/gitmanager/path_windows.go": `package gitmanager; import _ "github.com/germanmunozs/ai-dev/internal/system"`},
+		"a Windows file imports x/sys/unix":      {"internal/gitmanager/path_windows.go": `package gitmanager; import _ "golang.org/x/sys/unix"`},
+		"winfs runs processes": {
+			"internal/gitmanager/path_windows.go": `package gitmanager; import _ "github.com/germanmunozs/ai-dev/internal/winfs"`,
+			"internal/winfs/bad_windows.go":       `package winfs; import "os/exec"; var _ = exec.Command`,
+		},
+	} {
+		if len(checkFeature008Tree(writeBoundaryTree(t, files))) == 0 {
+			t.Errorf("detector accepted: %s", name)
+		}
 	}
 }
 

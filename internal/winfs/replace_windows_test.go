@@ -3,6 +3,7 @@ package winfs
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -45,21 +46,68 @@ func replaceWith(dir, target string, content []byte) func() error {
 	}
 }
 
-// F020-FR-006, research R-04.
+// F020-FR-006, research R-04. A replace with POSIX semantics can leave the
+// name absent for tens of milliseconds on NTFS (T117 follow-up), so the
+// writers replace holding the directory's lock, as the gate and Git stores
+// do, and a reader that finds the record missing waits for that lock and
+// looks again (WaitDirectoryUnlocked): every read then finds a whole
+// version.
 func TestConcurrentReplaceAndSharedRead(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
 	dir := t.TempDir()
 	target := filepath.Join(dir, "record.json")
 	versions := [][]byte{bytes.Repeat([]byte("a"), 4096), bytes.Repeat([]byte("b"), 4096)}
 	if err := os.WriteFile(target, versions[0], 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stop := time.Now().Add(2 * time.Second)
+	lockedReplace := func(content []byte) error {
+		d, err := OpenShared(dir)
+		if err != nil {
+			return err
+		}
+		defer d.Close()
+		for {
+			unlock, err := LockDirectory(d)
+			if errors.Is(err, ErrLockHeld) {
+				time.Sleep(time.Millisecond)
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			defer unlock()
+			return replaceWith(dir, target, content)()
+		}
+	}
+	read := func() ([]byte, error) {
+		f, err := OpenShared(target)
+		if errors.Is(err, os.ErrNotExist) {
+			d, derr := OpenShared(dir)
+			if derr != nil {
+				return nil, derr
+			}
+			locked, werr := WaitDirectoryUnlocked(d, 2*time.Second)
+			d.Close()
+			if werr != nil || !locked {
+				return nil, fmt.Errorf("%v (wait: locked %v, %v)", err, locked, werr)
+			}
+			f, err = OpenShared(target)
+		}
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		var buf bytes.Buffer
+		_, err = buf.ReadFrom(f)
+		return buf.Bytes(), err
+	}
+	stop := time.Now().Add(5 * time.Second)
 	var wg sync.WaitGroup
 	errs := make(chan error, 64)
 	for i := range 8 {
 		wg.Go(func() {
 			for time.Now().Before(stop) {
-				if err := replaceWith(dir, target, versions[i%2])(); err != nil {
+				if err := lockedReplace(versions[i%2]); err != nil {
 					errs <- err
 					return
 				}
@@ -67,19 +115,12 @@ func TestConcurrentReplaceAndSharedRead(t *testing.T) {
 		})
 		wg.Go(func() {
 			for time.Now().Before(stop) {
-				f, err := OpenShared(target)
+				data, err := read()
 				if err != nil {
 					errs <- err
 					return
 				}
-				var buf bytes.Buffer
-				_, err = buf.ReadFrom(f)
-				f.Close()
-				if err != nil {
-					errs <- err
-					return
-				}
-				if !bytes.Equal(buf.Bytes(), versions[0]) && !bytes.Equal(buf.Bytes(), versions[1]) {
+				if !bytes.Equal(data, versions[0]) && !bytes.Equal(data, versions[1]) {
 					errs <- errors.New("a reader saw a partial version")
 					return
 				}

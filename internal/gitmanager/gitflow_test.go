@@ -1,9 +1,8 @@
-//go:build (darwin && !ios) || (linux && !android)
+//go:build (darwin && !ios) || (linux && !android) || windows
 
 package gitmanager
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -22,7 +21,7 @@ func writeLocalConfig(t *testing.T, f *planFixture, entries []configKV) {
 		}
 		b.WriteString("[" + section + " \"" + rest[:last] + "\"]\n\t" + rest[last+1:] + " = " + entry.value + "\n")
 	}
-	mustWrite(t, filepath.Join(f.root, ".git", "config"), b.String())
+	mustWrite(t, testPath(f.root, ".git", "config"), b.String())
 }
 
 func gitFlowExisting(dialect string) StrategyRequest {
