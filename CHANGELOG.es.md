@@ -8,6 +8,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene en paralelo. Al publicar una versión, la sección `[Unreleased]` de ambos pasa a `[X.Y.Z] - AAAA-MM-DD`. El workflow de release usa la sección de `CHANGELOG.md` como notas del release y falla si no existe.
 
+## [Unreleased]
+
+### Changed
+
+- `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.9.1-dev+<commit>` en lugar de `v0.8.1-dev+<commit>`.
+
 ## [0.9.0] - 2026-12-23
 
 ### Added

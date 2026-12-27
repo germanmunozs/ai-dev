@@ -65,7 +65,7 @@ Cada feature tiene su especificación, plan, contratos, modelo de datos y tareas
 curl -fsSLO https://raw.githubusercontent.com/germanmunozs/ai-dev/main/scripts/install.sh
 less install.sh                          # léelo antes de ejecutarlo
 sh install.sh                            # último release, en ~/.local/bin
-sh install.sh --version v0.8.0           # un release concreto
+sh install.sh --version v0.9.0           # un release concreto
 sh install.sh --prefix /opt/ai-dev/bin   # otro destino
 sh install.sh --uninstall                # quita el binario, solo si es ai-dev
 ```
@@ -84,7 +84,7 @@ sh install.sh --uninstall                # quita el binario, solo si es ai-dev
 Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 https://raw.githubusercontent.com/germanmunozs/ai-dev/main/scripts/install.ps1
 notepad install.ps1                                                # léelo antes de ejecutarlo
 powershell -ExecutionPolicy Bypass -File install.ps1               # último release, en %LOCALAPPDATA%\Programs\ai-dev
-powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.8.0
+powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.9.0
 powershell -ExecutionPolicy Bypass -File install.ps1 -Prefix D:\tools\ai-dev
 powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall    # quita ai-dev.exe, solo si es ai-dev
 ```
