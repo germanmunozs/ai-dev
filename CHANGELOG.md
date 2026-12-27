@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - `scripts/install-dev.sh` marks development builds as `v0.8.1-dev+<commit>` instead of `v0.7.1-dev+<commit>`.
 - `golang.org/x/sys` v0.51.0.
+- Bubble Tea v2.3.0 (#144), which brings the indirect dependency `bits-and-blooms/bitset`.
 - Git Management (008), on every platform: an effective `core.autocrlf` of `true` or `input` no longer refuses every initial commit with `attributes_incompatible`. The commit is planned when every included file is a regular file without a CR byte, since Git then commits exactly the file's bytes, and still refused otherwise. The value is the last one Git reads, as Git takes it. Git for Windows' installer sets `core.autocrlf=true` system-wide.
 - Git Management (008): a plan file that names a Windows drive path (`C:/…`) now decodes on macOS and Linux and is refused later, by the runner or as a state-root mismatch, instead of at decoding.
 

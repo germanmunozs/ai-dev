@@ -18,6 +18,7 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.8.1-dev+<commit>` en lugar de `v0.7.1-dev+<commit>`.
 - `golang.org/x/sys` v0.51.0.
+- Bubble Tea v2.3.0 (#144), que trae la dependencia indirecta `bits-and-blooms/bitset`.
 - Git Management (008), en todas las plataformas: un `core.autocrlf` efectivo de `true` o `input` ya no rechaza todo commit inicial con `attributes_incompatible`. El commit se planifica si todos los archivos incluidos son archivos regulares sin ningún byte CR, porque entonces Git confirma exactamente los bytes del archivo, y se sigue rechazando en otro caso. El valor es el último que lee Git, como Git lo toma. El instalador de Git for Windows fija `core.autocrlf=true` para todo el sistema.
 - Git Management (008): un archivo de plan que nombra una ruta de unidad de Windows (`C:/…`) ahora se decodifica en macOS y Linux y se rechaza más tarde, por el runner o por no coincidir con la raíz de estado, en lugar de al decodificarlo.
 
