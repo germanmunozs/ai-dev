@@ -279,7 +279,7 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 - [X] T092 Remove the v0.8.0 refusal of T082 on supported Windows; documentation EN/ES for Git Management on Windows (README status row 008, `docs/features/008-*`, known limitations), CHANGELOG.
 - [X] T093 Independent review of phase 9 against 008's threat model and the addendum; findings and resolution here. Record the implementing agent, the reviewing agent and, if both are from the same vendor, why (M1).
 - [X] T094 Run `windows-evidence` with scenario 11; owner reads it and records the check here.
-- [ ] T095 Release v0.9.0 per the repository's release process, each step on the owner's explicit instruction; spec status updated to "Implemented".
+- [X] T095 Release v0.9.0 per the repository's release process, each step on the owner's explicit instruction; spec status updated to "Implemented". Done step by step on the owner's instructions: CHANGELOG closed and spec status updated in #142, Bubble Tea v2.3.0 added to the section in #145, `dev` → `main` in #143 (merge commit `ce05d76`, CI run 52057201638 on `main`), tag `v0.9.0` created by the agent on the owner's instruction ("crea el tag v0.9.0", 2026-12-27), release run 52142511244. The agent downloaded the release: the six archives match `SHA256SUMS`, `gh attestation verify` passes for each, the Windows zips hold `ai-dev.exe`, `README.md`, `LICENSE` and `CHANGELOG.md`, and the darwin/arm64 binary reports `ai-dev v0.9.0 (commit ce05d7675110, go1.27.5, darwin/arm64)`.
 
 ## Dependencies
 
@@ -307,6 +307,10 @@ Tasks T098–T117 come from T089 and implement the approved addendum ([research-
 
 ## Implementation record
 
+- 2026-12-27 — Phase 10: T095 done; v0.9.0 released on 2026-12-27. Evidence: CI run 52057201638 on `main` (merge commit `ce05d76`), every job green; release run 52142511244. Feature 020 is complete.
+  - Deviation: Dependabot's #144 (Bubble Tea v2.2.0 → v2.3.0) reached `dev` after the section was closed, so it ships in v0.9.0. Its renderer moves the cursor over blank cells instead of writing spaces, so `TestCockpitRunsTheAgentInPTY` no longer found the literal `"  exit 0"`; the test now looks for `"exit 0"` (`806ffa4`, on #144's branch at the owner's choice). The screen is unchanged. On the rerun, `TestNavigationIsFast` passed after a first attempt on `macos-latest` measured 54.7 ms per click under the race detector; locally the two versions measured the same (about 6.3 ms). #145 added the line to the CHANGELOG (EN/ES).
+  - Deviation: one CI run of #143 failed in `windows (windows-latest)` at the PSScriptAnalyzer step, because the PowerShell Gallery answered "Service unavailable"; the run after #145 passed.
+  - The CHANGELOG section keeps the date 2026-12-23, the day it was closed; the owner did not ask to change it.
 - 2026-12-23 — Phase 10 (PR #142): T095 step 1. CHANGELOG `[0.9.0] - 2026-12-23` (EN/ES, with `golang.org/x/sys` v0.51.0 from #141), and spec 020's status set to Implemented (`35136b0`). Evidence: CI run 51412671831 (commit `8891516`), every job green.
   - Deviation: CI run 51404770964 failed on `windows-11-arm` in `TestResolveRecordWaitsForTheGateWriterWindows`. The replace gap's second case: NTFS hid the record after its `Lstat` found it and before the read, so it resolved as invalid. Fixed in `8891516`: a record missing at either step waits for the gate writer and resolves once more. With no wait (macOS, Linux, `ResolveRecordLocked`) the outcomes are unchanged.
   - The remaining steps (PR `dev` → `main`, tag `v0.9.0`) wait for the owner's instruction.
