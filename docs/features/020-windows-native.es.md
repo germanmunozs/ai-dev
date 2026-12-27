@@ -20,7 +20,7 @@ La feature 020 ejecuta ai-dev de forma nativa en Windows, desde Windows PowerShe
 Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 https://raw.githubusercontent.com/germanmunozs/ai-dev/main/scripts/install.ps1
 notepad install.ps1                                                # léelo antes de ejecutarlo
 powershell -ExecutionPolicy Bypass -File install.ps1               # último release, en %LOCALAPPDATA%\Programs\ai-dev
-powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.8.0
+powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.9.0
 powershell -ExecutionPolicy Bypass -File install.ps1 -Prefix D:\tools\ai-dev
 powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall    # quita ai-dev.exe, solo si es ai-dev
 ```

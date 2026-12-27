@@ -8,6 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 [`CHANGELOG.es.md`](CHANGELOG.es.md) is the Spanish translation of this file and is kept in step with it. When a version is published, the `[Unreleased]` section of both becomes `[X.Y.Z] - YYYY-MM-DD`. The release workflow uses this file's section as the release notes and fails if it is missing.
 
+## [Unreleased]
+
+### Changed
+
+- `scripts/install-dev.sh` marks development builds as `v0.9.1-dev+<commit>` instead of `v0.8.1-dev+<commit>`.
+
 ## [0.9.0] - 2026-12-23
 
 ### Added
