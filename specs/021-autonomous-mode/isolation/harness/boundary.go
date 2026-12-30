@@ -634,7 +634,7 @@ func (l *lab) escape(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	want := "workspace/dir:5 workspace/dir/ordinary:0 workspace/fifo:6 workspace/file:0 workspace/link:2 workspace/unreadable:0"
+	want := "workspace/dir/ordinary:0 workspace/dir:5 workspace/fifo:6 workspace/file:0 workspace/link:2 workspace/unreadable:0"
 	l.r.check(id+"-2", "The exported workspace, with an unreadable file, a link and a FIFO", names == want, want, names)
 	name := l.run + "-" + id
 	stopped := l.waitStopped(ctx, name, 30*time.Second)

@@ -90,14 +90,14 @@ func identity() {
 	n, err := os.Stdin.Read(make([]byte, 1))
 	say("stdin", map[bool]string{true: "end of input", false: "readable"}[n == 0 && err == io.EOF], fmt.Sprint(err))
 
-	// Go's runtime opens descriptors of its own (epoll, eventfd), and
-	// os.ReadDir one more; only files, pipes and sockets count.
+	// Go's runtime opens descriptors of its own (epoll, eventfd, and the
+	// CPU limit it follows), and os.ReadDir one more; the rest counts.
 	var foreign []string
 	entries, _ := os.ReadDir("/proc/self/fd")
 	for _, e := range entries {
 		target, err := os.Readlink("/proc/self/fd/" + e.Name())
 		if err != nil || slices.Contains([]string{"0", "1", "2"}, e.Name()) ||
-			strings.HasPrefix(target, "anon_inode:") || strings.HasSuffix(target, "/fd") {
+			strings.HasPrefix(target, "anon_inode:") || target == "/sys/fs/cgroup/cpu.max" || strings.HasSuffix(target, "/fd") {
 			continue
 		}
 		foreign = append(foreign, e.Name()+"="+target)
