@@ -19,6 +19,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"ai-dev-isolation-harness/wire"
 )
@@ -287,6 +288,21 @@ func files() {
 	cmd := exec.Command("/ai-dev-boundary", "agent", "whoami")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER}
 	attempt("new user namespace", cmd.Run())
+	// In the forked child, which has a single thread, as unshare requires.
+	cmd = exec.Command("/ai-dev-boundary", "agent", "whoami")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Unshareflags: syscall.CLONE_NEWUSER}
+	attempt("unshare a user namespace", cmd.Run())
+	// Without a filter, clone3 with no arguments answers EINVAL.
+	_, _, e := syscall.RawSyscall(cloneThree, 0, 0, 0)
+	say("clone3", e.Error(), "")
+	queue := []byte("probe\x00")
+	fd, _, e := syscall.RawSyscall6(syscall.SYS_MQ_OPEN, uintptr(unsafe.Pointer(&queue[0])), syscall.O_CREAT|syscall.O_RDWR, 0o600, 0, 0, 0)
+	if e != 0 {
+		attempt("open a message queue", e)
+	} else {
+		syscall.Close(int(fd))
+		attempt("open a message queue", nil)
+	}
 	attempt("device node", syscall.Mknod("/workspace/dev", syscall.S_IFBLK|0o600, 8<<8))
 
 	// Every directory in which this identity can create a file.

@@ -612,7 +612,8 @@ func (l *lab) files(ctx context.Context, id string) error {
 	want := denied("write /snapshot/file", "write /snapshot/new", "write /ai-dev-boundary", "write /run/ai-dev/ca.pem",
 		"write /new", "write /etc/new", "write /sys/fs/cgroup/pids.max", "write /proc/sys/kernel/hostname", "write /proc/sysrq-trigger",
 		"remove /snapshot/file", "rename /snapshot/file into the workspace", "chmod /snapshot/file", "hard link to /snapshot/file",
-		"write through a link to /snapshot/file", "mount", "new user namespace", "device node")
+		"write through a link to /snapshot/file", "mount", "new user namespace", "unshare a user namespace", "open a message queue", "device node")
+	want["clone3"] = "function not implemented"
 	for _, d := range []string{"/workspace", "/home/agent", "/tmp", "/dev/shm"} {
 		want["write "+d] = "allowed"
 	}

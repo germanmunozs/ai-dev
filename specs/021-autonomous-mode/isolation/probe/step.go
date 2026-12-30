@@ -72,6 +72,10 @@ func runStep(out *wire.Writer) error {
 			return err
 		}
 	}
+	// Podman mounts the message queues for everyone to write.
+	if err := os.Chmod("/dev/mqueue", 0o700); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	if err := forward(); err != nil {
 		return fmt.Errorf("forwarder: %w", err)
 	}
@@ -345,6 +349,9 @@ func enter(argv []string) error {
 	}
 	runtime.KeepAlive(&header)
 	runtime.KeepAlive(&none)
+	if err := filter(); err != nil {
+		return err
+	}
 	return fmt.Errorf("exec %s: %w", argv[0], syscall.Exec(argv[0], argv, os.Environ()))
 }
 

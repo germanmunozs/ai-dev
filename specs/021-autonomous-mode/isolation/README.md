@@ -5,7 +5,7 @@ Measures the premises that [boundary.md](../contracts/boundary.md) marks **[G-IS
 | # | Measurement | Where | Agents, keys | State |
 |---|---|---|---|---|
 | 1 | `machine`: create and start `ai-dev-chain` with no host mount | macOS | none | written, not run |
-| 2 | `boundary`: options, identities, network, termination, limits | macOS machine; Linux rootless by `.github/workflows/isolation-linux.yml` | none; a scripted probe | written, not run |
+| 2 | `boundary`: options, identities, network, termination, limits | macOS machine; Linux rootless by `.github/workflows/isolation-linux.yml` | none; a scripted probe | runs on Linux by the workflow; macOS not run |
 | 3 | The agents' requests: names of headers, betas and body members, with a proxy that forwards nothing; the instruction files each agent loads | macOS machine | real agents with their own sandbox disabled; placeholder keys | to write after 2 |
 | 4 | The agents with real calls, and the proxy's allowlists and rejections | macOS machine | real agents, per-run keys, provider credits | to write after the owner approves the lists of 3 |
 
@@ -58,3 +58,12 @@ The reports hold no home directory and no user name of the developer.
 - `podman machine inspect` shows no mounts in Podman 6.1.2, so the contract's "inspected mount list" needs another source. Measurement 1 compares the machine's configuration file with the mount table inside the machine.
 - Podman in Ubuntu 24.04 is 4.9.3, below the candidate minimum of 5.4; Ubuntu 26.04 has 5.7.0.
 - An unprivileged process may lower its `oom_score_adj` back to the value its parent started with. `pid1` records it: the contract's preference for killing the agent is not a guarantee against a hostile one.
+
+## Found by measurement 2 on Linux
+
+Candidates for contract amendments, which the owner approves with `report.md`:
+
+- `podman cp` reports the helper's owner in Podman's intermediate ids (the first id of the container's map), not as `0:0`.
+- The helper has no `FOWNER`: it must set a file's mode before it gives the file to the agent.
+- Podman mounts `/dev/mqueue` writable for everyone, against the contract's list of writable paths. The helper stand-in now sets it to mode 0700.
+- Podman's default seccomp profile lets the agent create a user namespace. The stand-in now adds a filter (`probe/filter.go`) before it executes the agent; it refuses new user namespaces and message queues.
