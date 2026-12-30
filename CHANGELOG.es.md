@@ -14,6 +14,10 @@ Este archivo es la traducción de [`CHANGELOG.md`](CHANGELOG.md) y se mantiene e
 
 - `scripts/install-dev.sh` marca las versiones de desarrollo como `v0.9.1-dev+<commit>` en lugar de `v0.8.1-dev+<commit>`.
 
+### Fixed
+
+- `scripts/install.ps1` ya no deja su directorio temporal sin borrar cuando un archivo suyo está en uso por un momento, por ejemplo por un antivirus: lo reintenta durante unos cinco segundos y, si aun así no puede borrarlo, indica su ruta en la salida de error. El código de salida no cambia.
+
 ## [0.9.0] - 2026-12-23
 
 ### Added

@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - `scripts/install-dev.sh` marks development builds as `v0.9.1-dev+<commit>` instead of `v0.8.1-dev+<commit>`.
 
+### Fixed
+
+- `scripts/install.ps1` no longer leaves its temporary directory behind when a file in it is in use for a moment, for example by a virus scanner: it retries for about five seconds, and if it still cannot remove the directory it names it on standard error. The exit code does not change.
+
 ## [0.9.0] - 2026-12-23
 
 ### Added

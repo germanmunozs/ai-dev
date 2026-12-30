@@ -284,6 +284,20 @@ function Invoke-Install([string]$Dir, [string]$Wanted) {
     Say 'Git for Windows (2.45 or later) is needed only for ai-dev init and the repository checks.'
 }
 
+# Clear-Temporary removes one of the script's own temporary paths. A virus
+# scanner, or a program that has just ended, can keep a file open for a
+# moment, so it tries for about five seconds; then it says what is left.
+# It never throws and never changes the exit code.
+function Clear-Temporary([string]$Path) {
+    for ($attempt = 1; $attempt -le 20; $attempt++) {
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        try { Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop } catch { $null = $_ }
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        Start-Sleep -Milliseconds 250
+    }
+    [Console]::Error.WriteLine('ai-dev install: cannot remove ' + $Path + ': a file may be in use; you can delete it later')
+}
+
 $script:Work = ''
 $script:Staged = ''
 $code = 0
@@ -313,7 +327,7 @@ try {
         $code = 2
     }
 } finally {
-    if ($script:Staged) { Remove-Item -LiteralPath $script:Staged -Force -ErrorAction SilentlyContinue }
-    if ($script:Work) { Remove-Item -LiteralPath $script:Work -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($script:Staged) { Clear-Temporary $script:Staged }
+    if ($script:Work) { Clear-Temporary $script:Work }
 }
 exit $code

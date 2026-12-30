@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -30,6 +32,9 @@ type psRelease struct {
 	server  *httptest.Server
 	version string
 	files   map[string][]byte // name → content under /download/<version>/
+	// onAsset, when set, runs before the archive is served: the script's
+	// temporary directory exists by then.
+	onAsset func()
 }
 
 func (r *psRelease) url() string { return r.server.URL + "/releases" }
@@ -74,6 +79,9 @@ func newPSRelease(t *testing.T, version string, binary []byte) *psRelease {
 		if !ok {
 			http.NotFound(w, req)
 			return
+		}
+		if r.onAsset != nil && strings.HasSuffix(req.URL.Path, "/"+r.asset()) {
+			r.onAsset()
 		}
 		w.Write(data)
 	})
@@ -179,6 +187,44 @@ func profileDigest(t *testing.T, root string, skip ...string) []string {
 	return entries
 }
 
+// holdWorkDir makes r create a file in the script's temporary directory when
+// the archive is downloaded, and keep it open without sharing deletion until
+// the returned function, or the end of the test, closes it.
+func holdWorkDir(t *testing.T, r *psRelease, p psProfile) (release func()) {
+	t.Helper()
+	var mu sync.Mutex
+	handle := syscall.InvalidHandle
+	r.onAsset = func() {
+		dirs, _ := filepath.Glob(filepath.Join(p.temp, "ai-dev-install-*"))
+		if len(dirs) != 1 {
+			t.Errorf("temporary directories during the download: %v", dirs)
+			return
+		}
+		name, err := syscall.UTF16PtrFromString(filepath.Join(dirs[0], "held"))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		handle, err = syscall.CreateFile(name, syscall.GENERIC_READ|syscall.GENERIC_WRITE,
+			syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE, nil, syscall.CREATE_NEW, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	release = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if handle != syscall.InvalidHandle {
+			syscall.CloseHandle(handle)
+			handle = syscall.InvalidHandle
+		}
+	}
+	t.Cleanup(release)
+	return release
+}
+
 func userPath(t *testing.T) string {
 	t.Helper()
 	k, err := registry.OpenKey(registry.CURRENT_USER, "Environment", registry.QUERY_VALUE)
@@ -254,6 +300,44 @@ func TestInstallPS1(t *testing.T) {
 				}
 				if got := userPath(t); got != pathBefore {
 					t.Errorf("the user PATH changed: %q -> %q", pathBefore, got)
+				}
+			})
+
+			// A file of the temporary directory in use, as a virus scanner
+			// leaves it: the script waits for it, and says what it could
+			// not remove without failing the installation.
+			t.Run("temporary directory in use for a moment", func(t *testing.T) {
+				p := newPSProfile(t)
+				held := newPSRelease(t, "v9.9.9", good)
+				release := holdWorkDir(t, held, p)
+				go func() {
+					target := filepath.Join(p.defaultPrefix(), "ai-dev.exe")
+					for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+						if _, err := os.Stat(target); err == nil {
+							break
+						}
+					}
+					time.Sleep(time.Second)
+					release()
+				}()
+				out, code := runPS(t, shell, held, p, "")
+				if code != 0 || strings.Contains(out, "cannot remove") {
+					t.Fatalf("exit %d\n%s", code, out)
+				}
+				if left, _ := filepath.Glob(filepath.Join(p.temp, "ai-dev-install-*")); len(left) != 0 {
+					t.Errorf("left in TEMP: %v", left)
+				}
+			})
+
+			t.Run("temporary directory in use", func(t *testing.T) {
+				p := newPSProfile(t)
+				held := newPSRelease(t, "v9.9.9", good)
+				release := holdWorkDir(t, held, p)
+				out, code := runPS(t, shell, held, p, "")
+				release()
+				left, _ := filepath.Glob(filepath.Join(p.temp, "ai-dev-install-*"))
+				if code != 0 || len(left) != 1 || !strings.Contains(out, "cannot remove "+left[0]) {
+					t.Fatalf("exit %d, left %v\n%s", code, left, out)
 				}
 			})
 
