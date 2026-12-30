@@ -1,0 +1,59 @@
+# Feature 021 (G-ISOLATION): measures the isolation boundary of
+# specs/021-autonomous-mode/contracts/boundary.md on rootless Podman, on
+# GitHub's Ubuntu runners. It runs the harness of
+# specs/021-autonomous-mode/isolation, which is not product code, with a
+# scripted probe: no agent, no key and no secret. Each runner uploads its
+# report; the job fails if any property does not hold.
+#
+#   gh workflow run isolation-linux.yml --ref <branch>
+#   gh run download <run-id>
+name: isolation-linux
+
+on:
+  workflow_dispatch:
+  # A dispatch needs the workflow on the default branch; a pull request
+  # that changes the harness runs it too.
+  pull_request:
+    paths:
+      - .github/workflows/isolation-linux.yml
+      - specs/021-autonomous-mode/isolation/**
+
+permissions:
+  contents: read
+
+jobs:
+  boundary:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Ubuntu 26.04 has Podman 5.7; 24.04 has 4.9, below the minimum.
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: specs/021-autonomous-mode/isolation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: specs/021-autonomous-mode/isolation/go.mod
+          cache: false
+      - name: The harness's own checks
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -count=1 ./...
+      - name: Boundary measurement
+        run: go run ./harness boundary -execute -out "$RUNNER_TEMP/report"
+      - name: Report in the job summary
+        if: always()
+        run: cat "$RUNNER_TEMP/report/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: isolation-${{ matrix.os }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: error
