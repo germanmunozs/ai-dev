@@ -4,8 +4,8 @@ Measures the premises that [boundary.md](../contracts/boundary.md) marks **[G-IS
 
 | # | Measurement | Where | Agents, keys | State |
 |---|---|---|---|---|
-| 1 | `machine`: create and start `ai-dev-chain` with no host mount | macOS | none | written, not run |
-| 2 | `boundary`: options, identities, network, termination, limits | macOS machine; Linux rootless by `.github/workflows/isolation-linux.yml` | none; a scripted probe | runs on Linux by the workflow; macOS not run |
+| 1 | `machine`: create and start `ai-dev-chain` with no host mount | macOS | none | run on 2026-12-30 |
+| 2 | `boundary`: options, identities, network, termination, limits | macOS machine; Linux rootless by `.github/workflows/isolation-linux.yml` | none; a scripted probe | run on Linux and macOS on 2026-12-30 |
 | 3 | The agents' requests: names of headers, betas and body members, with a proxy that forwards nothing; the instruction files each agent loads | macOS machine | real agents with their own sandbox disabled; placeholder keys | to write after 2 |
 | 4 | The agents with real calls, and the proxy's allowlists and rejections | macOS machine | real agents, per-run keys, provider credits | to write after the owner approves the lists of 3 |
 

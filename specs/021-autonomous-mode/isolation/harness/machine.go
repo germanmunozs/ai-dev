@@ -51,7 +51,9 @@ func machine(ctx context.Context, r *report, memory int) error {
 		return fmt.Errorf("a machine named %s exists; look at it before removing it", machineName)
 	}
 	connection := func() (string, error) {
-		return command(ctx, nil, "podman", "system", "connection", "list", "--format", "{{if .Default}}{{.Name}}{{end}}")
+		// One line for each connection, empty but for the default.
+		out, err := command(ctx, nil, "podman", "system", "connection", "list", "--format", "{{if .Default}}{{.Name}}{{end}}")
+		return strings.TrimSpace(out), err
 	}
 	defaultBefore, err := connection()
 	if err != nil {
@@ -112,7 +114,7 @@ func machine(ctx context.Context, r *report, memory int) error {
 	if err != nil {
 		return err
 	}
-	r.check("M-08", "The default connection", defaultBefore == defaultAfter, "unchanged", strings.TrimSpace(defaultAfter))
+	r.check("M-08", "The default connection", defaultBefore == defaultAfter, "unchanged", defaultAfter)
 	return nil
 }
 
