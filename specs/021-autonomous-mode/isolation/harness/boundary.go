@@ -747,12 +747,13 @@ func (l *lab) backstop(ctx context.Context, id string) error {
 	o.timeout = 8
 	begin := time.Now()
 	res, err := l.step(ctx, id, o, request(120, "stubborn"), nil)
+	took := time.Since(begin)
 	c, _, ierr := l.p.inspect(ctx, l.run+"-"+id)
 	if ierr != nil {
 		return ierr
 	}
-	l.r.check(id+"-1", "--timeout of 8 seconds", err != nil && res.t == nil && !c.State.Running && time.Since(begin) < time.Minute,
-		"the container is killed and the stream ends without a T frame", fmt.Sprintf("%s, exit %d, %v", c.State.Status, c.State.ExitCode, err))
+	l.r.check(id+"-1", "--timeout of 8 seconds", err != nil && res.t == nil && !c.State.Running && res.failure == "" && len(res.out) > 0 && took >= 7*time.Second && took < time.Minute,
+		"the container is killed at its timeout and the stream ends without a T frame", fmt.Sprintf("%s, exit %d, after %s, %v", c.State.Status, c.State.ExitCode, took.Round(100*time.Millisecond), err))
 	return nil
 }
 

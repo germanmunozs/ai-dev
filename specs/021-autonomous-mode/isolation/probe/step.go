@@ -220,11 +220,13 @@ func seed(in io.Reader) error {
 		default:
 			err = fmt.Errorf("entry type %q", h.Typeflag)
 		}
-		if err == nil && strings.HasPrefix(path, "/workspace/") {
-			err = os.Chown(path, agentID, agentID)
-		}
+		// The mode first: without CAP_FOWNER, root cannot change the mode of
+		// a file that it has given to the agent.
 		if err == nil {
 			err = os.Chmod(path, fs.FileMode(h.Mode).Perm())
+		}
+		if err == nil && strings.HasPrefix(path, "/workspace/") {
+			err = os.Chown(path, agentID, agentID)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", h.Name, err)

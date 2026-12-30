@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -399,6 +400,7 @@ func fill(dir string) {
 }
 
 func cpu() {
+	runtime.GOMAXPROCS(4) // Go's default follows the container's CPU limit
 	for range 4 {
 		go func() {
 			//lint:ignore SA5002 the probe exists to spin
