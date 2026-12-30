@@ -50,6 +50,7 @@ type lab struct {
 	volume  string
 	level   string // SELinux level, if enforcing
 	created []string
+	owner   string // of the last helper read back, as Podman reports it
 }
 
 // options are the limits of one agent container.
@@ -256,6 +257,9 @@ func (l *lab) create(ctx context.Context, name string, args []string) error {
 	return l.deliver(ctx, name)
 }
 
+// deliver copies the helper and compares its digest and mode. The owner that
+// "podman cp" reports is only recorded: it need not be the container's own
+// numbering. The probe checks the owner from inside.
 func (l *lab) deliver(ctx context.Context, name string) error {
 	in, err := tarOf([]tarFile{{strings.TrimPrefix(helperPath, "/"), 0o555, l.helper}})
 	if err != nil {
@@ -268,9 +272,10 @@ func (l *lab) deliver(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if sha256.Sum256(got) != sha256.Sum256(l.helper) || header.Mode&0o7777 != 0o555 || header.Uid != 0 || header.Gid != 0 {
-		return fmt.Errorf("the helper read back differs: %d bytes of %d, mode %o, owner %d:%d", len(got), len(l.helper), header.Mode, header.Uid, header.Gid)
+	if sha256.Sum256(got) != sha256.Sum256(l.helper) || header.Mode&0o7777 != 0o555 {
+		return fmt.Errorf("the helper read back differs: %d bytes of %d, mode %o", len(got), len(l.helper), header.Mode)
 	}
+	l.owner = fmt.Sprintf("%d:%d", header.Uid, header.Gid)
 	return nil
 }
 
@@ -369,7 +374,7 @@ func (l *lab) options(ctx context.Context, id, proxy string) error {
 	}
 	r := l.r
 	if err := l.deliver(ctx, name); !r.check("options-1", "Copy the helper into the created container and read it back", err == nil,
-		"same SHA-256, root-owned, mode 0555", errorText(err, "as expected")) {
+		"same SHA-256, mode 0555", errorText(err, "as expected")) {
 		return err
 	}
 	c, raw, err := l.p.inspect(ctx, name)
@@ -413,6 +418,8 @@ func (l *lab) options(ctx context.Context, id, proxy string) error {
 	if l.level != "" {
 		r.check("options-14", "SELinux level", strings.HasSuffix(c.ProcessLabel, l.level) && strings.HasSuffix(c.MountLabel, l.level), l.level, c.ProcessLabel+" "+c.MountLabel)
 	}
+
+	r.add("options-15", "Owner of the helper as podman cp reports it", statusInfo, "", l.owner)
 
 	// The maps, before the start and from the kernel afterwards.
 	r.add("userns-1", "Are the maps already inspectable before the start?", statusInfo, "yes: the contract verifies them there", fmt.Sprintf("uid %v gid %v", h.IDMappings.UIDMap, h.IDMappings.GIDMap))
@@ -560,7 +567,7 @@ func (l *lab) identity(ctx context.Context, id string) error {
 		"Uid": "1000,1000,1000,1000", "Gid": "1000,1000,1000,1000", "Groups": "",
 		"CapInh": none, "CapPrm": none, "CapEff": none, "CapBnd": none, "CapAmb": none,
 		"NoNewPrivs": "1", "Seccomp": "2", "stdin": "end of input", "descriptors above 2": "0",
-		"environment": strings.Join(env, " "), "set-uid program": "1000,1000,1000,1000", "oom_score_adj": "1000",
+		"environment": strings.Join(env, " "), "set-uid program": "1000,1000,1000,1000", "helper's owner": "0:0", "oom_score_adj": "1000",
 	})
 	l.r.check(id+"-leak", "The helper held an inheritable descriptor when it started the agent", res.t.LeakedFD > 2, "yes, so its absence above means something", fmt.Sprint(res.t.LeakedFD))
 	return nil

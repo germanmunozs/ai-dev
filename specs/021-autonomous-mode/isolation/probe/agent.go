@@ -112,6 +112,9 @@ func identity() {
 		say("set-uid program", "error", err.Error())
 	}
 	_, _ = os.Stdout.Write(b)
+	var own syscall.Stat_t
+	err = syscall.Stat("/ai-dev-boundary", &own)
+	say("helper's owner", fmt.Sprintf("%d:%d", own.Uid, own.Gid), fmt.Sprint(err))
 	b, _ = os.ReadFile("/proc/self/oom_score_adj")
 	say("oom_score_adj", strings.TrimSpace(string(b)), "")
 }
